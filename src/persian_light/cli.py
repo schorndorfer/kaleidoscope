@@ -11,7 +11,9 @@ from typing import Any
 
 from persian_light import __version__
 from persian_light.export.glass import GlassDesign, render_glass
-from persian_light.export.svg import pattern_svg
+from persian_light.export.gltf import write_glb
+from persian_light.export.svg import muqarnas_plan_svg, pattern_svg
+from persian_light.muqarnas import MuqarnasSpec, build_mesh
 from persian_light.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.tilings import TILINGS
 from persian_light.windows import GLASS_HALL_PANEL
@@ -72,6 +74,31 @@ def _build_svgs(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
+def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
+    spec = MuqarnasSpec()
+    mesh = build_mesh(spec)
+    write_glb(mesh, out_dir / "muqarnas/niche.glb")
+    (out_dir / "muqarnas/niche-plan.svg").write_text(muqarnas_plan_svg(spec))
+    params = asdict(spec)
+    return [
+        {
+            "id": "muqarnas-niche",
+            "kind": "mesh",
+            "path": "muqarnas/niche.glb",
+            "params": params,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "note": "y up; opening faces -z; origin at the centre of the opening, on the floor",
+        },
+        {
+            "id": "muqarnas-niche-plan",
+            "kind": "plan-svg",
+            "path": "muqarnas/niche-plan.svg",
+            "params": params,
+        },
+    ]
+
+
 def build_assets(out_dir: Path) -> Path:
     """Regenerate all assets into ``out_dir`` and return the manifest path."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -79,7 +106,7 @@ def build_assets(out_dir: Path) -> Path:
         "generator": "persian-light",
         "version": __version__,
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "assets": _build_glass(out_dir) + _build_svgs(out_dir),
+        "assets": _build_glass(out_dir) + _build_svgs(out_dir) + _build_muqarnas(out_dir),
     }
     path = out_dir / "manifest.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n")
