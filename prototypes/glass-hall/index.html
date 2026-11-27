@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Glass Hall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, contemplative, a little reverent; few words, let the light talk.
+   IDEA: an orosi hall (Nasir al-Mulk, Shiraz) whose window glass is generated live.
+   PICTURE: the full-bleed 3D room itself; coloured light pooling on stone.
+   COLOUR and TYPE: lapis night panel, turquoise + saffron accents; Vazirmatn.
+   LAYOUT: scene fills the screen; control panel on the right, bottom sheet on phones. */
+:root{color-scheme:dark;--lapis:#0b1736;--panel:rgba(9,19,46,.86);--ink:#efe9dc;--dim:#b7b0a2;--tq:#35c2bb;--sf:#e9a23b;--line:rgba(239,233,220,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#05080f;color:var(--ink);font:15px/1.5 Vazirmatn,system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab}
+#stage:active{cursor:grabbing}
+#stage canvas{display:block;width:100%;height:100%}
+.title{position:fixed;left:0;top:0;padding:16px 40px 28px 20px;border-radius:0 0 24px 0;background:radial-gradient(120% 120% at 0 0,rgba(5,8,15,.7),transparent 75%);max-width:min(420px,60vw);pointer-events:none;text-shadow:0 1px 12px rgba(0,0,0,.6)}
+.title h1{margin:0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing:.2px}
+.title p{margin:6px 0 0;color:var(--dim);font-size:14px}
+#panel{position:fixed;right:16px;top:16px;bottom:16px;width:316px;overflow:auto;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;padding:6px 18px 18px}
+#panel section{padding:14px 0;border-bottom:1px solid var(--line)}
+#panel section:last-child{border:0}
+h2{margin:0 0 10px;font-size:17px;font-weight:500;color:var(--sf)}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--dim)}
+output{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--sf);background:transparent}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+button{font:inherit;font-size:14px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:9px;min-height:40px;padding:0 12px;cursor:pointer}
+.seg button{flex:1 1 0}
+button[aria-pressed=true]{background:var(--tq);border-color:var(--tq);color:#04201f;font-weight:500}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sf);outline-offset:2px}
+#play{width:100%;margin-top:4px}
+.chk{justify-content:flex-start;min-height:40px;color:var(--ink);cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--tq)}
+figure{margin:12px 0 0}
+#pv{width:100%;aspect-ratio:560/340;border-radius:10px;display:block;background:#120d0a}
+figcaption{font-size:13px;color:var(--dim);margin-top:6px}
+.note{font-size:13px;color:var(--dim);margin:10px 0 0}
+#hint{position:fixed;left:50%;bottom:22px;transform:translateX(calc(-50% - 166px));background:rgba(0,0,0,.55);padding:8px 14px;border-radius:20px;font-size:13px;pointer-events:none;transition:opacity 1s;white-space:nowrap}
+#pad{position:fixed;left:20px;bottom:20px;display:flex;flex-direction:column;gap:6px}
+#pad button{width:56px;min-height:48px;background:rgba(0,0,0,.45);font-size:18px}
+#toggle{display:none}
+@media(max-width:700px){
+  .title h1{font-size:26px}.title p{display:none}
+  #panel{left:0;right:0;top:auto;bottom:0;width:auto;max-height:48vh;border-radius:14px 14px 0 0;transition:transform .3s}
+  #panel.closed{transform:translateY(calc(100% - 52px))}
+  #toggle{display:block;width:100%;margin:8px 0 2px}
+  #hint{transform:translateX(-50%);bottom:auto;top:64px}
+  #pad{bottom:calc(48vh + 12px)}
+  body.sheet-closed #pad{bottom:64px}
+}
+@media(prefers-reduced-motion:reduce){#panel,#hint{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage" aria-label="3D view of a hall lit through stained glass"></div>
+<header class="title">
+  <h1>The Glass Hall</h1>
+  <p>An orosi window of generated Persian geometry. Move the sun, change the glass, and watch the floor.</p>
+</header>
+<div id="hint">Drag to look · WASD or arrows to walk · scroll to step</div>
+<div id="pad"><button data-m="1" aria-label="Walk forward">▲</button><button data-m="-1" aria-label="Walk back">▼</button></div>
+
+<aside id="panel">
+  <button id="toggle" aria-expanded="true">Hide controls</button>
+  <section>
+    <h2>Sun</h2>
+    <label for="time">Time of day <output id="tout">8:30</output></label>
+    <input type="range" id="time" min="6" max="18" step="0.05" value="8.5">
+    <button id="play" aria-pressed="false">Play the day</button>
+  </section>
+  <section>
+    <h2>Glass pattern</h2>
+    <div class="seg" id="tiling" role="group" aria-label="Symmetry">
+      <button data-v="8" aria-pressed="true">8-fold</button><button data-v="12" aria-pressed="false">12-fold</button><button data-v="6" aria-pressed="false">6-fold</button>
+    </div>
+    <label for="ang">Contact angle <output id="aout">62°</output></label>
+    <input type="range" id="ang" min="30" max="84" step="1" value="62">
+    <div class="seg" id="pal" role="group" aria-label="Palette">
+      <button data-v="Shiraz" aria-pressed="true">Shiraz</button><button data-v="Isfahan" aria-pressed="false">Isfahan</button><button data-v="Kashan" aria-pressed="false">Kashan</button>
+    </div>
+    <figure>
+      <canvas id="pv" width="560" height="340"></canvas>
+      <figcaption>
+        <label class="chk"><input type="checkbox" id="con"> Show construction</label>
+        Hankin's polygons-in-contact method: rays leave each edge midpoint of a base tiling at the contact angle, and where neighbouring rays meet, stars form.
+      </figcaption>
+    </figure>
+  </section>
+  <section>
+    <h2>View</h2>
+    <label class="chk"><input type="checkbox" id="beams" checked> Light shafts in the air</label>
+    <div class="seg" id="views" role="group" aria-label="Viewpoints">
+      <button data-v="0" aria-pressed="false">Centre</button><button data-v="1" aria-pressed="false">At the glass</button><button data-v="2" aria-pressed="false">Far corner</button>
+    </div>
+    <p class="note">Prototype 0.1. The sun crosses from east to south to west; the windows face south.</p>
+  </section>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const S={t:8.5,play:false,tiling:8,ang:62,pal:'Shiraz',beams:true,con:false};
+const PAL={
+  Shiraz:['#1f4fa8','#d63a5a','#f2b134','#2a9d6f','#7a3fa0','#f6e7c1'],
+  Isfahan:['#1d8fa3','#1b3a8c','#e9a23b','#f3efe2','#3c6e3a','#b8432f'],
+  Kashan:['#9e1b32','#d9a521','#1f5e4a','#2d2a6e','#e87a2b','#efe0b8']};
+const LEAD='#1a1410', SIZE={8:26,12:15,6:34};
+const PI=Math.PI, $=id=>document.getElementById(id);
+
+/* ---------- 2D geometry: base tilings + Hankin ---------- */
+const regPoly=(cx,cy,n,R,a0)=>Array.from({length:n},(_,k)=>[cx+R*Math.cos(a0+2*PI*k/n),cy+R*Math.sin(a0+2*PI*k/n)]);
+function lattice(type,s){
+  if(type==8){const r=s/(2*Math.tan(PI/8));return{a:[2*r,0],b:[0,2*r],sh:[{n:8,R:s/(2*Math.sin(PI/8)),a0:PI/8,o:[0,0]},{n:4,R:s/Math.SQRT2,a0:0,o:[r,r]}]};}
+  if(type==6){const q=Math.sqrt(3)*s;return{a:[q,0],b:[q/2,1.5*s],sh:[{n:6,R:s,a0:PI/6,o:[0,0]}]};}
+  const r=s/(2*Math.tan(PI/12)),a=[2*r,0],b=[r,Math.sqrt(3)*r],c=[(a[0]+b[0])/3,(a[1]+b[1])/3];
+  return{a,b,sh:[{n:12,R:s/(2*Math.sin(PI/12)),a0:PI/12,o:[0,0]},{n:3,R:s/Math.sqrt(3),a0:PI/6,o:c},{n:3,R:s/Math.sqrt(3),a0:PI/2,o:[2*c[0],2*c[1]]}]};
+}
+function polysFor(type,s,ox,oy,W,H){
+  const L=lattice(type,s),out=[],m=s*4;
+  const K=Math.ceil(2*Math.max(W,H)/Math.min(Math.hypot(...L.a),Math.hypot(...L.b)))+2;
+  for(let i=-K;i<=K;i++)for(let j=-K;j<=K;j++){
+    const bx=ox+i*L.a[0]+j*L.b[0],by=oy+i*L.a[1]+j*L.b[1];
+    for(const h of L.sh){const cx=bx+h.o[0],cy=by+h.o[1];
+      if(cx>-m&&cx<W+m&&cy>-m&&cy<H+m)out.push({n:h.n,c:[cx,cy],pts:regPoly(cx,cy,h.n,h.R,h.a0)});}
+  }
+  return out;
+}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], nrm=v=>{const l=Math.hypot(v[0],v[1]);return[v[0]/l,v[1]/l]}, cr=(a,b)=>a[0]*b[1]-a[1]*b[0];
+function hankin(p,th){
+  const n=p.pts.length,C=p.c,M=[],E=[],N=[];
+  for(let i=0;i<n;i++){const A=p.pts[i],B=p.pts[(i+1)%n],m=[(A[0]+B[0])/2,(A[1]+B[1])/2];M.push(m);E.push(nrm(sub(B,A)));N.push(nrm(sub(C,m)));}
+  const co=Math.cos(th),si=Math.sin(th),star=[],P=[];
+  for(let i=0;i<n;i++){const k=(i+1)%n;
+    const u=[co*E[i][0]+si*N[i][0],co*E[i][1]+si*N[i][1]], v=[-co*E[k][0]+si*N[k][0],-co*E[k][1]+si*N[k][1]];
+    const a=cr(sub(M[k],M[i]),v)/cr(u,v), q=[M[i][0]+a*u[0],M[i][1]+a*u[1]];
+    P.push(q);star.push(M[i],q);}
+  return{M,P,star};
+}
+function shade(hex,f){const v=parseInt(hex.slice(1),16),c=[v>>16,(v>>8)&255,v&255].map(x=>Math.max(0,Math.min(255,Math.round(x*f))));return`rgb(${c})`;}
+const rnd=(x,y)=>{const s=Math.sin(x*12.9898+y*78.233)*43758.5453;return s-Math.floor(s);};
+const path=(ctx,pts)=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();};
+
+function drawPattern(ctx,W,H,s,ox,oy,overlay){
+  const polys=polysFor(S.tiling,s,ox,oy,W,H),pal=PAL[S.pal],th=S.ang*PI/180;
+  const maxN=Math.max(...polys.map(p=>p.n)),strokes=[];
+  for(const p of polys){
+    const cols=p.n===maxN?[pal[0],pal[1],pal[2]]:[pal[3],pal[2],pal[5]];
+    const j=0.88+0.24*rnd(p.c[0],p.c[1]),h=hankin(p,th);
+    path(ctx,p.pts);ctx.fillStyle=shade(cols[0],j);ctx.fill();
+    path(ctx,h.star);ctx.fillStyle=shade(cols[1],j);ctx.fill();
+    let ros=null;
+    if(p.n>=8){const d=Math.hypot(...sub(h.P[0],p.c));ros=regPoly(p.c[0],p.c[1],p.n,d*0.5,Math.atan2(h.P[0][1]-p.c[1],h.P[0][0]-p.c[0]));
+      path(ctx,ros);ctx.fillStyle=shade(cols[2],j);ctx.fill();}
+    strokes.push([p,h,ros]);
+  }
+  ctx.strokeStyle=LEAD;ctx.lineJoin='round';
+  for(const[p,h,ros]of strokes){
+    ctx.lineWidth=s*0.05;path(ctx,p.pts);ctx.stroke();
+    ctx.lineWidth=s*0.08;path(ctx,h.star);ctx.stroke();
+    if(ros){ctx.lineWidth=s*0.06;path(ctx,ros);ctx.stroke();}
+  }
+  if(overlay){
+    ctx.setLineDash([6,5]);ctx.strokeStyle='#7ff0e8';ctx.lineWidth=1.6;
+    for(const[p]of strokes){path(ctx,p.pts);ctx.stroke();}
+    ctx.setLineDash([]);ctx.fillStyle='#fff3c4';
+    for(const[,h]of strokes)for(const m of h.M){ctx.beginPath();ctx.arc(m[0],m[1],2.6,0,2*PI);ctx.fill();}
+  }
+}
+
+/* window texture: three pointed arches, 100 px per metre, x∈[-7.5,7.5] y∈[1,6.5] */
+const GW=1500,GH=550,glassCv=document.createElement('canvas');glassCv.width=GW;glassCv.height=GH;
+function archPath(ctx,cx){ctx.moveTo(cx-200,530);ctx.lineTo(cx-200,290);ctx.arc(cx+80,290,280,PI,Math.atan2(-268.3,-80)+2*PI,false);ctx.arc(cx-80,290,280,Math.atan2(-268.3,80),0,false);ctx.lineTo(cx+200,530);ctx.closePath();}
+function drawGlass(){
+  const g=glassCv.getContext('2d');g.clearRect(0,0,GW,GH);g.save();
+  g.beginPath();[250,750,1250].forEach(cx=>archPath(g,cx));g.clip();
+  drawPattern(g,GW,GH,SIZE[S.tiling],750,290,false);g.restore();
+  g.beginPath();[250,750,1250].forEach(cx=>archPath(g,cx));g.strokeStyle='#3b2414';g.lineWidth=16;g.stroke();
+  g.beginPath();[250,750,1250].forEach(cx=>{g.moveTo(cx-200,290);g.lineTo(cx+200,290);});g.lineWidth=9;g.stroke();
+}
+const pv=$('pv'),pctx=pv.getContext('2d');
+function drawPreview(){pctx.fillStyle='#120d0a';pctx.fillRect(0,0,560,340);drawPattern(pctx,560,340,SIZE[S.tiling]*2.4,280,170,S.con);}
+
+/* ---------- 3D ---------- */
+const stage=$('stage'),renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(68,1,0.05,100);
+const tex=new THREE.CanvasTexture(glassCv);tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+const U={glass:{value:tex},L:{value:new THREE.Vector3(0,1,-1)},sun:{value:1},amb:{value:new THREE.Vector3(.3,.3,.3)},beamK:{value:.11}};
+const COMMON=`
+uniform sampler2D glass;uniform vec3 L;uniform float sun;uniform vec3 amb;
+vec3 through(vec3 P){
+  if(L.z>-0.02||P.z<-6.0)return vec3(0.);
+  float t=(-6.0-P.z)/L.z;vec3 Q=P+t*L;
+  vec2 uv=vec2((Q.x+7.5)/15.0,(Q.y-1.0)/5.5);
+  if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.)return vec3(0.);
+  vec4 c=texture2D(glass,uv);return pow(c.rgb,vec3(2.2))*c.a;
+}
+vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.,1.);}
+`;
+const VS=`varying vec3 vP;varying vec3 vN;varying vec2 vUv;
+void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`;
+const SURF_FS=COMMON+`uniform int kind;varying vec3 vP;varying vec3 vN;
+vec3 surface(){
+  if(kind==0){vec2 g=vP.xz;vec2 f=fract(g);float gr=max(step(f.x,.025),step(f.y,.025));
+    float ch=mod(floor(g.x)+floor(g.y),2.);vec3 b=mix(vec3(.70,.58,.44),vec3(.60,.49,.37),ch);return b*(1.-.55*gr);}
+  if(kind==1){
+    if(vP.y<1.1){vec2 g=vec2(vP.x+vP.z,vP.y)*5.;vec2 f=fract(g);float gr=max(step(f.x,.06),step(f.y,.06));
+      float k=mod(floor(g.x)+floor(g.y),2.);return mix(vec3(.04,.28,.30),vec3(.05,.12,.36),k)*(1.-.6*gr);}
+    if(vP.y<1.2)return vec3(.32,.17,.07);
+    return vec3(.72,.64,.52);}
+  return vec3(.18,.11,.06)*(1.-.35*step(fract(vP.x*.8),.18));
+}
+void main(){vec3 N=normalize(vN);vec3 b=surface();
+  vec3 d=through(vP)*max(dot(N,L),0.)*sun*5.0;
+  float near=exp(-(vP.z+6.)*.25);
+  vec3 c=b*(amb*(0.8+0.9*near)+d);
+  gl_FragColor=vec4(pow(aces(c*1.2),vec3(1./2.2)),1.);}`;
+const GLASS_FS=COMMON+`varying vec2 vUv;
+void main(){vec4 c=texture2D(glass,vUv);if(c.a<.5)discard;
+  float face=clamp(-L.z*2.5,0.,1.);
+  vec3 col=pow(c.rgb,vec3(2.2))*(0.35+2.6*sun*face)+amb*0.15;
+  gl_FragColor=vec4(pow(aces(col),vec3(1./2.2)),1.);}`;
+const BEAM_FS=COMMON+`uniform float beamK;varying vec3 vP;
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec3 rd=vP-cameraPosition;float len=length(rd);rd/=len;float st=len/32.;float j=hash(gl_FragCoord.xy);
+  vec3 acc=vec3(0.);for(int i=0;i<32;i++){acc+=through(cameraPosition+rd*(float(i)+j)*st);}
+  acc*=st*beamK*sun;gl_FragColor=vec4(1.-exp(-acc*1.6),1.);}`;
+
+function surf(kind){return new THREE.ShaderMaterial({uniforms:{...U,kind:{value:kind}},vertexShader:VS,fragmentShader:SURF_FS});}
+function plane(w,h,mat,pos,rot){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);m.position.set(...pos);m.rotation.set(...rot);scene.add(m);return m;}
+plane(20,12,surf(0),[0,0,0],[-PI/2,0,0]);
+plane(20,12,surf(2),[0,7,0],[PI/2,0,0]);
+const wall=surf(1);
+plane(20,7,wall,[0,3.5,-6],[0,0,0]);
+plane(20,7,wall,[0,3.5,6],[0,PI,0]);
+plane(12,7,wall,[10,3.5,0],[0,-PI/2,0]);
+plane(12,7,wall,[-10,3.5,0],[0,PI/2,0]);
+plane(15,5.5,new THREE.ShaderMaterial({uniforms:U,vertexShader:VS,fragmentShader:GLASS_FS}),[0,3.75,-5.97],[0,0,0]);
+const beam=new THREE.Mesh(new THREE.BoxGeometry(19.9,6.9,11.9),new THREE.ShaderMaterial({uniforms:U,vertexShader:VS,fragmentShader:BEAM_FS,side:THREE.BackSide,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+beam.position.set(0,3.5,0);beam.renderOrder=10;scene.add(beam);
+
+/* ---------- sun ---------- */
+function updateSun(){
+  const f=(S.t-6)/12,A=(90+180*f)*PI/180,e=Math.max(2,62*Math.sin(PI*f))*PI/180;
+  U.L.value.set(Math.cos(e)*Math.sin(A),Math.sin(e),Math.cos(e)*Math.cos(A));
+  U.sun.value=Math.min(1,e/(10*PI/180));
+  const k=Math.min(1,Math.sin(e)*1.6),s=0.05+0.09*Math.sin(e);
+  U.amb.value.set((1-.25*k)*s,(.78+.08*k)*s,(.55+.45*k)*s);
+  const h=Math.floor(S.t),m=Math.round((S.t-h)*60)%60;$('tout').textContent=`${h}:${String(m).padStart(2,'0')}`;
+}
+
+/* ---------- camera & movement ---------- */
+const cam={x:2.2,z:2.6,yaw:0.3,pitch:-0.16};
+const VIEWS=[{x:0,z:0,yaw:0,pitch:-0.3},{x:-2.5,z:-4.6,yaw:-0.5,pitch:-0.55},{x:8.8,z:5,yaw:0.95,pitch:-0.1}];
+const keys={};let pad=0,hintGone=false;
+const hideHint=()=>{if(!hintGone){hintGone=true;$('hint').style.opacity=0;}};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type==='range'&&e.key.startsWith('Arrow'))return;keys[e.key.toLowerCase()]=true;});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+let drag=null;
+stage.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId);hideHint();});
+stage.addEventListener('pointermove',e=>{if(!drag)return;cam.yaw+=(e.clientX-drag.x)*0.004;cam.pitch=Math.max(-1.3,Math.min(1.3,cam.pitch-(e.clientY-drag.y)*0.004));drag={x:e.clientX,y:e.clientY};});
+stage.addEventListener('pointerup',()=>drag=null);stage.addEventListener('pointercancel',()=>drag=null);
+stage.addEventListener('wheel',e=>{e.preventDefault();step(-Math.sign(e.deltaY)*0.4,0);hideHint();},{passive:false});
+document.querySelectorAll('#pad button').forEach(b=>{const m=+b.dataset.m;
+  b.addEventListener('pointerdown',()=>{pad=m;hideHint();});['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>pad=0));});
+function step(f,r){
+  cam.x+=-Math.sin(cam.yaw)*f+Math.cos(cam.yaw)*r;cam.z+=-Math.cos(cam.yaw)*f-Math.sin(cam.yaw)*r;
+  cam.x=Math.max(-9.5,Math.min(9.5,cam.x));cam.z=Math.max(-5.5,Math.min(5.5,cam.z));
+}
+
+/* ---------- UI ---------- */
+const seg=(id,key,cb)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  $(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));cb(b.dataset.v);});
+function rebuild(){drawGlass();tex.needsUpdate=true;drawPreview();}
+$('time').addEventListener('input',e=>{S.t=+e.target.value;updateSun();});
+$('play').addEventListener('click',()=>{S.play=!S.play;$('play').setAttribute('aria-pressed',S.play);$('play').textContent=S.play?'Pause':'Play the day';});
+$('ang').addEventListener('input',e=>{S.ang=+e.target.value;$('aout').textContent=S.ang+'°';rebuild();});
+seg('tiling','tiling',v=>{S.tiling=+v;rebuild();});
+seg('pal','pal',v=>{S.pal=v;rebuild();});
+$('con').addEventListener('change',e=>{S.con=e.target.checked;drawPreview();});
+$('beams').addEventListener('change',e=>{beam.visible=e.target.checked;});
+$('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;Object.assign(cam,VIEWS[+b.dataset.v]);hideHint();});
+$('toggle').addEventListener('click',()=>{const c=$('panel').classList.toggle('closed');document.body.classList.toggle('sheet-closed',c);
+  $('toggle').textContent=c?'Show controls':'Hide controls';$('toggle').setAttribute('aria-expanded',!c);});
+
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+const ro=new ResizeObserver(resize);ro.observe(stage);
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  const f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)+pad,r=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+  if(f||r){step(f*3*dt,r*3*dt);hideHint();}
+  if(S.play){S.t+=dt*0.25;if(S.t>18)S.t=6;$('time').value=S.t;updateSun();}
+  camera.position.set(cam.x,1.6,cam.z);
+  camera.lookAt(cam.x-Math.sin(cam.yaw)*Math.cos(cam.pitch),1.6+Math.sin(cam.pitch),cam.z-Math.cos(cam.yaw)*Math.cos(cam.pitch));
+  renderer.render(scene,camera);requestAnimationFrame(frame);
+}
+rebuild();updateSun();resize();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
