@@ -1,17 +1,36 @@
 [project]
 name = "persian-light"
 version = "0.1.0"
-description = "Add your description here"
+description = "Procedural Persian geometry and light: the engine-independent core of the Persian World project"
 readme = "README.md"
 authors = [
     { name = "Will Thompson" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy>=2.5.5",
+    "shapely>=2.2.0",
+]
 
 [project.scripts]
-persian-light = "persian_light:main"
+persian-light = "persian_light.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

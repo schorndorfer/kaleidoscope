@@ -1,0 +1,3 @@
+html, body { margin: 0; height: 100%; background: #05080f; color: #efe9dc; font: 14px/1.5 system-ui, sans-serif; overflow: hidden; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#status { position: fixed; left: 16px; bottom: 12px; margin: 0; padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.5); }

@@ -8,3 +8,14 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Web
+web/node_modules/
+web/dist/
+
+# Generated assets (rebuild with: uv run persian-light build-assets)
+web/public/assets/
