@@ -9,6 +9,10 @@ wheels/
 # Virtual environments
 .venv
 
+# Local environment and secrets
+.envrc
+.env
+
 # Tool caches
 .pytest_cache/
 .ruff_cache/
