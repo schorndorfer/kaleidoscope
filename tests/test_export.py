@@ -1,0 +1,58 @@
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import pytest
+from shapely.geometry import Point
+
+from persian_light.export.glass import GlassDesign, render_glass
+from persian_light.export.svg import pattern_svg
+from persian_light.pattern import star_pattern
+from persian_light.windows import GLASS_HALL_PANEL, ArchWindow
+
+NS = "{http://www.w3.org/2000/svg}"
+
+
+@pytest.mark.parametrize("construction", [False, True])
+def test_svg_is_valid_and_layered(construction):
+    bounds = (0, 0, 6, 4)
+    cells = star_pattern("4.8.8", 62, bounds)
+    root = ET.fromstring(pattern_svg(cells, bounds, "Shiraz", construction=construction))
+    ids = {g.get("id") for g in root.iter(f"{NS}g")}
+    assert {"fills", "lead"} <= ids
+    assert ("construction" in ids) == construction
+    assert root.get("width") == "240" and root.get("height") == "160"
+
+
+def test_arch_outline_shape():
+    win = ArchWindow(0.0, 1.0, 4.0, 3.0)
+    o = win.outline()
+    assert o[:, 0].min() == pytest.approx(-2.0) and o[:, 0].max() == pytest.approx(2.0)
+    assert o[:, 1].max() == pytest.approx(win.apex, abs=1e-9)
+    assert win.apex == pytest.approx(3.0 + 0.6708 * 4.0, abs=1e-3)
+    assert win.polygon().is_valid
+
+
+@pytest.fixture(scope="module")
+def glass():
+    return render_glass(GLASS_HALL_PANEL, GlassDesign("4.8.8", 62, "Shiraz"), supersample=1)
+
+
+def test_glass_size_and_mode(glass):
+    assert glass.mode == "RGBA"
+    assert glass.size == GLASS_HALL_PANEL.size_px == (1500, 550)
+
+
+def test_glass_is_opaque_inside_windows_and_clear_outside(glass):
+    panel = GLASS_HALL_PANEL
+    alpha = np.asarray(glass.getchannel("A"))
+    win = panel.windows[1]
+    inside = panel.to_px(np.array([[win.center_x + 0.3, win.spring + 0.5]]))[0].astype(int)
+    between = panel.to_px(np.array([[-2.5, 3.0]]))[0].astype(int)  # wall between two arches
+    assert alpha[inside[1], inside[0]] == 255
+    assert alpha[between[1], between[0]] == 0
+    assert not win.polygon().contains(Point(-2.5, 3.0))
+
+
+def test_glass_uses_palette_colours(glass):
+    rgb = np.asarray(glass.convert("RGB"))[np.asarray(glass.getchannel("A")) == 255]
+    assert rgb.std(axis=0).min() > 20  # many colours, not a flat fill

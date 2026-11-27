@@ -12,7 +12,16 @@ Everything that is *ideas* (tilings, Hankin stars, girih, muqarnas, room layouts
 ## Layout
 ```
 pyproject.toml          uv project (Python ≥3.12), package mode
-src/persian_light/      geometry core: tilings, hankin, girih, muqarnas, export
+src/persian_light/      geometry core
+  geometry.py           2D helpers (regular polygons, line intersection, centroid)
+  tilings.py            Archimedean tilings as lattices; tile_region()
+  hankin.py             Hankin stars (polygons in contact), rosettes
+  pattern.py            tiling + stars → Cells; default contact angles
+  palettes.py           Shiraz / Isfahan / Kashan colours, per-cell jitter
+  windows.py            arch windows and glass panels in metres (GLASS_HALL_PANEL)
+  export/svg.py         layered SVG (fills, lead, construction)
+  export/glass.py       stained-glass PNG masked to arches
+  cli.py                build-assets: glass presets + pattern SVG gallery + manifest
 tests/                  pytest
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/
 web/public/assets/      generated, git-ignored

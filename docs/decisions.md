@@ -21,6 +21,14 @@
 - Web: Vite + TypeScript + Three.js from npm (not the CDN r128 used by the prototype). The placeholder scene uses WebGLRenderer; moving to WebGPU with WebGL fallback is part of milestone 1.3.
 - Generated assets are git-ignored and rebuilt from the core.
 
+## 2026-11-27 — Milestone 1.2 (part 1): tilings, Hankin, exporters
+- Six Archimedean tilings as lattices: 4.4.4.4, 6.6.6, 4.8.8, 3.12.12, 4.6.12, 3.4.6.4. Tests check no gaps or overlaps, edge-to-edge matching, vertex configurations and edge lengths.
+- Hankin: when a tile's adjacent rays are collinear (90° − 180°/n, e.g. 67.5° for octagons), use the continuous limit, the midpoint between the two edge midpoints. The prototype divided by ~0 there.
+- Star containment is guaranteed only for regular polygons. Irregular tiles (girih) will need Kaplan's ray-length rules.
+- Glass PNGs are rendered with Pillow at 2× and downsampled, transparent outside the arches. The manifest carries each panel's world rectangle and window geometry so renderers can place the glass and trace light through it.
+- Default contact angles avoid exactly-degenerate values (`pattern.DEFAULT_ANGLE`).
+- Still to do for 1.2: girih tiles and subdivision; the muqarnas spike.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
