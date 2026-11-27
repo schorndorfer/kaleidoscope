@@ -36,6 +36,14 @@
 - Limitations to address when this becomes a real space (1.4): only triangular cells (historical plans also use squares, rhombi, "almonds" and jugs on a 45° grid); no outer shell or facade around the niche; all tiers share one segment count.
 - Decision: no need for the simpler fallback vault; build the muqarnas iwan on this approach, generalising the plan to more cell shapes.
 
+## 2026-11-27 — Girih: grow patches by search; subdivision deferred
+- The five tiles (decagon, pentagon, elongated hexagon, bowtie, rhombus) with unit edges and 36° angles; straps leave each edge midpoint at 54°.
+- Strap pairing: Hankin's adjacent pairing around each corner; at the bowtie's 216° waist, where that meeting point falls outside the tile, the leftover rays pair across the waist by mutual nearest meeting. Tests confirm straps run straight across every shared edge.
+- Patches are grown by depth-first search with backtracking, always filling the open edge at the tightest corner first and trying tile kinds in a chosen order. The order sets the character: decagon-first gives Darb-i Imam-like decagons and bowties; hexagon-first gives fields of hexagons. A full window panel (about 550 tiles) takes 1–2 s.
+- Colouring: strap-enclosed regions along a tile edge are *ground* and share one colour, so tile edges vanish; enclosed shapes take their tile kind's colour. The SVG construction layer shows the hidden tiles.
+- Lu–Steinhardt self-similar subdivision (for quasi-periodic patterns) is deferred: growth already gives full coverage and varied patterns, and subdivision rules need careful sourcing. Revisit if we want true quasi-crystalline panels.
+- Pentagons and rhombi rarely fit with the current orders; the growth allows them, but decagon/bowtie/hexagon patterns dominate, which matches the Darb-i Imam.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
