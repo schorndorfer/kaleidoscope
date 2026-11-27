@@ -78,7 +78,11 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - Buildings: Nasir al-Mulk (Shiraz), Sheikh Lotfollah and Darb-i Imam (Isfahan), Kashan merchant houses, Yazd windcatchers, Fin Garden
 - Geometry: Lu & Steinhardt, *Science* 2007 (girih quasicrystals); Craig Kaplan on star patterns from polygons in contact; Jay Bonner, *Islamic Geometric Patterns* (2017); Eric Broug's construction books; the Topkapı and Takht-i Sulayman muqarnas plans
 
+## Status
+- 1.1 done (PR #1).
+- 1.2 part 1 done: Archimedean tilings, Hankin stars, SVG and glass PNG export, wired into `build-assets` and shown in the web viewer.
+
 ## Next three actions
-1. Milestone 1.1: convert the uv project to package layout, add tooling, scaffold `web/`.
-2. Port the prototype's pattern code into `src/persian_light/` with tests and SVG export (start of 1.2).
-3. Muqarnas spike: generate one small vault from a 2D cell plan.
+1. Muqarnas spike: generate one small vault from a 2D cell plan.
+2. Girih tiles and subdivision (finishes 1.2).
+3. Milestone 1.3: renderer foundation (WebGPU, sun cycle, first-person, reusable lit-by-glass material).
