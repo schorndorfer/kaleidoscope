@@ -19,14 +19,16 @@ src/persian_light/      geometry core
   pattern.py            tiling + stars → Cells; default contact angles
   palettes.py           Shiraz / Isfahan / Kashan colours, per-cell jitter
   windows.py            arch windows and glass panels in metres (GLASS_HALL_PANEL)
-  export/svg.py         layered SVG (fills, lead, construction)
+  muqarnas.py           muqarnas hood from a 2D cell plan → triangle Mesh (plan coords, z up)
+  export/svg.py         layered SVG (fills, lead, construction) and muqarnas plans
   export/glass.py       stained-glass PNG masked to arches
-  cli.py                build-assets: glass presets + pattern SVG gallery + manifest
+  export/gltf.py        Mesh → GLB (rotates plan z-up to glTF y-up)
+  cli.py                build-assets: glass, pattern SVGs, muqarnas GLB + plan, manifest
 tests/                  pytest
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/
 web/public/assets/      generated, git-ignored
 prototypes/             single-file experiments
-docs/                   plan.md, decisions.md, references.md
+docs/                   plan.md, decisions.md
 ```
 The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/persian_light/cli.py`.
 

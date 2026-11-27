@@ -71,3 +71,34 @@ def pattern_svg(
         f'<rect width="{w:.2f}" height="{h:.2f}" fill="{LEAD}"/>'
         f"{''.join(layers)}</svg>\n"
     )
+
+
+def muqarnas_plan_svg(spec, *, scale: float = 120.0, margin: float = 0.2) -> str:
+    """Plan drawing of a muqarnas hood: rings and cells, coloured by cell kind.
+
+    Drawn as seen from below looking up, with the niche opening at the top of the image.
+    """
+    from persian_light.muqarnas import COLORS, plan_cells, rings
+
+    r = spec.radius + margin
+    w, h = 2 * r * scale, (spec.radius + 2 * margin) * scale
+
+    def pts(poly) -> str:
+        p = np.asarray(poly)
+        return " ".join(f"{(x + r) * scale:.2f},{(margin - y) * scale:.2f}" for x, y in p)
+
+    cells = "".join(
+        f'<polygon points="{pts(c.plan)}" fill="{COLORS[c.kind]}"/>' for c in plan_cells(spec)
+    )
+    ring_lines = "".join(f'<polyline points="{pts(ring.points)}"/>' for ring in rings(spec))
+    edges = "".join(f'<polygon points="{pts(c.plan)}"/>' for c in plan_cells(spec))
+    crown_ring = rings(spec)[-1].points
+    crown = f'<polygon id="crown" points="{pts(crown_ring)}" fill="{COLORS["crown"]}"/>'
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" '
+        f'viewBox="0 0 {w:.2f} {h:.2f}"><rect width="{w:.2f}" height="{h:.2f}" fill="#f6efe0"/>'
+        f'<g id="cells">{cells}{crown}</g>'
+        f'<g id="edges" fill="none" stroke="#5a4632" stroke-width="1">{edges}</g>'
+        f'<g id="rings" fill="none" stroke="{COLORS["riser"]}" stroke-width="2.5">{ring_lines}</g>'
+        "</svg>\n"
+    )

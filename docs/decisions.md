@@ -27,7 +27,14 @@
 - Star containment is guaranteed only for regular polygons. Irregular tiles (girih) will need Kaplan's ray-length rules.
 - Glass PNGs are rendered with Pillow at 2× and downsampled, transparent outside the arches. The manifest carries each panel's world rectangle and window geometry so renderers can place the glass and trace light through it.
 - Default contact angles avoid exactly-degenerate values (`pattern.DEFAULT_ANGLE`).
-- Still to do for 1.2: girih tiles and subdivision; the muqarnas spike.
+- Still to do for 1.2: girih tiles and subdivision.
+
+## 2026-11-27 — Muqarnas spike: feasible, keep the cell-plan approach
+- Model: a half-dome hood over a polygonal niche. Concentric half-rings in plan, alternate rings rotated half a step, each band zipped into triangular *hanging* and *standing* cells. Each cell's height follows a quarter-ellipse profile of its rise from the outer ring to the inner, so neighbouring cells meet exactly along shared edges, with creases. Vertical risers separate tiers.
+- Result: reads as muqarnas from below. About 3,800 triangles for 6 tiers × 8 segments; exports to GLB with vertex colours.
+- Conventions: muqarnas are generated in plan coordinates (z up, opening toward +y) and rotated to glTF y-up on export (opening toward −z). `trimesh` handles GLB writing; vertices are not shared between cells, so creases stay sharp.
+- Limitations to address when this becomes a real space (1.4): only triangular cells (historical plans also use squares, rhombi, "almonds" and jugs on a 45° grid); no outer shell or facade around the niche; all tiers share one segment count.
+- Decision: no need for the simpler fallback vault; build the muqarnas iwan on this approach, generalising the plan to more cell shapes.
 
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
