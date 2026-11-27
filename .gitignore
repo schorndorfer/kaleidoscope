@@ -19,3 +19,10 @@ web/dist/
 
 # Generated assets (rebuild with: uv run persian-light build-assets)
 web/public/assets/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
