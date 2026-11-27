@@ -1,8 +1,10 @@
-// Milestone 1.2 viewer: the generated glass on the south wall, with sunlight traced
-// through it onto the floor, and the generated muqarnas niche on the north side.
-// The full renderer (WebGPU, sun cycle, first-person movement, reusable lit-by-glass
-// material) arrives in milestone 1.3.
-import * as THREE from 'three';
+// Viewer: the generated glass on the south wall, with sunlight traced through it onto
+// the floor, and the generated muqarnas niche on the north side.
+// Renders with WebGPU, falling back to WebGL 2 where WebGPU is unavailable (add ?webgl
+// to the URL to force the fallback). Custom shading is written in TSL, three's
+// shader-node language, which compiles to WGSL for WebGPU and GLSL for WebGL.
+import * as THREE from 'three/webgpu';
+import { float, positionWorld, select, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import './style.css';
@@ -36,9 +38,13 @@ const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const picker = document.querySelector<HTMLSelectElement>('#glass')!;
 const viewButtons = document.querySelectorAll<HTMLButtonElement>('#views button');
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const forceWebGL = new URLSearchParams(location.search).has('webgl');
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+await renderer.init();
+const backendName = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2';
+canvas.dataset.backend = backendName;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#0b1736');
@@ -62,43 +68,31 @@ function setView(name: keyof typeof VIEWS): void {
 // Sun from the south-east, mid-morning. Unit vector pointing *toward* the sun.
 const sunDir = new THREE.Vector3(0.55, 0.6, -0.58).normalize();
 
-const uniforms = {
-  glass: { value: null as THREE.Texture | null },
-  panel: { value: new THREE.Vector4(-7.5, 7.5, 1, 6.5) }, // x0, x1, y0, y1 in metres
-  sun: { value: sunDir },
-  base: { value: new THREE.Color('#9a8266') },
-};
+const glassTex = texture(new THREE.Texture());
+const panel = uniform(new THREE.Vector4(-7.5, 7.5, 1, 6.5)); // x0, x1, y0, y1 in metres
+const sun = uniform(sunDir);
+const base = uniform(new THREE.Color('#9a8266'));
 
 // Each floor fragment looks toward the sun; if that ray passes through the window
 // panel, it picks up the glass colour there. This is the prototype's through() idea.
-const floorMat = new THREE.ShaderMaterial({
-  uniforms,
-  vertexShader: /* glsl */ `
-    varying vec3 vWorld;
-    void main() {
-      vec4 w = modelMatrix * vec4(position, 1.0);
-      vWorld = w.xyz;
-      gl_Position = projectionMatrix * viewMatrix * w;
-    }`,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D glass; uniform vec4 panel; uniform vec3 sun; uniform vec3 base;
-    varying vec3 vWorld;
-    void main() {
-      vec3 lit = vec3(0.0);
-      if (sun.z < -0.02) {
-        float t = (${WALL_Z.toFixed(1)} - vWorld.z) / sun.z;
-        vec3 q = vWorld + t * sun;
-        vec2 uv = vec2((q.x - panel.x) / (panel.y - panel.x), (q.y - panel.z) / (panel.w - panel.z));
-        if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
-          vec4 g = texture2D(glass, uv);
-          lit = g.rgb * g.a * sun.y * 2.4;
-        }
-      }
-      vec3 c = base * (0.18 + lit);
-      gl_FragColor = vec4(c, 1.0);
-      #include <colorspace_fragment>
-    }`,
-});
+// The texture is sampled unconditionally and masked afterwards: WGSL only allows
+// filtered sampling in uniform control flow, so it can't sit inside an `if`.
+const toWall = float(WALL_Z).sub(positionWorld.z).div(sun.z);
+const q = positionWorld.add(sun.mul(toWall));
+const uv = vec2(
+  q.x.sub(panel.x).div(panel.y.sub(panel.x)),
+  q.y.sub(panel.z).div(panel.w.sub(panel.z)),
+);
+const g = glassTex.sample(uv.clamp(0, 1));
+const onPanel = sun.z
+  .lessThan(-0.02)
+  .and(uv.x.greaterThanEqual(0))
+  .and(uv.x.lessThanEqual(1))
+  .and(uv.y.greaterThanEqual(0))
+  .and(uv.y.lessThanEqual(1));
+const lit = select(onPanel, g.rgb.mul(g.a).mul(sun.y).mul(2.4), vec3(0));
+const floorMat = new THREE.MeshBasicNodeMaterial();
+floorMat.colorNode = lit.add(0.18).mul(base);
 
 // Lights for ordinary (non-glass) materials such as the muqarnas.
 scene.add(new THREE.HemisphereLight('#bcd3ff', '#5a4632', 0.9));
@@ -132,18 +126,18 @@ let glassAssets: GlassAsset[] = [];
 function showGlass(asset: GlassAsset): void {
   loader.load(`/assets/${asset.path}`, (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tex.anisotropy = renderer.getMaxAnisotropy();
     glassMat.map?.dispose();
     glassMat.map = tex;
     glassMat.needsUpdate = true;
-    uniforms.glass.value = tex;
+    glassTex.value = tex;
     const p = asset.panel;
-    uniforms.panel.value.set(p.x0, p.x1, p.y0, p.y1);
+    panel.value.set(p.x0, p.x1, p.y0, p.y1);
     glassPlane.scale.set(p.x1 - p.x0, p.y1 - p.y0, 1);
     glassPlane.position.set((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, WALL_Z + 0.02);
   });
   const { tiling, contact_angle, palette } = asset.params;
-  status.textContent = `${tiling} tiling · contact angle ${contact_angle}° · ${palette}`;
+  status.textContent = `${tiling} tiling · contact angle ${contact_angle}° · ${palette} · ${backendName}`;
 }
 
 // The niche is authored with its opening toward -z, so on the north side (z > 0)

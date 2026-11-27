@@ -44,6 +44,12 @@
 - Lu–Steinhardt self-similar subdivision (for quasi-periodic patterns) is deferred: growth already gives full coverage and varied patterns, and subdivision rules need careful sourcing. Revisit if we want true quasi-crystalline panels.
 - Pentagons and rhombi rarely fit with the current orders; the growth allows them, but decagon/bowtie/hexagon patterns dominate, which matches the Darb-i Imam.
 
+## 2026-11-27 — Renderer: WebGPURenderer, custom shading in TSL
+- The web app uses three's `WebGPURenderer` (imported from `three/webgpu`), which falls back to WebGL 2 on its own when WebGPU is unavailable. Add `?webgl` to the URL to force the fallback for testing; the active backend shows in the status line.
+- Custom shading is written in TSL (three's shader-node language), not GLSL: `ShaderMaterial` does not run under `WebGPURenderer`, and TSL compiles to WGSL for WebGPU and GLSL for the fallback, so we maintain one version.
+- The prototype's `through()` is ported for the floor (`MeshBasicNodeMaterial.colorNode`). WGSL only allows filtered texture sampling in uniform control flow, so the glass is sampled unconditionally and masked with `select()` rather than sampled inside an `if`.
+- Addons such as GLTFLoader and OrbitControls work unchanged; standard materials are converted to node materials automatically. The bundle size didn't change, since tree-shaking already drops the classic WebGL renderer.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
