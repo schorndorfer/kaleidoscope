@@ -4,25 +4,82 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from persian_light import __version__
+from persian_light.export.glass import GlassDesign, render_glass
+from persian_light.export.svg import pattern_svg
+from persian_light.pattern import DEFAULT_ANGLE, star_pattern
+from persian_light.tilings import TILINGS
+from persian_light.windows import GLASS_HALL_PANEL
 
 DEFAULT_OUT = Path("web/public/assets")
 
+# Glass designs for the Glass Hall windows. The first one is the default in the web app.
+GLASS_PRESETS: dict[str, GlassDesign] = {
+    "hall-8fold-shiraz": GlassDesign("4.8.8", 62, "Shiraz"),
+    "hall-12fold-isfahan": GlassDesign("3.12.12", 62, "Isfahan"),
+    "hall-6fold-kashan": GlassDesign("6.6.6", 70, "Kashan"),
+    "hall-4612-shiraz": GlassDesign("4.6.12", 66, "Shiraz", star_radius_px=30),
+}
+
+SVG_BOUNDS = (0.0, 0.0, 12.0, 8.0)
+
+
+def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
+    panel = GLASS_HALL_PANEL
+    (out_dir / "glass").mkdir(parents=True, exist_ok=True)
+    assets = []
+    for name, design in GLASS_PRESETS.items():
+        rel = f"glass/{name}.png"
+        render_glass(panel, design).save(out_dir / rel, optimize=True)
+        assets.append(
+            {
+                "id": name,
+                "kind": "glass",
+                "path": rel,
+                "params": asdict(design),
+                "panel": {"x0": panel.x0, "x1": panel.x1, "y0": panel.y0, "y1": panel.y1},
+                "windows": [asdict(w) for w in panel.windows],
+            }
+        )
+    return assets
+
+
+def _build_svgs(out_dir: Path) -> list[dict[str, Any]]:
+    (out_dir / "patterns").mkdir(parents=True, exist_ok=True)
+    assets = []
+    for tiling in TILINGS:
+        angle = DEFAULT_ANGLE[tiling]
+        cells = star_pattern(tiling, angle, SVG_BOUNDS, origin=(6.0, 4.0))
+        for construction in (False, True):
+            suffix = "-construction" if construction else ""
+            rel = f"patterns/{tiling}{suffix}.svg"
+            (out_dir / rel).write_text(
+                pattern_svg(cells, SVG_BOUNDS, "Isfahan", construction=construction)
+            )
+            assets.append(
+                {
+                    "id": f"{tiling}{suffix}",
+                    "kind": "pattern-svg",
+                    "path": rel,
+                    "params": {"tiling": tiling, "contact_angle": angle, "palette": "Isfahan"},
+                }
+            )
+    return assets
+
 
 def build_assets(out_dir: Path) -> Path:
-    """Regenerate all assets into ``out_dir`` and return the manifest path.
-
-    Milestone 1.1 stub: writes only the manifest. Generators are added in 1.2.
-    """
+    """Regenerate all assets into ``out_dir`` and return the manifest path."""
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest = {
         "generator": "persian-light",
         "version": __version__,
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "assets": [],
+        "assets": _build_glass(out_dir) + _build_svgs(out_dir),
     }
     path = out_dir / "manifest.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -42,5 +99,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "build-assets":
         path = build_assets(args.out)
-        print(f"wrote {path}")
+        count = len(json.loads(path.read_text())["assets"])
+        print(f"wrote {count} assets and {path}")
     return 0

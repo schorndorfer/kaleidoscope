@@ -11,7 +11,10 @@ def test_build_assets_writes_manifest(tmp_path):
     manifest = json.loads(path.read_text())
     assert manifest["generator"] == "persian-light"
     assert manifest["version"] == __version__
-    assert manifest["assets"] == []
+    kinds = {a["kind"] for a in manifest["assets"]}
+    assert kinds == {"glass", "pattern-svg"}
+    for a in manifest["assets"]:
+        assert (path.parent / a["path"]).is_file()
 
 
 def test_main_build_assets(tmp_path, capsys):
