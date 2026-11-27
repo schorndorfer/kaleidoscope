@@ -42,3 +42,11 @@ def jitter_factor(center: ArrayLike, amount: float = 0.12) -> float:
 def shade(color: str, factor: float) -> RGB:
     r, g, b = hex_to_rgb(color)
     return tuple(max(0, min(255, round(c * factor))) for c in (r, g, b))  # type: ignore[return-value]
+
+
+# Girih: the strap-enclosed ground shares one colour; enclosed shapes take their tile's.
+GIRIH_SLOTS = {"ground": 0, "decagon": 1, "bowtie": 2, "hexagon": 4, "pentagon": 3, "rhombus": 5}
+
+
+def girih_color(palette: str, tile_kind: str, ground: bool) -> str:
+    return PALETTES[palette][GIRIH_SLOTS["ground" if ground else tile_kind]]

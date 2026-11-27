@@ -56,3 +56,25 @@ def test_glass_is_opaque_inside_windows_and_clear_outside(glass):
 def test_glass_uses_palette_colours(glass):
     rgb = np.asarray(glass.convert("RGB"))[np.asarray(glass.getchannel("A")) == 255]
     assert rgb.std(axis=0).min() > 20  # many colours, not a flat fill
+
+
+def test_girih_svg_layers():
+    from shapely.geometry import box
+
+    from persian_light.export.svg import girih_svg
+    from persian_light.girih import grow_patch
+
+    bounds = (-3.0, -2.0, 3.0, 2.0)
+    tiles = grow_patch(box(*bounds), center=(0.0, 0.0))
+    root = ET.fromstring(girih_svg(tiles, bounds, "Isfahan", construction=True))
+    ids = {g.get("id") for g in root.iter(f"{NS}g")}
+    assert {"fills", "straps", "tiles"} <= ids
+
+
+def test_girih_glass():
+    img = render_glass(GLASS_HALL_PANEL, GlassDesign("girih", 54, "Kashan"), supersample=1)
+    alpha = np.asarray(img.getchannel("A"))
+    assert img.size == (1500, 550)
+    assert (alpha == 255).mean() > 0.4
+    rgb = np.asarray(img.convert("RGB"))[alpha == 255] // 32  # coarse colour bins
+    assert len(np.unique(rgb, axis=0)) >= 5  # ground, strap lead and several shapes
