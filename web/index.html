@@ -10,6 +10,11 @@
     <canvas id="scene"></canvas>
     <p id="status">Loading…</p>
     <select id="glass" aria-label="Glass design" hidden></select>
+    <div id="views" role="group" aria-label="Viewpoint">
+      <button data-view="glass" aria-pressed="true">Glass</button>
+      <button data-view="muqarnas" aria-pressed="false">Muqarnas</button>
+      <button data-view="looking up" aria-pressed="false">Look up</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
