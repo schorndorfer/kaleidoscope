@@ -81,8 +81,9 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 ## Status
 - 1.1 done (PR #1).
 - 1.2 part 1 done: Archimedean tilings, Hankin stars, SVG and glass PNG export, wired into `build-assets` and shown in the web viewer.
+- Muqarnas spike done: a generated half-dome niche hood, exported as GLB and shown in the viewer. Approach confirmed (see decisions).
 
 ## Next three actions
-1. Muqarnas spike: generate one small vault from a 2D cell plan.
-2. Girih tiles and subdivision (finishes 1.2).
-3. Milestone 1.3: renderer foundation (WebGPU, sun cycle, first-person, reusable lit-by-glass material).
+1. Girih tiles and subdivision (finishes 1.2).
+2. Milestone 1.3: renderer foundation (WebGPU, sun cycle, first-person, reusable lit-by-glass material). Best done in Claude Code on the Mac, with a real GPU.
+3. Generalise the muqarnas plan to more cell shapes, ahead of the iwan space in 1.4.
