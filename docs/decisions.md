@@ -50,6 +50,13 @@
 - The prototype's `through()` is ported for the floor (`MeshBasicNodeMaterial.colorNode`). WGSL only allows filtered texture sampling in uniform control flow, so the glass is sampled unconditionally and masked with `select()` rather than sampled inside an `if`.
 - Addons such as GLTFLoader and OrbitControls work unchanged; standard materials are converted to node materials automatically. The bundle size didn't change, since tree-shaking already drops the classic WebGL renderer.
 
+## 2026-11-27 — Sun and sky
+- Sun position is computed in the web app (`web/src/sun.ts`) from latitude (Shiraz, 29.6° N), day of year and local solar time, using the standard low-precision declination and hour-angle formulas (checked against noon elevations at the equinox and both solstices). It's a few lines of runtime maths, not generated content, so it lives in the renderer; Godot would port it directly.
+- Solar time rather than clock time: noon is always the sun due south, which is what matters for south-facing glass.
+- Sky is three's `SkyMesh` (Preetham model) with clouds off. It is HDR, so the frame is now ACES tone-mapped (exposure 1.0).
+- Default view is 21 Dec, 8:30: the low winter sun throws the glass furthest into the hall. `?t=…&day=…` in the URL sets the time and date, for repeatable screenshots.
+- Under physically based lighting, a wall lit only by sky light renders almost black. Until the lit-by-glass material models room bounce, floor and wall use a simple ambient term that follows daylight.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

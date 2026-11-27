@@ -4,9 +4,11 @@
 // to the URL to force the fallback). Custom shading is written in TSL, three's
 // shader-node language, which compiles to WGSL for WebGPU and GLSL for WebGL.
 import * as THREE from 'three/webgpu';
-import { float, positionWorld, select, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { color, float, positionWorld, select, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
 import './style.css';
 
 interface Panel { x0: number; x1: number; y0: number; y1: number }
@@ -37,6 +39,11 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const picker = document.querySelector<HTMLSelectElement>('#glass')!;
 const viewButtons = document.querySelectorAll<HTMLButtonElement>('#views button');
+const timeInput = document.querySelector<HTMLInputElement>('#time')!;
+const timeOut = document.querySelector<HTMLOutputElement>('#time-out')!;
+const dayInput = document.querySelector<HTMLInputElement>('#day')!;
+const dayOut = document.querySelector<HTMLOutputElement>('#day-out')!;
+const playButton = document.querySelector<HTMLButtonElement>('#play')!;
 
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
@@ -46,8 +53,11 @@ await renderer.init();
 const backendName = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2';
 canvas.dataset.backend = backendName;
 
+// The sky is physically based and much brighter than 1.0, so tone-map the frame.
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#0b1736');
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -65,12 +75,21 @@ function setView(name: keyof typeof VIEWS): void {
   viewButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
 }
 
-// Sun from the south-east, mid-morning. Unit vector pointing *toward* the sun.
-const sunDir = new THREE.Vector3(0.55, 0.6, -0.58).normalize();
+// Time of day and date drive the sun. URL overrides (?t=8.5&day=355) make views repeatable.
+const query = new URLSearchParams(location.search);
+const clock = {
+  hour: Number(query.get('t') ?? 8.5),
+  day: Number(query.get('day') ?? 355), // 21 Dec: low winter sun reaches deep into the hall
+  playing: false,
+};
+const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
 
 const glassTex = texture(new THREE.Texture());
 const panel = uniform(new THREE.Vector4(-7.5, 7.5, 1, 6.5)); // x0, x1, y0, y1 in metres
 const sun = uniform(sunDir);
+const sunStrength = uniform(1); // 0 at night, fading in over the first few degrees of elevation
+// Stand-in for light bounced around the room, until the lit-by-glass material handles it.
+const ambient = uniform(0.4);
 const base = uniform(new THREE.Color('#9a8266'));
 
 // Each floor fragment looks toward the sun; if that ray passes through the window
@@ -90,19 +109,55 @@ const onPanel = sun.z
   .and(uv.x.lessThanEqual(1))
   .and(uv.y.greaterThanEqual(0))
   .and(uv.y.lessThanEqual(1));
-const lit = select(onPanel, g.rgb.mul(g.a).mul(sun.y).mul(2.4), vec3(0));
+const lit = select(onPanel, g.rgb.mul(g.a).mul(sun.y).mul(sunStrength).mul(4), vec3(0));
 const floorMat = new THREE.MeshBasicNodeMaterial();
-floorMat.colorNode = lit.add(0.18).mul(base);
+floorMat.colorNode = lit.add(ambient).mul(base);
+
+const sky = new SkyMesh();
+sky.scale.setScalar(1000);
+sky.cloudCoverage.value = 0; // clear desert sky
+sky.turbidity.value = 3;
+scene.add(sky);
 
 // Lights for ordinary (non-glass) materials such as the muqarnas.
-scene.add(new THREE.HemisphereLight('#bcd3ff', '#5a4632', 0.9));
+const skyLight = new THREE.HemisphereLight('#bcd3ff', '#5a4632', 0.9);
+scene.add(skyLight);
 const sunLight = new THREE.DirectionalLight('#fff1d6', 2.0);
-sunLight.position.copy(sunDir).multiplyScalar(20);
 scene.add(sunLight);
 // Muqarnas hoods face downward and are lit mostly by sunlight bouncing off the floor.
 const bounce = new THREE.DirectionalLight('#f3d9b0', 1.1);
 bounce.position.set(0, -1, -0.6);
 scene.add(bounce);
+
+const WARM = new THREE.Color('#ffb46b');
+const WHITE = new THREE.Color('#fff4e0');
+const NIGHT = new THREE.Color('#2a3c6e');
+const DAY = new THREE.Color('#bcd3ff');
+
+function updateSun(): void {
+  sunDirection(clock.hour, clock.day, SHIRAZ_LATITUDE, sunDir);
+  // Sun strength ramps from 0 at the horizon to 1 at 8° elevation; daylight (sky
+  // brightness) also starts a little before sunrise, for twilight.
+  const elev = Math.asin(sunDir.y) / (Math.PI / 180);
+  const strength = THREE.MathUtils.smoothstep(elev, 0, 8);
+  const daylight = THREE.MathUtils.smoothstep(elev, -6, 20);
+  sunStrength.value = strength;
+  ambient.value = 0.04 + 0.36 * daylight;
+  sky.sunPosition.value.copy(sunDir);
+
+  sunLight.position.copy(sunDir).multiplyScalar(20);
+  sunLight.intensity = 2.4 * strength;
+  sunLight.color.lerpColors(WARM, WHITE, THREE.MathUtils.smoothstep(elev, 5, 35));
+  skyLight.intensity = 0.15 + 0.75 * daylight;
+  skyLight.color.lerpColors(NIGHT, DAY, daylight);
+  bounce.intensity = 1.1 * strength;
+  // Glass glows when the sun is in front of the south wall, and stays faintly visible at night.
+  glassMat.color.setScalar(0.25 + 1.6 * strength * THREE.MathUtils.clamp(-sunDir.z * 2.5, 0, 1));
+
+  timeInput.value = String(clock.hour);
+  timeOut.textContent = formatHour(clock.hour);
+  dayOut.textContent = formatDay(clock.day);
+}
 controls.maxPolarAngle = Math.PI * 0.95; // keep the camera above the floor
 
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 14), floorMat);
@@ -111,7 +166,7 @@ scene.add(floor);
 
 const wall = new THREE.Mesh(
   new THREE.PlaneGeometry(20, 7),
-  new THREE.MeshBasicMaterial({ color: '#3a3128' }),
+  new THREE.MeshBasicNodeMaterial({ colorNode: color('#8a7560').mul(ambient) }),
 );
 wall.position.set(0, 3.5, WALL_Z);
 scene.add(wall);
@@ -170,9 +225,34 @@ function resize(): void {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
+timeInput.addEventListener('input', () => {
+  clock.hour = Number(timeInput.value);
+  updateSun();
+});
+dayInput.addEventListener('input', () => {
+  clock.day = Number(dayInput.value);
+  updateSun();
+});
+playButton.addEventListener('click', () => {
+  clock.playing = !clock.playing;
+  playButton.setAttribute('aria-pressed', String(clock.playing));
+  playButton.textContent = clock.playing ? 'Pause' : 'Play the day';
+});
+
 new ResizeObserver(resize).observe(canvas);
 setView('glass');
-renderer.setAnimationLoop(() => {
+dayInput.value = String(clock.day);
+updateSun();
+
+const HOURS_PER_SECOND = 1 / 3; // daytime; nights pass eight times faster
+const timer = new THREE.Timer();
+renderer.setAnimationLoop((now) => {
+  timer.update(now);
+  if (clock.playing) {
+    const rate = sunDir.y > -0.1 ? HOURS_PER_SECOND : HOURS_PER_SECOND * 8;
+    clock.hour = (clock.hour + Math.min(timer.getDelta(), 0.1) * rate) % 24;
+    updateSun();
+  }
   controls.update();
   renderer.render(scene, camera);
 });
