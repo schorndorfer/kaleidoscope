@@ -10,18 +10,37 @@ from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
+from shapely.geometry import box
 
-from persian_light.palettes import LEAD, WOOD, cell_colors, hex_to_rgb, jitter_factor, shade
+from persian_light.girih import grow_patch, straps, tile_regions
+from persian_light.palettes import (
+    LEAD,
+    WOOD,
+    cell_colors,
+    girih_color,
+    hex_to_rgb,
+    jitter_factor,
+    shade,
+)
 from persian_light.pattern import edge_for_radius, star_pattern
 from persian_light.windows import GlassPanel
+
+GIRIH = "girih"
+DECAGON_CIRCUMRADIUS = 1 / (2 * np.sin(np.pi / 10))  # for unit edges
 
 
 @dataclass(frozen=True)
 class GlassDesign:
+    """A glass design: an Archimedean tiling with Hankin stars, or ``tiling="girih"``.
+
+    For girih, ``contact_angle`` is the strap angle (54° is the traditional one) and
+    ``star_radius_px`` sizes the decagons.
+    """
+
     tiling: str
     contact_angle: float
     palette: str
-    star_radius_px: float = 34.0  # circumradius of the tiling's largest polygon, in pixels
+    star_radius_px: float = 34.0  # circumradius of the largest polygon, in pixels
 
 
 def _poly(draw: ImageDraw.ImageDraw, pts: np.ndarray, **kw) -> None:
@@ -42,13 +61,22 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
     # Pattern lives in pixel space, centred on the middle window's springline.
     mid = panel.windows[len(panel.windows) // 2]
     origin = panel.to_px(np.array([[mid.center_x, mid.spring]]))[0] * ss
+
+    img = Image.new("RGBA", (W, H), (*hex_to_rgb(LEAD), 255))
+    d = ImageDraw.Draw(img)
+    if design.tiling == GIRIH:
+        _draw_girih(d, design, W, H, origin, ss)
+    else:
+        _draw_hankin(d, design, W, H, origin, ss)
+    _mask_and_frame(img, panel, ss)
+    return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
+
+
+def _draw_hankin(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, ss: int) -> None:
     edge = edge_for_radius(design.tiling, design.star_radius_px * ss)
     cells = star_pattern(
         design.tiling, design.contact_angle, (0, 0, W, H), edge=edge, origin=origin
     )
-
-    img = Image.new("RGBA", (W, H), (*hex_to_rgb(LEAD), 255))
-    d = ImageDraw.Draw(img)
     for c in cells:
         f_tile, f_star, f_ros = cell_colors(design.palette, c.rank)
         j = jitter_factor(c.tile.center / ss)
@@ -63,6 +91,37 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
         if c.rosette is not None:
             _closed_line(d, c.rosette, 0.06 * edge, lead)
 
+
+def _draw_girih(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, ss: int) -> None:
+    """Grow a girih patch in unit-edge space covering the image, then draw it in pixels."""
+    edge = design.star_radius_px * ss / DECAGON_CIRCUMRADIUS
+    ox, oy = origin
+    region = box(-ox / edge, (oy - H) / edge, (W - ox) / edge, oy / edge)
+    tiles = grow_patch(region, center=(0.0, 0.0))
+
+    def px(pts) -> np.ndarray:
+        p = np.asarray(pts, dtype=float)
+        return np.column_stack([ox + p[:, 0] * edge, oy - p[:, 1] * edge])
+
+    for t in tiles:
+        j = jitter_factor(t.vertices.mean(axis=0) * 50)
+        for r in tile_regions(t, design.contact_angle):
+            color = girih_color(design.palette, r.tile_kind, r.ground)
+            factor = 1.0 if r.ground else j
+            _poly(d, px(np.asarray(r.polygon.exterior.coords)[:-1]), fill=shade(color, factor))
+    lead = hex_to_rgb(LEAD)
+    width = max(1, round(0.09 * edge))
+    r = width / 2
+    for t in tiles:
+        for a, b in straps(t.vertices, design.contact_angle):
+            ends = px([a, b])
+            d.line([tuple(p) for p in ends], fill=lead, width=width)
+            for p in ends:  # round caps, so meeting straps join cleanly
+                d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=lead)
+
+
+def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int) -> None:
+    W, H = img.size
     # Transparent outside the arches.
     mask = Image.new("L", (W, H), 0)
     md = ImageDraw.Draw(mask)
@@ -80,5 +139,3 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
         xa = panel.to_px(np.array([[win.center_x - win.width / 2, 0.0]]))[0, 0] * ss
         xb = panel.to_px(np.array([[win.center_x + win.width / 2, 0.0]]))[0, 0] * ss
         fd.line([(xa, y), (xb, y)], fill=wood, width=9 * ss)
-
-    return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img

@@ -9,10 +9,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from shapely.geometry import box
+
 from persian_light import __version__
 from persian_light.export.glass import GlassDesign, render_glass
 from persian_light.export.gltf import write_glb
-from persian_light.export.svg import muqarnas_plan_svg, pattern_svg
+from persian_light.export.svg import girih_svg, muqarnas_plan_svg, pattern_svg
+from persian_light.girih import DEFAULT_ORDER, grow_patch
 from persian_light.muqarnas import MuqarnasSpec, build_mesh
 from persian_light.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.tilings import TILINGS
@@ -26,6 +29,8 @@ GLASS_PRESETS: dict[str, GlassDesign] = {
     "hall-12fold-isfahan": GlassDesign("3.12.12", 62, "Isfahan"),
     "hall-6fold-kashan": GlassDesign("6.6.6", 70, "Kashan"),
     "hall-4612-shiraz": GlassDesign("4.6.12", 66, "Shiraz", star_radius_px=30),
+    "hall-girih-isfahan": GlassDesign("girih", 54, "Isfahan", star_radius_px=36),
+    "hall-girih-kashan": GlassDesign("girih", 54, "Kashan", star_radius_px=30),
 }
 
 SVG_BOUNDS = (0.0, 0.0, 12.0, 8.0)
@@ -74,6 +79,34 @@ def _build_svgs(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
+GIRIH_SVG_ORDERS: dict[str, tuple[str, ...]] = {
+    "girih-decagon": DEFAULT_ORDER,
+    "girih-hexagon": ("hexagon", "bowtie", "decagon", "pentagon", "rhombus"),
+}
+
+
+def _build_girih_svgs(out_dir: Path) -> list[dict[str, Any]]:
+    (out_dir / "patterns").mkdir(parents=True, exist_ok=True)
+    bounds = (-6.0, -4.0, 6.0, 4.0)
+    assets = []
+    for name, order in GIRIH_SVG_ORDERS.items():
+        tiles = grow_patch(box(*bounds), order=order, center=(0.0, 0.0))
+        for construction in (False, True):
+            suffix = "-construction" if construction else ""
+            rel = f"patterns/{name}{suffix}.svg"
+            svg = girih_svg(tiles, bounds, "Isfahan", construction=construction)
+            (out_dir / rel).write_text(svg)
+            assets.append(
+                {
+                    "id": f"{name}{suffix}",
+                    "kind": "pattern-svg",
+                    "path": rel,
+                    "params": {"tiling": "girih", "order": list(order), "palette": "Isfahan"},
+                }
+            )
+    return assets
+
+
 def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
     spec = MuqarnasSpec()
     mesh = build_mesh(spec)
@@ -106,7 +139,12 @@ def build_assets(out_dir: Path) -> Path:
         "generator": "persian-light",
         "version": __version__,
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "assets": _build_glass(out_dir) + _build_svgs(out_dir) + _build_muqarnas(out_dir),
+        "assets": (
+            _build_glass(out_dir)
+            + _build_svgs(out_dir)
+            + _build_girih_svgs(out_dir)
+            + _build_muqarnas(out_dir)
+        ),
     }
     path = out_dir / "manifest.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n")

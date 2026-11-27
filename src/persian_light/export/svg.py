@@ -102,3 +102,57 @@ def muqarnas_plan_svg(spec, *, scale: float = 120.0, margin: float = 0.2) -> str
         f'<g id="rings" fill="none" stroke="{COLORS["riser"]}" stroke-width="2.5">{ring_lines}</g>'
         "</svg>\n"
     )
+
+
+def girih_svg(
+    tiles,
+    bounds: tuple[float, float, float, float],
+    palette: str,
+    *,
+    scale: float = 40.0,
+    construction: bool = False,
+) -> str:
+    """Girih patch clipped to ``bounds`` (unit-edge space, y up) as an SVG string.
+
+    Layers: ``fills`` and ``straps``; with ``construction``, a ``tiles`` layer shows the
+    hidden girih tiles that generate the strapwork.
+    """
+    from persian_light.girih import straps, tile_regions
+    from persian_light.palettes import girih_color
+
+    x0, y0, x1, y1 = bounds
+    w, h = (x1 - x0) * scale, (y1 - y0) * scale
+
+    def pts(poly) -> str:
+        p = np.asarray(poly)
+        return " ".join(f"{(x - x0) * scale:.2f},{(y1 - y) * scale:.2f}" for x, y in p)
+
+    fills, lines, outlines = [], [], []
+    for t in tiles:
+        for r in tile_regions(t):
+            color = girih_color(palette, r.tile_kind, r.ground)
+            coords = np.asarray(r.polygon.exterior.coords)[:-1]
+            fills.append(f'<polygon points="{pts(coords)}" fill="{color}"/>')
+        for a, b in straps(t.vertices):
+            lines.append(f'<polyline points="{pts([a, b])}"/>')
+        if construction:
+            outlines.append(f'<polygon points="{pts(t.vertices)}"/>')
+
+    layers = [
+        f'<g id="fills" clip-path="url(#frame)">{"".join(fills)}</g>',
+        f'<g id="straps" clip-path="url(#frame)" fill="none" stroke="{LEAD}" '
+        f'stroke-width="{0.09 * scale:.2f}" stroke-linecap="round">{"".join(lines)}</g>',
+    ]
+    if construction:
+        layers.append(
+            '<g id="tiles" clip-path="url(#frame)" fill="none" stroke="#fff3c4" '
+            f'stroke-width="{0.03 * scale:.2f}" stroke-dasharray="{0.12 * scale:.2f}">'
+            f"{''.join(outlines)}</g>"
+        )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" '
+        f'viewBox="0 0 {w:.2f} {h:.2f}">'
+        f'<defs><clipPath id="frame"><rect width="{w:.2f}" height="{h:.2f}"/></clipPath></defs>'
+        f'<rect width="{w:.2f}" height="{h:.2f}" fill="{LEAD}"/>'
+        f"{''.join(layers)}</svg>\n"
+    )
