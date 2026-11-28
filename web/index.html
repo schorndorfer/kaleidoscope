@@ -10,11 +10,7 @@
     <canvas id="scene"></canvas>
     <p id="status">Loading…</p>
     <select id="glass" aria-label="Glass design" hidden></select>
-    <div id="views" role="group" aria-label="Viewpoint">
-      <button data-view="glass" aria-pressed="true">Glass</button>
-      <button data-view="muqarnas" aria-pressed="false">Muqarnas</button>
-      <button data-view="looking up" aria-pressed="false">Look up</button>
-    </div>
+    <div id="views" role="group" aria-label="Viewpoint"></div>
     <div id="sun-controls" role="group" aria-label="Sun">
       <label for="time">Solar time <output id="time-out" for="time"></output></label>
       <input type="range" id="time" min="0" max="24" step="0.05" />

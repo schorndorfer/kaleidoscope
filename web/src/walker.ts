@@ -1,8 +1,9 @@
 // First-person movement at eye height.
 //   Mouse or pen: drag to look; WASD or arrow keys to walk (Shift to go faster); wheel steps.
 //   Touch: drag on the left of the screen is a joystick for walking, on the right to look.
-// Collision is a 2D test against walkable shapes on the floor plan (x, z): a move that
-// would leave them is retried along each axis alone, so you slide along walls.
+// Collision is a 2D test against the walkable area on the floor plan (x, z), exported by
+// the layout: a move that would leave it is retried along each axis alone, so you slide
+// along walls.
 import * as THREE from 'three/webgpu';
 
 export const EYE_HEIGHT = 1.6;
@@ -11,17 +12,25 @@ const RUN_FACTOR = 2.2;
 const LOOK_SPEED = 0.004; // radians per pixel dragged
 const JOYSTICK_RADIUS = 60; // px for full speed
 
-/** Somewhere you may stand, in floor-plan coordinates (x, z). */
-export type Walkable =
-  | { kind: 'rect'; x0: number; x1: number; z0: number; z1: number }
-  | { kind: 'disc'; x: number; z: number; r: number };
+/** A walkable polygon in floor-plan coordinates [x, z], with optional holes. */
+export interface Walkable {
+  outer: Array<[number, number]>;
+  holes: Array<Array<[number, number]>>;
+}
 
 function inside(shapes: Walkable[], x: number, z: number): boolean {
-  return shapes.some((s) =>
-    s.kind === 'rect'
-      ? x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1
-      : (x - s.x) ** 2 + (z - s.z) ** 2 <= s.r ** 2,
-  );
+  return shapes.some((s) => inRing(s.outer, x, z) && !s.holes.some((h) => inRing(h, x, z)));
+}
+
+/** Even-odd rule: count crossings of a ray from (x, z) toward +x. */
+function inRing(ring: Array<[number, number]>, x: number, z: number): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i];
+    const [xj, zj] = ring[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
 }
 
 export class Walker {
@@ -38,7 +47,7 @@ export class Walker {
   private stick: { id: number; x0: number; y0: number; dx: number; dy: number } | null = null;
   private readonly stickEl: HTMLElement;
 
-  constructor(camera: THREE.PerspectiveCamera, surface: HTMLElement, walkable: Walkable[]) {
+  constructor(camera: THREE.PerspectiveCamera, surface: HTMLElement, walkable: Walkable[] = []) {
     this.camera = camera;
     this.walkable = walkable;
     camera.rotation.order = 'YXZ'; // yaw about world up, then pitch: no roll creeps in

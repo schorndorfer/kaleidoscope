@@ -1,5 +1,5 @@
-// Viewer: the generated glass on the south wall, with sunlight traced through it onto
-// every surface (see glassLight.ts), and the generated muqarnas niche on the north side.
+// Viewer: builds a space from its layout (layout.ts), lights it with sunlight traced
+// through the generated glass onto every surface (glassLight.ts), and lets you walk it.
 // Renders with WebGPU, falling back to WebGL 2 where WebGPU is unavailable (add ?webgl
 // to the URL to force the fallback). Custom shading is written in TSL, three's
 // shader-node language, which compiles to WGSL for WebGPU and GLSL for WebGL.
@@ -7,10 +7,11 @@ import * as THREE from 'three/webgpu';
 import { vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
-import { GlassLight, type PanelRect, type WallPlane } from './glassLight';
+import { GlassLight } from './glassLight';
+import { buildRooms, type LayoutJSON, windowsOf } from './layout';
 import { LightShafts } from './shafts';
 import { FrameStats } from './stats';
-import { Walker, type Walkable } from './walker';
+import { Walker } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
 import './style.css';
 
@@ -19,8 +20,6 @@ interface GlassAsset {
   kind: 'glass';
   path: string;
   params: { tiling: string; contact_angle: number; palette: string };
-  panel: PanelRect;
-  wall: WallPlane;
 }
 interface MeshAsset {
   id: string;
@@ -29,19 +28,22 @@ interface MeshAsset {
   faces: number;
   params: { tiers: number; segments: number };
 }
+interface LayoutAsset {
+  id: string;
+  kind: 'layout';
+  path: string;
+}
 interface Manifest {
   generator: string;
   version: string;
   built_at: string;
-  assets: Array<GlassAsset | MeshAsset | { kind: string }>;
+  assets: Array<GlassAsset | MeshAsset | LayoutAsset | { kind: string; id: string }>;
 }
-
-const WALL_Z = -6; // south wall; outside is -z (north = +z, as in the prototype)
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const picker = document.querySelector<HTMLSelectElement>('#glass')!;
-const viewButtons = document.querySelectorAll<HTMLButtonElement>('#views button');
+const viewsEl = document.querySelector<HTMLElement>('#views')!;
 const timeInput = document.querySelector<HTMLInputElement>('#time')!;
 const timeOut = document.querySelector<HTMLOutputElement>('#time-out')!;
 const dayInput = document.querySelector<HTMLInputElement>('#day')!;
@@ -70,26 +72,21 @@ renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-// Where you can stand: the hall floor inside the walls, plus the muqarnas niche (a half-disc
-// of radius 2 m opening at z = 5.8), keeping about 0.4 m from every surface.
-const WALKABLE: Walkable[] = [
-  { kind: 'rect', x0: -9.6, x1: 9.6, z0: WALL_Z + 0.4, z1: 5.6 },
-  { kind: 'disc', x: 0, z: 5.8, r: 1.6 },
-];
-const walker = new Walker(camera, canvas, WALKABLE);
+const walker = new Walker(camera, canvas);
 const hint = document.querySelector<HTMLElement>('#hint')!;
 walker.onFirstInput = () => hint.classList.add('gone');
 
-// Named viewpoints: where you stand and what you look at.
-const VIEWS = {
-  glass: { eye: new THREE.Vector3(1.5, 1.7, 4), target: new THREE.Vector3(0, 2.6, WALL_Z) },
-  muqarnas: { eye: new THREE.Vector3(1.4, 1.6, 1.2), target: new THREE.Vector3(0, 3.6, 6.4) },
-  'looking up': { eye: new THREE.Vector3(0.2, 1.5, 5.2), target: new THREE.Vector3(0, 5.6, 6.9) },
-};
-function setView(name: keyof typeof VIEWS): void {
-  walker.lookFrom(VIEWS[name].eye, VIEWS[name].target);
-  viewButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
+// Everything about the space comes from the generated assets: the manifest lists them,
+// and the layout places them.
+const manifest = await fetchJSON<Manifest>('/assets/manifest.json').catch(() => null);
+const layoutAsset = manifest?.assets.find((a): a is LayoutAsset => a.kind === 'layout');
+if (!manifest || !layoutAsset) {
+  status.textContent = 'No assets yet. Run: uv run persian-light build-assets';
+  throw new Error('missing manifest or layout');
 }
+const layout = await fetchJSON<LayoutJSON>(`/assets/${layoutAsset.path}`);
+const assetById = new Map(manifest.assets.map((a) => [a.id, a]));
+walker.walkable = layout.walkable;
 
 // Time of day and date drive the sun. URL overrides (?t=8.5&day=355) make views repeatable.
 const query = new URLSearchParams(location.search);
@@ -100,7 +97,10 @@ const clock = {
 };
 const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
 
-const glassLight = new GlassLight(1); // one glass panel on the south wall, for now
+const windows = windowsOf(layout);
+const glassLight = new GlassLight(windows.length);
+scene.add(buildRooms(layout, glassLight));
+for (const pane of glassLight.panes) scene.add(pane.mesh);
 
 const sky = new SkyMesh();
 sky.scale.setScalar(1000);
@@ -123,57 +123,69 @@ function updateSun(): void {
   dayOut.textContent = formatDay(clock.day);
 }
 
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(20, 14),
-  glassLight.material(new THREE.Color('#9a8266')),
-);
-floor.rotation.x = -Math.PI / 2;
-scene.add(floor);
-
-const wall = new THREE.Mesh(new THREE.PlaneGeometry(20, 7), glassLight.material(new THREE.Color('#8a7560')));
-wall.position.set(0, 3.5, WALL_Z);
-scene.add(wall);
-
-for (const pane of glassLight.panes) scene.add(pane.mesh);
-
 const loader = new THREE.TextureLoader();
-let glassAssets: GlassAsset[] = [];
 
-function showGlass(asset: GlassAsset): void {
+/** Show glass design `id` in window `index`. */
+function showGlass(index: number, id: string): void {
+  const asset = assetById.get(id) as GlassAsset | undefined;
+  if (!asset) return;
+  const { opening, plane } = windows[index];
   loader.load(`/assets/${asset.path}`, (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.getMaxAnisotropy();
-    const pane = glassLight.panes[0];
+    const pane = glassLight.panes[index];
     pane.glass.value.dispose();
-    pane.set(tex, asset.panel, asset.wall);
+    pane.set(tex, opening.panel, plane);
     updateSun(); // the bounce light depends on the glass colour
   });
   const { tiling, contact_angle, palette } = asset.params;
   status.textContent = `${tiling} tiling · contact angle ${contact_angle}° · ${palette} · ${backendName}`;
 }
 
-// The niche is authored with its opening toward -z, so on the north side (z > 0)
-// it faces the windows. Origin is the centre of the opening, on the floor.
-function showMesh(asset: MeshAsset): void {
-  new GLTFLoader().load(`/assets/${asset.path}`, (gltf) => {
+// Mesh assets (the muqarnas niche) are lit by the glass like everything else.
+const gltfLoader = new GLTFLoader();
+for (const obj of layout.objects) {
+  const asset = assetById.get(obj.asset) as MeshAsset | undefined;
+  if (!asset) continue;
+  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.material = glassLight.material(vertexColor().rgb, THREE.DoubleSide);
       }
     });
-    gltf.scene.position.set(0, 0, 5.8);
+    gltf.scene.position.set(...obj.position);
+    gltf.scene.rotation.y = THREE.MathUtils.degToRad(obj.rotation_y);
     scene.add(gltf.scene);
   });
 }
 
-viewButtons.forEach((b) =>
-  b.addEventListener('click', () => setView(b.dataset.view as keyof typeof VIEWS)),
+// One button per named view in the layout.
+function setView(id: string): void {
+  const view = layout.views.find((v) => v.id === id);
+  if (!view) return;
+  walker.lookFrom(new THREE.Vector3(...view.eye), new THREE.Vector3(...view.target));
+  viewsEl.querySelectorAll('button').forEach((b) =>
+    b.setAttribute('aria-pressed', String(b.dataset.view === id)),
+  );
+}
+viewsEl.replaceChildren(
+  ...layout.views.map((v) => {
+    const b = document.createElement('button');
+    b.dataset.view = v.id;
+    b.textContent = v.name;
+    b.addEventListener('click', () => setView(v.id));
+    return b;
+  }),
 );
 
-picker.addEventListener('change', () => {
-  const a = glassAssets.find((g) => g.id === picker.value);
-  if (a) showGlass(a);
-});
+// The picker chooses the design for the first window; more windows get their own later.
+if (windows.length) {
+  const designs = windows[0].opening.glass;
+  picker.innerHTML = designs.map((id) => `<option value="${id}">${id}</option>`).join('');
+  picker.hidden = false;
+  picker.addEventListener('change', () => showGlass(0, picker.value));
+  windows.forEach((w, i) => showGlass(i, w.opening.glass[0]));
+}
 
 function resize(): void {
   const { clientWidth: w, clientHeight: h } = canvas;
@@ -196,7 +208,7 @@ playButton.addEventListener('click', () => {
 });
 
 new ResizeObserver(resize).observe(canvas);
-setView('glass');
+setView(layout.views[0]?.id ?? '');
 dayInput.value = String(clock.day);
 updateSun();
 
@@ -228,20 +240,8 @@ renderer.setAnimationLoop((now) => {
   stats.end();
 });
 
-async function loadManifest(): Promise<void> {
-  try {
-    const res = await fetch('/assets/manifest.json');
-    if (!res.ok) throw new Error(String(res.status));
-    const m = (await res.json()) as Manifest;
-    glassAssets = m.assets.filter((a): a is GlassAsset => a.kind === 'glass');
-    if (!glassAssets.length) throw new Error('no glass');
-    picker.innerHTML = glassAssets.map((a) => `<option value="${a.id}">${a.id}</option>`).join('');
-    picker.hidden = false;
-    showGlass(glassAssets[0]);
-    const niche = m.assets.find((a): a is MeshAsset => a.kind === 'mesh');
-    if (niche) showMesh(niche);
-  } catch {
-    status.textContent = 'No glass assets yet. Run: uv run persian-light build-assets';
-  }
+async function fetchJSON<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return (await res.json()) as T;
 }
-loadManifest();

@@ -16,6 +16,7 @@ from persian_light.export.glass import GlassDesign, render_glass
 from persian_light.export.gltf import write_glb
 from persian_light.export.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.girih import DEFAULT_ORDER, grow_patch
+from persian_light.layout import glass_hall
 from persian_light.muqarnas import MuqarnasSpec, build_mesh
 from persian_light.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.tilings import TILINGS
@@ -51,7 +52,6 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "params": asdict(design),
                 "panel": {"x0": panel.x0, "x1": panel.x1, "y0": panel.y0, "y1": panel.y1},
                 "windows": [asdict(w) for w in panel.windows],
-                "wall": {**asdict(panel.wall), "normal": panel.wall.normal},
             }
         )
     return assets
@@ -133,6 +133,14 @@ def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
+    (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
+    layout = glass_hall(tuple(GLASS_PRESETS))
+    rel = f"layouts/{layout.id}.json"
+    (out_dir / rel).write_text(json.dumps(layout.to_json(), indent=2) + "\n")
+    return [{"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
+
+
 def build_assets(out_dir: Path) -> Path:
     """Regenerate all assets into ``out_dir`` and return the manifest path."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -145,6 +153,7 @@ def build_assets(out_dir: Path) -> Path:
             + _build_svgs(out_dir)
             + _build_girih_svgs(out_dir)
             + _build_muqarnas(out_dir)
+            + _build_layouts(out_dir)
         ),
     }
     path = out_dir / "manifest.json"

@@ -262,3 +262,18 @@ def build_mesh(spec: MuqarnasSpec) -> Mesh:
     bld.add(verts, fan, COLORS["crown"], "crown", _down)
 
     return bld.build()
+
+
+def opening_outline(mesh: Mesh, eps: float = 1e-9) -> Array:
+    """The niche's front opening as a closed polygon in (x, height), from the mesh itself.
+
+    The opening is the section of the mesh by the plane y = 0: up one jamb, along the
+    stepped hood profile, and down the other jamb. Walking it left to right, heights rise
+    at each riser on the left half and fall on the right half.
+    """
+    v = mesh.vertices[np.abs(mesh.vertices[:, 1]) < eps]
+    pts = {(round(float(x), 9), round(float(z), 9)) for x, _, z in v}
+    left = sorted((p for p in pts if p[0] < 0), key=lambda p: (p[0], p[1]))
+    mid = sorted(p for p in pts if p[0] == 0)[-1:]  # the crown's centre
+    right = sorted((p for p in pts if p[0] > 0), key=lambda p: (p[0], -p[1]))
+    return np.array(left + mid + right)

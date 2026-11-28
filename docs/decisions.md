@@ -81,6 +81,15 @@
 - Chosen over the prototype's room-sized box because stopping at the depth buffer hides beams correctly behind objects, it needs no room-shaped proxy, and the pipeline is where bloom on the glass would go later.
 - Cost: about 1.3 ms GPU per pane at 1360×1756. Toggle in the sun panel or `?noshafts`; switched off, or at night, the pass is skipped entirely. If bigger spaces need it, render the shafts at half resolution and upsample.
 
+## 2026-11-27 — Layout format
+- `persian_light/layout.py` defines spaces: rooms (counter-clockwise floor outlines, so wall normals point inward), openings on walls (windows with their glass designs, doors leading to another room, niches), placed mesh objects, named views and obstacles. `build-assets` writes `layouts/<id>.json` (`"format": "persian-light-layout/1"`) and lists it in the manifest as kind `layout`.
+- Wall coordinates have their origin at the wall's midpoint on the floor, `u` along the wall (rightward from inside), `v` up. That makes the existing glass-panel coordinates the south wall's coordinates unchanged.
+- Placement moved out of the glass assets: `WallPlane` now lives in `layout.py`, and the layout says which wall a panel is on. Glass assets are just designs (textures) for a panel.
+- Openings can have several outlines: a glass panel is one opening with one hole per arch, since the texture is transparent outside the arches.
+- The niche opening is read from the muqarnas mesh itself (`muqarnas.opening_outline`, its section at the opening plane), so the hole in the wall always matches the generated hood.
+- The walkable area is computed with shapely: each floor shrunk by 0.4 m, plus door passages and niche floors, minus obstacles. The web walker takes polygons with holes. A test checks every view stands on walkable floor.
+- The Glass Hall is now a closed 20 × 12 m room, 7 m high, with the muqarnas niche set into the north wall at z = 6 (it was free-standing at z = 5.8). No ceiling yet; that's for Glass Hall v2.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

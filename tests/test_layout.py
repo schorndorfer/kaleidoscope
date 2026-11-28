@@ -1,0 +1,145 @@
+import json
+
+import numpy as np
+import pytest
+from shapely.geometry import Point, Polygon
+
+from persian_light.cli import build_assets
+from persian_light.layout import WALK_MARGIN, Layout, Opening, Room, WallPlane, glass_hall
+from persian_light.muqarnas import MuqarnasSpec, build_mesh, opening_outline
+from persian_light.windows import GLASS_HALL_PANEL
+
+
+@pytest.fixture(scope="module")
+def hall() -> Layout:
+    return glass_hall(("glass-a", "glass-b"))
+
+
+def test_wall_plane_axes_are_orthonormal_and_right_handed():
+    # An east wall at x = 10, seen from inside looking east: right = forward × up = +z.
+    east = WallPlane(origin=(10.0, 0.0, 0.0), u=(0.0, 0.0, 1.0), v=(0.0, 1.0, 0.0))
+    u, v, n = (np.array(a) for a in (east.u, east.v, east.normal))
+    assert np.isclose(u @ v, 0) and np.isclose(u @ u, 1) and np.isclose(v @ v, 1)
+    assert np.allclose(n, (-1.0, 0.0, 0.0))  # back into the room
+    assert east.to_wall(east.to_world(1.5, 2.0)) == pytest.approx((1.5, 2.0))
+
+
+def test_south_wall_matches_the_glass_panel_coordinates(hall):
+    plane = hall.room("hall").wall_plane(0)
+    assert plane.origin == (0.0, 0.0, -6.0)
+    assert plane.u == (1.0, 0.0, 0.0) and plane.normal == (0.0, 0.0, 1.0)
+
+
+def test_every_wall_normal_points_into_its_room(hall):
+    for room in hall.rooms:
+        poly = room.polygon
+        for i in range(len(room.walls())):
+            p = room.wall_plane(i)
+            o, n = np.array(p.origin), np.array(p.normal)
+            inward = o + 0.1 * n
+            assert poly.contains(Point(inward[0], inward[2])), (room.id, i)
+
+
+def test_clockwise_floor_is_rejected():
+    with pytest.raises(ValueError, match="counter-clockwise"):
+        Room("bad", floor=((0, 0), (0, 4), (4, 4), (4, 0)), height=3)
+
+
+def test_openings_lie_within_their_walls(hall):
+    room = hall.room("hall")
+    for i, openings in room.openings.items():
+        half = room.wall_length(i) / 2
+        for o in openings:
+            x0, y0, x1, y1 = o.polygon.bounds
+            assert -half <= x0 < x1 <= half and 0 <= y0 < y1 <= room.height, o.id
+
+
+def test_niche_opening_follows_the_muqarnas_profile(hall):
+    spec = MuqarnasSpec()
+    niche = hall.room("hall").openings[2][0]
+    assert niche.kind == "niche" and niche.polygon.is_valid
+    x0, y0, x1, y1 = niche.polygon.bounds
+    assert (x0, x1) == pytest.approx((-spec.radius, spec.radius))
+    assert (y0, y1) == pytest.approx((0.0, spec.crown_height))
+    # Symmetric about the niche axis.
+    assert len(niche.outlines) == 1
+    xs = sorted(round(x, 6) for x, _ in niche.outlines[0])
+    assert xs == sorted(-x for x in xs)
+
+
+def test_opening_outline_is_a_simple_polygon_of_the_right_area():
+    spec = MuqarnasSpec()
+    outline = Polygon(opening_outline(build_mesh(spec)))
+    assert outline.is_valid
+    # Between the jambs-only rectangle and the full rectangle up to the crown.
+    assert 2 * spec.radius * spec.spring < outline.area < 2 * spec.radius * spec.crown_height
+
+
+def test_window_opening_carries_its_glass(hall):
+    window = hall.room("hall").openings[0][0]
+    assert window.kind == "window" and window.panel == GLASS_HALL_PANEL
+    assert window.glass == ("glass-a", "glass-b")
+    assert len(window.outlines) == len(GLASS_HALL_PANEL.windows)
+    for ring, arch in zip(window.outlines, GLASS_HALL_PANEL.windows, strict=True):
+        assert Polygon(ring).is_valid
+        assert Polygon(ring).area == pytest.approx(arch.polygon().area, rel=1e-6)
+
+
+def test_walkable_keeps_clear_of_walls_but_reaches_into_the_niche(hall):
+    area = hall.walkable()
+    room = hall.room("hall").polygon
+    assert area.contains(Point(0, 0))
+    assert not area.contains(Point(0, -6 + WALK_MARGIN / 2))  # too close to the glass
+    assert area.contains(Point(0, 7.0))  # inside the niche, behind the north wall line
+    assert not area.contains(Point(3.0, 6.5))  # behind the wall beside the niche
+    for poly in area.geoms:
+        for x, z in poly.exterior.coords:
+            near_niche = Point(0, 6).distance(Point(x, z)) <= 2.0
+            assert near_niche or room.buffer(-WALK_MARGIN + 1e-6).covers(Point(x, z))
+
+
+def test_every_view_stands_on_walkable_floor(hall):
+    area = hall.walkable()
+    for view in hall.views:
+        x, _, z = view.eye
+        assert area.contains(Point(x, z)), view.id
+
+
+def two_rooms(door: bool) -> Layout:
+    a = Room("a", floor=((0, 0), (4, 0), (4, 4), (0, 4)), height=3)
+    b = Room("b", floor=((4, 0), (8, 0), (8, 4), (4, 4)), height=3)
+    if door:
+        # Room a's east wall (index 1) runs from (4, 0) to (4, 4); a 1.2 m door in its middle.
+        door_outline = ((-0.6, 0), (0.6, 0), (0.6, 2.2), (-0.6, 2.2))
+        opening = Opening("ab", "door", (door_outline,), to="b")
+        a = Room(a.id, a.floor, a.height, openings={1: (opening,)})
+    return Layout("test", "Test", (a, b))
+
+
+def test_doors_join_the_walkable_areas_of_rooms():
+    assert len(two_rooms(door=False).walkable().geoms) == 2
+    joined = two_rooms(door=True).walkable()
+    assert len(joined.geoms) == 1
+    assert joined.contains(Point(4.0, 2.0))  # standing in the doorway
+
+
+def test_obstacles_cut_holes_in_the_walkable_area():
+    room = Room("r", floor=((0, 0), (6, 0), (6, 6), (0, 6)), height=3)
+    column = ((2.8, 2.8), (3.2, 2.8), (3.2, 3.2), (2.8, 3.2))
+    area = Layout("c", "C", (room,), obstacles=(column,)).walkable()
+    assert len(area.geoms[0].interiors) == 1
+    assert not area.contains(Point(3, 3)) and area.contains(Point(1, 1))
+
+
+def test_layout_json_round_trips_through_the_manifest(tmp_path):
+    manifest = json.loads(build_assets(tmp_path).read_text())
+    entry = next(a for a in manifest["assets"] if a["kind"] == "layout")
+    data = json.loads((tmp_path / entry["path"]).read_text())
+    assert data["format"] == "persian-light-layout/1"
+    walls = data["rooms"][0]["walls"]
+    assert [len(w["openings"]) for w in walls] == [1, 0, 1, 0]
+    glass_ids = {a["id"] for a in manifest["assets"] if a["kind"] == "glass"}
+    assert set(walls[0]["openings"][0]["glass"]) == glass_ids
+    ring = data["walkable"][0]["outer"]
+    assert ring[0] != ring[-1]  # rings are not closed; renderers close them
+    assert {o["asset"] for o in data["objects"]} <= {a["id"] for a in manifest["assets"]}
