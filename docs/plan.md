@@ -108,6 +108,6 @@ Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF
 
 ## Next actions
 1. Finish Glass Hall v2: the polished floor between the carpets, and tilework on the vaults.
-2. Generalise the muqarnas plan to more cell shapes, ahead of the iwan space in 1.4.
+2. The muqarnas iwan: an outer shell and facade for the niche, then the space itself (cell shapes now generalised).
 3. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
 4. Sound spike: compute a reverb for the Glass Hall from its layout, play a test source through it in the browser, and measure the audio cost.

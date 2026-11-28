@@ -20,11 +20,12 @@ from persian_light.persia.glass import GlassDesign, render_glass
 from persian_light.persia.glass_hall import (
     HALL_BAYS,
     HALL_COLUMN_ASSET,
+    HALL_NICHE,
     HALL_VAULTS_ASSET,
     glass_hall,
     hall_carpet_size,
 )
-from persian_light.persia.muqarnas import MuqarnasSpec, build_mesh
+from persian_light.persia.muqarnas import build_mesh
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.persia.vaults import build_vaults
@@ -115,7 +116,7 @@ def _build_girih_svgs(out_dir: Path) -> list[dict[str, Any]]:
 
 
 def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
-    spec = MuqarnasSpec()
+    spec = HALL_NICHE
     mesh = build_mesh(spec)
     write_glb(mesh, out_dir / "muqarnas/niche.glb")
     (out_dir / "muqarnas/niche-plan.svg").write_text(muqarnas_plan_svg(spec))

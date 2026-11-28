@@ -27,7 +27,7 @@ src/persian_light/
     pattern.py          tiling + stars → Cells; default contact angles
     palettes.py         Shiraz / Isfahan / Kashan colours, per-cell jitter
     girih.py            girih tiles, strapwork, regions; grow_patch() by backtracking search
-    muqarnas.py         muqarnas hood from a 2D cell plan → Mesh; opening_outline()
+    muqarnas.py         muqarnas hood from a 2D cell plan (triangles, squares, jugs) → Mesh; opening_outline()
     vaults.py           vault and arch mesh for a BayGrid, in the Persian manner
     columns.py          spiral-fluted columns with base and capital → Mesh
     carpets.py          lachak-toranj carpet textures (medallion, corners, border, abrash)

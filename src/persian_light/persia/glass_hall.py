@@ -52,6 +52,11 @@ HALL_BAYS = BayGrid(
     zs=tuple(-14.0 + 4.0 * i for i in range(8)),
     spring=4.2,
 )
+# The niche's muqarnas hood: from the wall up, two tiers of triangles, a ring of squares,
+# inverted jugs where the ring halves to 8 segments, triangles, and squares under the crown.
+HALL_NICHE = MuqarnasSpec(
+    ring_plan=((16, 0), (16, 0.5), (16, 0), (16, 0), (8, 0), (8, 0.5), (8, 0.5))
+)
 HALL_VAULTS_ASSET = "glass-hall-vaults"
 HALL_COLUMN_ASSET = "glass-hall-column"
 CARPET_CLEARANCE = 0.45  # keeps carpets clear of the column bases at the bay corners
@@ -91,7 +96,7 @@ def glass_hall(
     """
     floor = ((-6.5, -14.0), (6.5, -14.0), (6.5, 14.0), (-6.5, 14.0))
     east, west = 1, 3  # walls run south, east, north, west around the outline
-    spec = MuqarnasSpec()
+    spec = HALL_NICHE
     niche_at: Vec3 = (-6.5, 0.0, 0.0)
     niche_turn = -90.0  # turns the niche's opening from -z to +x: east, into the hall
     plain = Room("hall", floor, HALL_BAYS.crown(), bays=HALL_BAYS)

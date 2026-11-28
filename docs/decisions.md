@@ -149,6 +149,14 @@
 - Measuring this showed the overlay's GPU timestamps overstate the cost about 3× in Chromium on Apple Silicon, and jump when work is split into more passes. Forcing the shafts to 1,500 steps gives real numbers: at full resolution frames take ~34 ms against a timestamp of 102 ms. The 24-step shafts really cost ~0.5 ms at full resolution and ~0.15 ms at half, so the "6.1 ms worst case" was about 2 ms.
 - From now on, GPU budget checks use frame rate under a deliberate overload (`docs/performance.md`); timestamps are only for comparing changes in one setup.
 
+## 2026-11-28 — More muqarnas cell shapes
+- Sources: al-Kāshī's 15th-century account of muqarnas, as analysed by Dold-Samplonius and Harmsen (the Takht-i Sulayman plate paper, *Muqarnas* 22, 2005, and Harmsen's thesis). His plan vocabulary: squares, rhombi, half-squares, half-rhombi, almonds (kites), jugs (quarter-octagons) and small/large bipeds (a biped is a rhombus minus an almond); each 3D cell is vertical facets standing on its plan edges under a roof.
+- The cell-plan approach stays; cells are now polygons whose corners sit on the tier's lower or upper ring. Each ring has its own segment count and may be turned half a segment (`MuqarnasSpec.ring_plan`; this also covers per-tier segment counts). How neighbouring rings line up decides the cells: turned → triangles (hanging/standing, like half-squares and half-rhombi), aligned → squares, inner ring doubled → jugs, halved → inverted jugs.
+- Our rings are concentric, so these are radial versions of al-Kāshī's grid elements, not copies; almonds and bipeds need plans on a true 45° grid, which is future work.
+- A cell's rise is interpolated from its corners with mean value coordinates (Floater): linear along edges, so neighbours meet exactly, and valid for non-convex cells (jugs have one slightly reflex corner; Wachspress coordinates, tried first, need convexity). For triangles this is the old formula, and the default hood is byte-identical.
+- Squares and jugs are hollowed upward toward their middles by a bubble that is zero on their edges; without it, neighbours rise identically along shared sides and merge into one smooth band.
+- The Glass Hall's niche now uses, from the wall up: triangles, triangles, 16 squares, 8 inverted jugs, triangles, squares under the crown.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
