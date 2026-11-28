@@ -97,6 +97,12 @@
 - The Glass Hall gets a row of four columns (r = 0.3 m) at z = -2.5, parallel to the glass, as in the Nasir al-Mulk winter hall. Cost: almost nothing on surfaces; +1.5 ms in the shafts (`docs/performance.md`).
 - Other shapes (boxes for piers, the muqarnas hood) aren't occluders yet; add them when a space needs them.
 
+## 2026-11-27 — Worlds between worlds
+- Persia is the first of several worlds, reached from a shared in-between hub, inspired by the Wood between the Worlds in C. S. Lewis's *The Magician's Nephew*. Each later world gets its own generative idea (e.g. Gothic tracery, Japanese joinery, Andalusian water gardens).
+- The hub has its own, non-Persian character, so it reads as neutral ground. We take the idea of an in-between place, not Lewis's imagery; the hub's look and how passages work are our own design. Pools are a candidate for passages, tying into the water-and-reflection pillar.
+- The core splits into a world-agnostic layer (layout format, exporters, manifest, light data, passages) and per-world grammars; Hankin, girih, muqarnas and the Persian palettes are the first grammar. Assets and the manifest get per-world namespaces.
+- Scope: Persia is the only world through Phase 1. The only multi-world work in Phase 1 is the core split and a grey-box hub with one passage (milestone 1.6). No second world starts before Persia passes its Phase 1 exit gate.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
