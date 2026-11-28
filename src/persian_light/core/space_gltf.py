@@ -5,7 +5,8 @@ glTF viewer want one file. This builds it from the same layout:
 
 - floors (and niche floors) and walls with every opening cut out, triangulated with
   constrained Delaunay triangulation, in plain materials by surface (stone, plaster, ...);
-- the layout's placed meshes (vaults, muqarnas, ...), each once;
+- the layout's placed meshes (vaults, muqarnas, ...), each once, with textured parts (the
+  vaults' tiles) as their own primitives;
 - columns as nodes that share one mesh (instancing without extensions);
 - carpets and glass panes as textured quads, the glass with alpha cut-out (MASK);
 - named nodes, metres, y up, north = +z, and the layout itself (views, walkable area,
@@ -28,7 +29,7 @@ from PIL import Image
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.ops import unary_union
 
-from persian_light.core.gltf import to_trimesh, with_vertex_color_material
+from persian_light.core.gltf import to_trimesh, to_trimeshes, with_vertex_color_material
 from persian_light.core.layout import Layout, Room, WallPlane
 from persian_light.core.mesh import Mesh
 
@@ -49,9 +50,11 @@ def space_scene(
     textures: dict[str, Image.Image],
     glass: dict[str, str] | None = None,
     extras: dict[str, Any] | None = None,
+    part_textures: dict[str, dict[str, Image.Image]] | None = None,
 ) -> trimesh.Scene:
     """Everything in ``layout`` as a trimesh scene. ``meshes`` and ``textures`` are the
-    world's assets by id; ``glass`` picks a design per window opening (default: its first)."""
+    world's assets by id; ``glass`` picks a design per window opening (default: its first);
+    ``part_textures`` gives a placed mesh's parts their textures, by mesh id then part."""
     scene = trimesh.Scene()
     glass = glass or {}
 
@@ -61,9 +64,11 @@ def space_scene(
     for obj in layout.objects:
         if obj.asset not in meshes:
             continue
-        geom = to_trimesh(meshes[obj.asset])
         transform = _translate(obj.position) @ _rotate_y(obj.rotation_y)
-        scene.add_geometry(geom, node_name=obj.asset, geom_name=obj.asset, transform=transform)
+        pieces = to_trimeshes(meshes[obj.asset], (part_textures or {}).get(obj.asset))
+        for part, geom in pieces:
+            name = obj.asset if part is None else f"{obj.asset}/{part}"
+            scene.add_geometry(geom, node_name=name, geom_name=name, transform=transform)
 
     # Columns share one mesh per kind: added once, then referenced by further nodes.
     for i, c in enumerate(layout.all_columns()):

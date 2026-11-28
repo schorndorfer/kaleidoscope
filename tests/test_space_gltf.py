@@ -51,6 +51,18 @@ def test_every_part_of_the_space_is_a_named_node(gltf, hall):
     assert {f"carpet-{i}" for i in range(len(hall.carpets))} <= names
 
 
+def test_vault_tiles_become_textured_nodes(hall):
+    meshes = {HALL_VAULTS_ASSET: build_vaults(HALL_BAYS, n=4)}
+    tiles = {p: Image.new("RGB", (8, 8), (200, 80, 90)) for p in ("vault", "arch", "soffit")}
+    scene = space_scene(hall, meshes, {}, part_textures={HALL_VAULTS_ASSET: tiles})
+    glb = with_vertex_color_material(scene.export(file_type="glb"))
+    length = struct.unpack_from("<I", glb, 12)[0]
+    doc = json.loads(glb[20 : 20 + length])
+    names = {n.get("name") for n in doc["nodes"]}
+    assert {f"{HALL_VAULTS_ASSET}/{p}" for p in tiles} <= names
+    assert HALL_VAULTS_ASSET not in names  # every face is tiled; nothing left untextured
+
+
 def test_columns_and_carpets_share_meshes(gltf):
     _, doc = gltf
     mesh_of = {n["name"]: n.get("mesh") for n in doc["nodes"] if "name" in n}

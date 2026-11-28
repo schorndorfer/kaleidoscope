@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 import struct
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
 import trimesh
+from PIL import Image
 
 from persian_light.core.mesh import Mesh
 
@@ -52,9 +54,64 @@ def to_trimesh(mesh: Mesh) -> trimesh.Trimesh:
     )
 
 
-def write_glb(mesh: Mesh, path: Path) -> None:
+def to_trimeshes(
+    mesh: Mesh, textures: Mapping[str, Image.Image] | None = None
+) -> list[tuple[str | None, trimesh.Trimesh]]:
+    """The mesh as glTF-ready pieces: one per textured part (named after it, with its
+    texture and the mesh's UVs), plus the rest, vertex-coloured, under the name None.
+
+    glTF gives each primitive one material, so textured parts can't share a primitive
+    with each other or with vertex-coloured faces. Normals are computed on the whole mesh
+    first, so splitting it changes nothing about its shading.
+    """
+    textures = {p: t for p, t in (textures or {}).items() if p in set(mesh.face_parts)}
+    if not textures:
+        return [(None, to_trimesh(mesh))]
+    if mesh.uvs is None:
+        raise ValueError(f"parts {sorted(textures)} have textures but the mesh has no UVs")
+    verts = mesh.vertices @ PLAN_TO_GLTF.T
+    normals = vertex_normals(verts, mesh.faces)
+    parts = np.array(mesh.face_parts)
+    pieces: list[tuple[str | None, np.ndarray]] = [(p, parts == p) for p in textures]
+    rest = ~np.isin(parts, list(textures))
+    if rest.any():
+        pieces.insert(0, (None, rest))
+
+    out = []
+    for name, selected in pieces:
+        used, inverse = np.unique(mesh.faces[selected], return_inverse=True)
+        piece = trimesh.Trimesh(
+            vertices=verts[used],
+            faces=inverse.reshape(-1, 3),
+            vertex_normals=normals[used],
+            vertex_colors=None if name else srgb_to_linear_u8(mesh.colors[used]),
+            process=False,
+        )
+        if name is not None:
+            material = trimesh.visual.material.PBRMaterial(
+                name=name,
+                baseColorTexture=textures[name],
+                metallicFactor=0.0,
+                roughnessFactor=0.6,  # glazed tile
+                doubleSided=True,
+            )
+            piece.visual = trimesh.visual.TextureVisuals(uv=mesh.uvs[used], material=material)
+        out.append((name, piece))
+    return out
+
+
+def write_glb(mesh: Mesh, path: Path, textures: Mapping[str, Image.Image] | None = None) -> None:
+    """Write ``mesh`` as a .glb. Parts named in ``textures`` get that texture (it repeats:
+    glTF's default sampler wraps), the rest keep their vertex colours."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    glb = to_trimesh(mesh).export(file_type="glb", include_normals=True)
+    pieces = to_trimeshes(mesh, textures)
+    if len(pieces) == 1 and pieces[0][0] is None:
+        glb = pieces[0][1].export(file_type="glb", include_normals=True)
+    else:
+        scene = trimesh.Scene()
+        for name, piece in pieces:
+            scene.add_geometry(piece, node_name=name or "rest", geom_name=name or "rest")
+        glb = scene.export(file_type="glb", include_normals=True)
     path.write_bytes(with_vertex_color_material(glb))
 
 

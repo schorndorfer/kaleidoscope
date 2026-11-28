@@ -8,7 +8,8 @@ import { texture, vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { type Column, GlassLight } from './glassLight';
-import { buildRooms, type LayoutJSON, windowsOf } from './layout';
+import { PolishedFloor } from './floor';
+import { buildRooms, FLOOR, type LayoutJSON, windowsOf } from './layout';
 import { LightShafts } from './shafts';
 import { measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
@@ -115,7 +116,17 @@ const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
 
 const windows = windowsOf(layout);
 const glassLight = new GlassLight(windows.length, layout.columns);
-scene.add(buildRooms(layout, glassLight));
+
+// The floor is polished stone that reflects the room, unless ?noreflect (to compare cost).
+// ?reflectscale=1 renders the reflection at full resolution; ?polish=0.1 makes it stronger.
+const floor = query.has('noreflect')
+  ? null
+  : new PolishedFloor(glassLight, FLOOR, {
+      resolutionScale: Number(query.get('reflectscale') ?? 0.5),
+      f0: query.has('polish') ? Number(query.get('polish')) : undefined,
+    });
+if (floor) scene.add(floor.target);
+scene.add(buildRooms(layout, glassLight, floor?.material));
 for (const pane of glassLight.panes) scene.add(pane.mesh);
 
 const sky = new SkyMesh();
@@ -158,7 +169,9 @@ function showGlass(index: number, id: string): void {
   status.textContent = `${tiling} tiling · contact angle ${contact_angle}° · ${palette} · ${backendName}`;
 }
 
-// Mesh assets (the muqarnas niche) are lit by the glass like everything else.
+// Mesh assets (the muqarnas niche, the vaults) are lit by the glass like everything else.
+// Textured parts (the vaults' tiles) keep their texture as the colour; the rest are
+// coloured per vertex.
 const gltfLoader = new GLTFLoader();
 for (const obj of layout.objects) {
   const asset = assetById.get(obj.asset) as MeshAsset | undefined;
@@ -166,7 +179,10 @@ for (const obj of layout.objects) {
   gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
-        o.material = glassLight.material(vertexColor().rgb, THREE.DoubleSide);
+        const map = (o.material as THREE.MeshStandardMaterial).map;
+        if (map) map.anisotropy = renderer.getMaxAnisotropy(); // vaults are seen at a slant
+        const albedo = map ? texture(map).rgb : vertexColor().rgb;
+        o.material = glassLight.material(albedo, THREE.DoubleSide);
       }
     });
     gltf.scene.position.set(...obj.position);

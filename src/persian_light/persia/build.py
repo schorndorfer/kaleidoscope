@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +32,8 @@ from persian_light.persia.glass_hall import (
 from persian_light.persia.muqarnas import build_mesh
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
-from persian_light.persia.vaults import build_vaults
+from persian_light.persia.tiles import render_tile
+from persian_light.persia.vaults import build_vaults, vault_tiles
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
 # Glass designs for the Glass Hall windows. The first one is the default in the web app.
@@ -143,10 +145,19 @@ def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+@cache
+def _vault_textures() -> dict[str, Image.Image]:
+    """One repeat of the tilework for each part of the hall's vaults."""
+    return {part: render_tile(design) for part, design in vault_tiles(HALL_BAYS).items()}
+
+
 def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_vaults(HALL_BAYS)
     rel = f"vaults/{HALL_VAULTS_ASSET}.glb"
-    write_glb(mesh, out_dir / rel)
+    write_glb(mesh, out_dir / rel, _vault_textures())
+    # The tile textures on their own too, for looking at; the .glb carries its own copies.
+    for part, image in _vault_textures().items():
+        image.save(out_dir / f"vaults/{HALL_VAULTS_ASSET}-{part}.png", optimize=True)
     return [
         {
             "id": HALL_VAULTS_ASSET,
@@ -154,8 +165,12 @@ def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
             "path": rel,
             "units": "m",
             "faces": len(mesh.faces),
-            "params": {"bays": len(HALL_BAYS.bays()), "spring": HALL_BAYS.spring},
-            "note": "world coordinates: place at the origin",
+            "params": {
+                "bays": len(HALL_BAYS.bays()),
+                "spring": HALL_BAYS.spring,
+                "tiles": {p: asdict(d) for p, d in vault_tiles(HALL_BAYS).items()},
+            },
+            "note": "world coordinates: place at the origin; tiled parts are textured",
         }
     ]
 
@@ -223,7 +238,14 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         for p in (out_dir / folder).glob("*.png")
     }
     space_rel = f"spaces/{layout.id}.glb"
-    write_space_glb(out_dir / space_rel, space_scene(layout, meshes, textures, extras=data))
+    scene = space_scene(
+        layout,
+        meshes,
+        textures,
+        extras=data,
+        part_textures={HALL_VAULTS_ASSET: _vault_textures()},
+    )
+    write_space_glb(out_dir / space_rel, scene)
     return [
         {
             "id": f"{layout.id}-space",

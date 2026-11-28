@@ -172,6 +172,22 @@
 - Every primitive gets a material. Vertex-coloured meshes (muqarnas, vaults, columns) had none, so glTF's default applied, which is fully metallic and renders black without an environment; they now get a matte, double-sided "vertex-colour" material, also in the standalone GLBs.
 - Checked with the Khronos glTF Validator (npm `gltf-validator`): 0 errors, 0 warnings for the space and every mesh GLB. Rendered in a plain three.js `GLTFLoader` scene, independent of the viewer, to catch what the viewer hides (the black meshes and an upside-down glass texture were found that way).
 
+## 2026-11-28 — Polished stone floor
+- A planar reflection (three's TSL `reflector()`), not screen-space reflections: the floor is one plane, and SSR can't reflect what is off screen, which loses the glass doors exactly when you look down at the floor. The reflector re-renders the scene from a camera mirrored below y = 0 into a half-float texture; it hides the floor's own material during that render and clips below the plane, so the carpets (1.2 cm up) don't leak in.
+- `web/src/floor.ts`: `PolishedFloor` mixes the lit-by-glass diffuse colour (`GlassLight.lit`, split out of `material()`) with the reflection by Schlick Fresnel, F0 = 0.05: faint looking down, strong at the grazing angles across the hall. The stone isn't a mirror, so the reflection is sampled at mip level 1 (blur), and rendered at half resolution.
+- `bounces: false` updates the reflection once per frame rather than once per render call, since the shafts render the scene through their own pass.
+- The reflection has no light shafts in it (they're a post pass on the main view). Not noticeable so far.
+- Cost: draws 12 → 21 and triangles double (the scene is drawn twice), but the real GPU cost is below what frame-rate tests resolve (< ~0.3 ms at half resolution; full resolution ~1 fps more under load). GPU timestamps were too noisy to show it at all. `?noreflect`, `?reflectscale=1` and `?polish=0.1` compare.
+- All floors must lie at y = 0 for the reflection to be right; a space with steps or a sunken pool needs a reflector per level, or water as its own reflector.
+
+## 2026-11-28 — Tiled vaults and arches
+- `persia/tiles.py`: haft-rangi-style tilework as seamless textures. A Hankin pattern on a square lattice (4.8.8 at 62°) repeats over a square period; with the period a whole number of pixels, one period is the texture and it wraps without a seam. It's drawn with a period of margin all round, downsampled, and the middle cropped, so the edges filter like the middle (a test lays one repeat 2 × 2 against a 2 × 2 render). Square glazed tiles about 20 cm across show as pale joints, each with a slight variation in glaze.
+- Palettes by role: what shows of each polygon's own colour is its *corners*, between the Hankin star's points; the stars, filled with the ground colour, join up into one network. Round each small square, four corners read as a four-petalled flower: rose on ivory for the vaults, ivory on rose for the arch faces, ivory on cobalt under the arches.
+- UVs in metres ÷ period. On each vault, arc length along the mesh's grid lines from the crown: tiles stay close to square up the steep sides (a top-down projection would stretch them), and a star sits at every crown. Arch faces: distance from the apex and height. Soffits: one repeat across the strip (its period is the arch width), arc length along it.
+- `Mesh` gained optional `uvs`. glTF allows one material per primitive, so `write_glb(mesh, path, textures)` exports each textured part as its own primitive with its texture embedded (no sampler: glTF's default wraps); the rest stay vertex-coloured. The space glTF does the same (`part_textures`), with nodes named `glass-hall-vaults/vault` and so on. Vertex colours stay as each part's average look, for renderers that ignore textures.
+- The viewer uses a mesh's texture as its albedo where it has one (`texture(map)` in place of `vertexColor()`), so the coloured light falls on the tiles as on everything else.
+- Not yet: floral (painted) motifs, a different design per bay, tiles on the walls' dado.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

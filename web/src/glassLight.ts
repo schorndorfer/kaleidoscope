@@ -179,15 +179,20 @@ export class GlassLight {
     return this.sky.add(this.bounce.mul(fromBelow)).mul(towardGlass);
   }
 
-  /** A material for any surface: `albedo` (a colour, or a node such as vertex colours)
-   * times all light reaching it. */
+  /** The colour of a diffuse surface: `albedo` (a colour, or a node such as vertex
+   * colours) times all light reaching it. */
+  lit(albedo: THREE.Color | Node<'vec3'>): Node<'vec3'> {
+    const base = albedo instanceof THREE.Color ? vec3(albedo.r, albedo.g, albedo.b) : albedo;
+    return this.direct().add(this.indirect()).mul(base);
+  }
+
+  /** A material for any diffuse surface, lit by the glass (see `lit`). */
   material(
     albedo: THREE.Color | Node<'vec3'>,
     side: THREE.Side = THREE.FrontSide,
   ): THREE.MeshBasicNodeMaterial {
-    const base = albedo instanceof THREE.Color ? vec3(albedo.r, albedo.g, albedo.b) : albedo;
     const mat = new THREE.MeshBasicNodeMaterial({ side });
-    mat.colorNode = this.direct().add(this.indirect()).mul(base);
+    mat.colorNode = this.lit(albedo);
     return mat;
   }
 

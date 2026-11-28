@@ -76,14 +76,19 @@ export function windowsOf(layout: LayoutJSON): PlacedWindow[] {
   );
 }
 
-const FLOOR = new THREE.Color('#9a8266');
+export const FLOOR = new THREE.Color('#9a8266');
 const WALL = new THREE.Color('#8a7560');
 const STONE = new THREE.Color('#c8b8a0');
 
-/** Floors and walls (with their openings cut out) for every room, lit by the glass. */
-export function buildRooms(layout: LayoutJSON, light: GlassLight): THREE.Group {
+/** Floors and walls (with their openings cut out) for every room, lit by the glass.
+ * `floorMat` replaces the plain floor, e.g. with the polished one (floor.ts); floors must
+ * lie in the plane y = 0 for its reflection to be right. */
+export function buildRooms(
+  layout: LayoutJSON,
+  light: GlassLight,
+  floorMat: THREE.Material = light.material(FLOOR),
+): THREE.Group {
   const group = new THREE.Group();
-  const floorMat = light.material(FLOOR);
   const wallMat = light.material(WALL);
   for (const room of layout.rooms) {
     group.add(floorMesh(room.floor, floorMat));
