@@ -12,7 +12,15 @@ def test_build_assets_writes_manifest(tmp_path):
     assert manifest["generator"] == "persian-light"
     assert manifest["version"] == __version__
     kinds = {a["kind"] for a in manifest["assets"]}
-    assert kinds == {"glass", "pattern-svg", "mesh", "plan-svg", "layout", "carpet"}
+    assert kinds == {
+        "glass",
+        "pattern-svg",
+        "mesh",
+        "plan-svg",
+        "layout",
+        "carpet",
+        "impulse-response",
+    }
     for a in manifest["assets"]:
         assert (path.parent / a["path"]).is_file()
 

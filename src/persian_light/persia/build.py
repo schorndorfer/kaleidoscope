@@ -10,6 +10,7 @@ from typing import Any
 
 from shapely.geometry import box
 
+from persian_light.core.acoustics import impulse_response, room_acoustics, write_wav
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS
 from persian_light.core.tilings import TILINGS
@@ -191,12 +192,30 @@ def _build_carpets(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
+IR_SAMPLE_RATE = 48000
+
+
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
+    """Each layout, with its room acoustics and an impulse response for its reverb."""
     (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
     layout = glass_hall(tuple(GLASS_PRESETS), CARPET_IDS)
+    acoustics = room_acoustics(layout)
+    ir_id = f"{layout.id}-ir"
+    ir_rel = f"acoustics/{ir_id}.wav"
+    write_wav(out_dir / ir_rel, impulse_response(acoustics, IR_SAMPLE_RATE), IR_SAMPLE_RATE)
+    data = layout.to_json()
+    data["acoustics"] = {**acoustics.to_json(), "impulse_response": ir_id}
     rel = f"layouts/{layout.id}.json"
-    (out_dir / rel).write_text(json.dumps(layout.to_json(), indent=2) + "\n")
-    return [{"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
+    (out_dir / rel).write_text(json.dumps(data, indent=2) + "\n")
+    return [
+        {
+            "id": ir_id,
+            "kind": "impulse-response",
+            "path": ir_rel,
+            "params": {"sample_rate": IR_SAMPLE_RATE, "channels": 2},
+        },
+        {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name},
+    ]
 
 
 def build_assets(out_dir: Path) -> list[dict[str, Any]]:

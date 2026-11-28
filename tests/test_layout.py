@@ -182,6 +182,10 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     assert {o["asset"] for o in data["objects"]} <= assets
     assert {c["asset"] for c in data["columns"]} <= assets
     assert len(data["carpets"]) == 21 and {c["asset"] for c in data["carpets"]} <= assets
+    acoustics = data["acoustics"]
+    assert acoustics["impulse_response"] in assets
+    assert data["sounds"] == [{"id": "niche-voice", "position": [-5.5, 1.5, 0.0], "kind": "voice"}]
+    assert len(acoustics["rt60_eyring_s"]) == len(acoustics["bands_hz"]) == 6
     assert len(data["columns"]) == 12 and set(data["columns"][0]) == {
         "center",
         "radius",

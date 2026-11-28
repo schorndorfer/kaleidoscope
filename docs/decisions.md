@@ -157,6 +157,15 @@
 - Squares and jugs are hollowed upward toward their middles by a bubble that is zero on their edges; without it, neighbours rise identically along shared sides and merge into one smooth band.
 - The Glass Hall's niche now uses, from the wall up: triangles, triangles, 16 squares, 8 inverted jugs, triangles, squares under the crown.
 
+## 2026-11-28 — Sound spike: room acoustics from the layout
+- `core/acoustics.py` (world-agnostic): volume and surface areas by material from the layout (floors minus carpets, wall outlines minus openings, glass in windows, niches as recesses, vaults by sampling their surface, columns), absorption coefficients per octave band (typical published values), and Sabine and Eyring reverberation times with air absorption. Rooms carry a `materials` map; the Glass Hall's columns are marble.
+- The Glass Hall comes out at ~2 600 m³ with RT60 (Eyring) 6.3 s at 125 Hz falling to ~1.9 s at 1 kHz and 1.3 s at 4 kHz: boomy in the bass like any big masonry room, and the carpets roughly halve the mid-band reverberation (a test checks both).
+- The impulse response is a generated diffuse tail: per-band decaying noise, independent left and right, after a pre-delay of one mean free path; written as a 16-bit stereo WAV by `build-assets` and referenced from the layout JSON (`acoustics`). A test measures it back with Schroeder integration and finds the target decay within 15 %.
+- Layouts carry sound sources (`Layout.sounds`); the Glass Hall has a voice at the niche, where a reciter would stand.
+- Web (`web/src/sound.ts`): the direct sound through an HRTF `PannerNode` (it fades with distance), a copy through a `ConvolverNode` with the room's impulse response (it doesn't), so walking away shifts the balance from close to roomy. The listener follows the camera. The test source is a Karplus–Strong plucked phrase in the manner of dastgāh Shur, with the koron approximated as a quarter tone flat; it's a test signal, not a performance.
+- Cost: 4.4 % of a core (offline render); budget 10 % per space. `?audiocost` measures it and checks the reverb tail is there.
+- Not yet: early reflections (image sources), reverb that changes between spaces, the niche's own acoustics, real instrument synthesis.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

@@ -21,7 +21,8 @@ src/persian_light/
     gltf.py             Mesh → GLB (rotates plan z-up to glTF y-up)
     panels.py           GlassPanel: a glass rectangle on a wall holding windows of any shape
     bays.py             BayGrid: bays, pointed arch profiles, vault surface heights
-    layout.py           spaces: rooms, wall planes/outlines, openings, columns, carpets, views, walkable area → JSON
+    layout.py           spaces: rooms, wall planes/outlines, openings, columns, carpets, sounds, views, walkable area → JSON
+    acoustics.py        room acoustics from a layout: RT60 per band (Sabine/Eyring), impulse response WAV
   persia/               the first world's grammar
     hankin.py           Hankin stars (polygons in contact), rosettes
     pattern.py          tiling + stars → Cells; default contact angles

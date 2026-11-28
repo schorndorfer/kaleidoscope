@@ -37,6 +37,8 @@ OpeningKind = Literal["window", "door", "niche"]
 # How close you may walk to a wall, in metres.
 WALK_MARGIN = 0.4
 COLUMN_RADIUS = 0.3
+# What each kind of surface is made of, for acoustics (see core.acoustics.MATERIALS).
+DEFAULT_MATERIALS = {"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "stone"}
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,7 @@ class Room:
     openings: dict[int, tuple[Opening, ...]] = field(default_factory=dict)  # by wall index
     bays: BayGrid | None = None  # vaulted bays; columns stand at the inner grid crossings
     column_asset: str | None = None  # mesh for those columns
+    materials: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MATERIALS))
 
     def __post_init__(self) -> None:
         if not Polygon(self.floor).exterior.is_ccw:
@@ -155,6 +158,7 @@ class Column:
     radius: float  # the widest point: renderers block light with a cylinder this size
     height: float
     asset: str | None = None  # a generated column mesh to draw; a plain cylinder if None
+    material: str = "stone"  # for acoustics
 
     @property
     def footprint(self) -> Polygon:
@@ -169,6 +173,15 @@ class Carpet:
     width: float
     length: float
     asset: str  # a carpet texture from build-assets
+
+
+@dataclass(frozen=True)
+class SoundSource:
+    """Where a sound comes from in a space (e.g. a fountain, a channel, a reciter)."""
+
+    id: str
+    position: Vec3
+    kind: str  # what renderers should play there
 
 
 @dataclass(frozen=True)
@@ -188,6 +201,7 @@ class Layout:
     views: tuple[View, ...] = ()
     columns: tuple[Column, ...] = ()  # free-standing; rooms with bays add their own
     carpets: tuple[Carpet, ...] = ()
+    sounds: tuple[SoundSource, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
 
     def room(self, room_id: str) -> Room:
@@ -199,7 +213,11 @@ class Layout:
         for room in self.rooms:
             if room.bays is not None:
                 g = room.bays
-                out += [Column(p, COLUMN_RADIUS, g.spring, room.column_asset) for p in g.columns()]
+                material = room.materials.get("columns", "stone")
+                out += [
+                    Column(p, COLUMN_RADIUS, g.spring, room.column_asset, material)
+                    for p in g.columns()
+                ]
         return out
 
     def walkable(self, margin: float = WALK_MARGIN) -> MultiPolygon:
@@ -246,6 +264,9 @@ class Layout:
             "carpets": [
                 {"center": list(c.center), "width": c.width, "length": c.length, "asset": c.asset}
                 for c in self.carpets
+            ],
+            "sounds": [
+                {"id": s.id, "position": list(s.position), "kind": s.kind} for s in self.sounds
             ],
             "walkable": [
                 {"outer": _ring(p.exterior.coords), "holes": [_ring(h.coords) for h in p.interiors]}

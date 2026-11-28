@@ -20,6 +20,13 @@ Chromium's timestamp queries on Apple Silicon (tile-based GPUs) report pass time
 
 For real cost, make the thing being measured heavy enough to drop below the display's refresh rate (e.g. `?shaftsteps=1500&shaftscale=1` for the shafts) and read **fps / frame**, then scale back. The GPU numbers in the table below are timestamps unless marked *real*; treat them as upper bounds.
 
+### Audio
+Measured with `?audiocost`: the sound graph is rendered offline for 20 s and the wall-clock time compared with the audio duration (a real cost, unlike the GPU timestamps). Budget: **≤ 10 % of one core** for a space's sound, leaving room for more sources and crossfading reverbs.
+
+| Space | Date | Audio cost | Graph | Notes |
+|---|---|---|---|---|
+| Glass Hall | 2026-11-28 | 4.4 % of a core | 1 source (HRTF panner) + 1 stereo convolver, 48 kHz, 7.1 s impulse response | Reverb tail verified present (−40 dB 1.1 s after the last note; silent without the convolver) |
+
 ## Budgets per space
 At full resolution on the MacBook Pro:
 

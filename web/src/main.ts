@@ -10,6 +10,7 @@ import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { type Column, GlassLight } from './glassLight';
 import { buildRooms, type LayoutJSON, windowsOf } from './layout';
 import { LightShafts } from './shafts';
+import { measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
 import { Walker } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
@@ -56,6 +57,7 @@ const dayInput = document.querySelector<HTMLInputElement>('#day')!;
 const dayOut = document.querySelector<HTMLOutputElement>('#day-out')!;
 const playButton = document.querySelector<HTMLButtonElement>('#play')!;
 const shaftsInput = document.querySelector<HTMLInputElement>('#shafts')!;
+const soundButton = document.querySelector<HTMLButtonElement>('#sound')!;
 
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
 // The frame-time overlay is on in the dev server, or with ?stats; ` toggles it.
@@ -220,6 +222,33 @@ for (const [id, carpets] of carpetsByAsset) {
   });
 }
 
+// Sound: the layout's first source (a voice at the niche), through the room's reverb. Audio
+// can only start from a click, so it waits for the Sound button. ?audiocost measures its
+// real CPU cost offline and shows it in the status line.
+const irAsset = (layout.acoustics && assetById.get(layout.acoustics.impulse_response)) as
+  | { path: string }
+  | undefined;
+const voice = layout.sounds[0];
+const sound =
+  irAsset && voice ? new SpaceSound(`/assets/${irAsset.path}`, new THREE.Vector3(...voice.position)) : null;
+soundButton.hidden = !sound;
+soundButton.addEventListener('click', async () => {
+  if (!sound) return;
+  const on = await sound.toggle();
+  soundButton.setAttribute('aria-pressed', String(on));
+  soundButton.textContent = on ? 'Sound: on' : 'Sound: off';
+});
+if (sound && irAsset && query.has('audiocost')) {
+  measureAudioCost(`/assets/${irAsset.path}`).then((check) => {
+    const rt = layout.acoustics!.rt60_eyring_s;
+    status.textContent =
+      `audio cost ${(check.costRatio * 100).toFixed(2)} % of a core · ` +
+      `RT60 ${rt.join(' / ')} s · peak ${check.peak.toFixed(2)} · ` +
+      `tail ${check.tailRms.toFixed(4)} (dry ${check.dryTailRms.toFixed(4)})`;
+    console.info('audio check', check);
+  });
+}
+
 // One button per named view in the layout.
 function setView(id: string): void {
   const view = layout.views.find((v) => v.id === id);
@@ -304,6 +333,7 @@ renderer.setAnimationLoop((now) => {
     updateSun();
   }
   walker.update(dt);
+  sound?.update(camera);
   // No sun, no shafts: skip the pass at night.
   if (shaftsInput.checked && glassLight.strength.value > 0) shafts.render();
   else renderer.render(scene, camera);

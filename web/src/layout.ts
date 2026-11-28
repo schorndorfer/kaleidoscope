@@ -50,6 +50,12 @@ export interface LayoutJSON {
   objects: Array<{ kind: 'mesh'; asset: string; position: Vec3; rotation_y: number }>;
   columns: Column[];
   carpets: Array<{ center: XY; width: number; length: number; asset: string }>;
+  sounds: Array<{ id: string; position: Vec3; kind: string }>;
+  acoustics?: {
+    bands_hz: number[];
+    rt60_eyring_s: number[];
+    impulse_response: string; // asset id of the room's impulse response (WAV)
+  };
   walkable: Walkable[];
   views: ViewJSON[];
 }

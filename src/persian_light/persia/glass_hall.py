@@ -19,6 +19,7 @@ from persian_light.core.layout import (
     Opening,
     PlacedMesh,
     Room,
+    SoundSource,
     Vec3,
     View,
     WallPlane,
@@ -106,6 +107,7 @@ def glass_hall(
         plain.height,
         bays=HALL_BAYS,
         column_asset=HALL_COLUMN_ASSET,
+        materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "marble"},
         openings={
             east: (window_opening("hall-east-glass", GLASS_HALL_PANEL, glass_ids),),
             west: (
@@ -120,6 +122,8 @@ def glass_hall(
         name="The Glass Hall",
         rooms=(room,),
         carpets=hall_carpets(HALL_BAYS, carpet_ids) if carpet_ids else (),
+        # A voice at the niche, where a reciter would stand facing the hall.
+        sounds=(SoundSource("niche-voice", (niche_at[0] + 1.0, 1.5, niche_at[2]), "voice"),),
         objects=(
             PlacedMesh("muqarnas-niche", niche_at, niche_turn),
             PlacedMesh(HALL_VAULTS_ASSET, (0.0, 0.0, 0.0)),
