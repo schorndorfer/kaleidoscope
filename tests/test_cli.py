@@ -21,7 +21,11 @@ def test_build_assets_writes_manifest(tmp_path):
         "carpet",
         "impulse-response",
         "space",
+        "wall-texture",
+        "bed",
     }
+    layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
+    assert layouts == ["glass-hall", "courtyard"]  # the first is the viewer's default
     for a in manifest["assets"]:
         assert (path.parent / a["path"]).is_file()
 

@@ -1,0 +1,126 @@
+import json
+import struct
+
+import numpy as np
+import pytest
+from PIL import Image
+from shapely.geometry import Point
+from shapely.ops import unary_union
+
+from persian_light.core.acoustics import room_acoustics
+from persian_light.core.gltf import with_vertex_color_material
+from persian_light.core.space_gltf import space_scene
+from persian_light.persia.courtyard import (
+    COURT_HEIGHT,
+    COURT_X0,
+    FACADE_BAY,
+    FacadeDesign,
+    courtyard,
+    render_facade,
+)
+from persian_light.persia.garden import BedDesign, render_bed
+from persian_light.persia.glass_hall import glass_hall
+
+
+@pytest.fixture(scope="module")
+def court():
+    return courtyard()
+
+
+def test_courtyard_shares_the_glass_halls_glass_wall(court):
+    hall = glass_hall(("g",)).room("hall")
+    room = court.room("court")
+    assert room.polygon.bounds[0] == COURT_X0 == hall.polygon.bounds[2]
+    assert room.open_to_sky and not hall.open_to_sky
+
+
+def test_open_top_is_a_window_facing_down_over_the_whole_court(court):
+    room = court.room("court")
+    plane, (x0, x1, y0, y1) = room.sky()
+    assert plane.normal == (0.0, -1.0, 0.0)  # into the court
+    assert plane.origin[1] == COURT_HEIGHT
+    # Its rectangle, mapped back to the plan, is the floor.
+    corners = [plane.to_world(x, y) for x, y in ((x0, y0), (x1, y1))]
+    bx0, bz0, bx1, bz1 = room.polygon.bounds
+    assert corners[0][0] == pytest.approx(bx0) and corners[0][2] == pytest.approx(bz0)
+    assert corners[1][0] == pytest.approx(bx1) and corners[1][2] == pytest.approx(bz1)
+    sky = court.to_json()["rooms"][0]["sky"]
+    assert sky["panel"] == {"x0": x0, "x1": x1, "y0": y0, "y1": y1}
+    assert "sky" not in glass_hall(("g",)).to_json()["rooms"][0]
+
+
+def test_every_wall_is_a_whole_number_of_facade_bays(court):
+    room = court.room("court")
+    for i in range(len(room.walls())):
+        bays = room.wall_length(i) / FACADE_BAY
+        assert bays == pytest.approx(round(bays))
+        assert round(bays) % 2 == 0  # so a bay boundary sits at the wall's middle (u = 0)
+
+
+def test_chahar_bag_beds_lie_in_the_four_quarters_clear_of_the_pool(court):
+    (pool,) = court.pools
+    assert len(court.beds) == 4
+    cx, cz = pool.center
+    quarters = {(b.center[0] > cx, b.center[1] > cz) for b in court.beds}
+    assert len(quarters) == 4
+    room = court.room("court").polygon
+    shapes = [pool.footprint, *(b.footprint for b in court.beds)]
+    for i, a in enumerate(shapes):
+        assert room.buffer(-1.0).contains(a)  # paving all round
+        for b in shapes[i + 1 :]:
+            assert a.distance(b) > 1.5  # paths between them
+
+
+def test_pool_and_beds_are_not_walkable_but_views_are(court):
+    walkable = court.walkable()
+    for shape in (court.pools[0].footprint, *(b.footprint for b in court.beds)):
+        assert not walkable.intersects(shape.buffer(-0.01))
+    for v in court.views:
+        assert walkable.contains(Point(v.eye[0], v.eye[2])), v.id
+    # The paving joins up: you can walk everywhere that isn't pool or bed.
+    assert len(walkable.geoms) == 1
+
+
+def test_open_top_and_planting_absorb_so_the_court_rings_less_than_the_hall(court):
+    a = room_acoustics(court)
+    hall = room_acoustics(glass_hall(("g",), ("c1", "c2", "c3")))
+    assert a.surfaces["open"] == pytest.approx(court.room("court").polygon.area)
+    assert a.surfaces["planting"] == pytest.approx(sum(b.width * b.length for b in court.beds))
+    assert max(a.eyring) < 1.5 < max(hall.eyring)
+
+
+def test_facade_bay_repeats_along_the_wall():
+    design = FacadeDesign(px_per_m=64)
+    img = np.asarray(render_facade(design)).astype(int)
+    assert img.shape[:2] == (design.size_px[1], design.size_px[0])
+    # Bands run on across the join: the last column matches the first as closely as
+    # neighbouring columns inside the image match each other.
+    inner = np.abs(np.diff(img, axis=1)).mean()
+    wrap = np.abs(img[:, 0] - img[:, -1]).mean()
+    assert wrap <= 2 * inner
+    # And the bay is mirror-symmetric, as an arcade is.
+    assert np.abs(img - img[:, ::-1]).mean() < 6
+
+
+def test_bed_texture_is_the_beds_size_and_mostly_green():
+    design = BedDesign(4.0, 10.0, px_per_m=32)
+    img = np.asarray(render_bed(design)).astype(int)
+    assert img.shape == (320, 128, 3)
+    green = (img[..., 1] > img[..., 0]) & (img[..., 1] > img[..., 2])
+    assert green.mean() > 0.9
+    assert (img == np.asarray(render_bed(design))).all()  # seeded: always the same
+
+
+def test_courtyard_space_gltf_has_its_pool_and_beds(court):
+    textures = {"garden-bed": Image.new("RGB", (8, 8), (40, 90, 40))}
+    scene = space_scene(court, {}, textures)
+    glb = with_vertex_color_material(scene.export(file_type="glb"))
+    length = struct.unpack_from("<I", glb, 12)[0]
+    doc = json.loads(glb[20 : 20 + length])
+    names = {n.get("name") for n in doc["nodes"]}
+    assert {"court/floor", "pool-0/water", "pool-0/rim"} <= names
+    assert {f"bed-{i}" for i in range(4)} | {f"bed-{i}/kerb" for i in range(4)} <= names
+    rim = scene.geometry["pool-0/rim"]
+    footprint = unary_union([court.pools[0].footprint])
+    assert rim.bounds[0][0] == pytest.approx(footprint.bounds[0])
+    assert rim.bounds[1][1] == pytest.approx(court.pools[0].rim_height)

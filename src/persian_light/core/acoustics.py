@@ -41,6 +41,8 @@ MATERIALS: dict[str, tuple[float, ...]] = {
     "glass": (0.35, 0.25, 0.18, 0.12, 0.07, 0.04),  # large panes: absorb low notes
     "carpet": (0.08, 0.24, 0.57, 0.69, 0.71, 0.73),  # heavy wool pile on stone
     "wood": (0.15, 0.11, 0.10, 0.07, 0.06, 0.07),
+    "planting": (0.15, 0.25, 0.40, 0.55, 0.60, 0.60),  # soil and low plants
+    "open": (1.0, 1.0, 1.0, 1.0, 1.0, 1.0),  # the open top of a courtyard: nothing returns
 }
 
 # Air absorption m (1/m, intensity) at 20 °C and 50 % relative humidity, from ISO 9613-1
@@ -94,8 +96,9 @@ def reverb_times(volume: float, surfaces: dict[str, float]) -> tuple[tuple, tupl
 def room_acoustics(layout: Layout, samples: int = 16) -> Acoustics:
     """Volume and surfaces of every room in a layout, by material, and their reverberation.
 
-    Rooms are taken as roofed: by their vaults where they have a bay grid, by a flat
-    ceiling at wall height otherwise.
+    Rooms are roofed by their vaults where they have a bay grid, by a flat ceiling at wall
+    height otherwise; a courtyard's open top absorbs everything. A courtyard isn't a closed
+    room, so its reverberation is only a rough guide (sound escapes upward fastest).
     """
     surfaces: dict[str, float] = {}
 
@@ -110,8 +113,13 @@ def room_acoustics(layout: Layout, samples: int = 16) -> Acoustics:
         carpets = sum(
             c.width * c.length for c in layout.carpets if room.polygon.contains(Point(c.center))
         )
-        add(m["floor"], floor - carpets)
+        beds = sum(
+            b.width * b.length for b in layout.beds if room.polygon.contains(Point(b.center))
+        )
+        add(m["floor"], floor - carpets - beds)
         add("carpet", carpets)
+        if beds:
+            add("planting", beds)
         for i in range(len(room.walls())):
             wall = Polygon(room.wall_outline(i)).area
             for o in room.openings.get(i, ()):
@@ -126,7 +134,7 @@ def room_acoustics(layout: Layout, samples: int = 16) -> Acoustics:
             ceiling, mean_height = _vault_area_and_mean_height(room.bays, samples)
         else:
             ceiling, mean_height = floor, room.height
-        add(m["ceiling"], ceiling)
+        add("open" if room.open_to_sky else m["ceiling"], ceiling)
         volume += floor * mean_height
     for c in columns:
         add(c.material, 2 * math.pi * c.radius * c.height)

@@ -14,11 +14,19 @@ from shapely.geometry import box
 
 from persian_light.core.acoustics import impulse_response, room_acoustics, write_wav
 from persian_light.core.gltf import write_glb
-from persian_light.core.layout import COLUMN_RADIUS
+from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import space_scene, write_space_glb
 from persian_light.core.tilings import TILINGS
 from persian_light.persia.carpets import CARPET_PALETTES, CarpetDesign, render_carpet
 from persian_light.persia.columns import ColumnSpec, build_column
+from persian_light.persia.courtyard import (
+    COURT_BED_ASSET,
+    COURT_FACADE_ASSET,
+    FacadeDesign,
+    courtyard,
+    render_facade,
+)
+from persian_light.persia.garden import BedDesign, render_bed
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
 from persian_light.persia.glass import GlassDesign, render_glass
 from persian_light.persia.glass_hall import (
@@ -209,13 +217,39 @@ def _build_carpets(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
+def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
+    """The courtyard's arcade façade (one bay, repeating) and the planting of its beds."""
+    (out_dir / "courtyard").mkdir(parents=True, exist_ok=True)
+    facade = FacadeDesign()
+    facade_rel = f"courtyard/{COURT_FACADE_ASSET}.png"
+    render_facade(facade).save(out_dir / facade_rel, optimize=True)
+    bed = courtyard().beds[0]
+    bed_design = BedDesign(bed.width, bed.length)
+    bed_rel = f"courtyard/{COURT_BED_ASSET}.png"
+    render_bed(bed_design).save(out_dir / bed_rel, optimize=True)
+    return [
+        {
+            "id": COURT_FACADE_ASSET,
+            "kind": "wall-texture",
+            "path": facade_rel,
+            "params": {**asdict(facade), "period": [facade.bay, facade.height]},
+            "note": "repeats every params.period metres along (x) and up (y) a wall",
+        },
+        {"id": COURT_BED_ASSET, "kind": "bed", "path": bed_rel, "params": asdict(bed_design)},
+    ]
+
+
 IR_SAMPLE_RATE = 48000
 
 
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
-    """Each layout, with its room acoustics and an impulse response for its reverb."""
+    return _build_glass_hall(out_dir) + _build_courtyard(out_dir)
+
+
+def _write_layout(out_dir: Path, layout: Layout) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Write a layout's JSON with its acoustics and the impulse response for its reverb.
+    Returns the JSON and the manifest entries."""
     (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
-    layout = glass_hall(tuple(GLASS_PRESETS), CARPET_IDS)
     acoustics = room_acoustics(layout)
     ir_id = f"{layout.id}-ir"
     ir_rel = f"acoustics/{ir_id}.wav"
@@ -224,6 +258,38 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     data["acoustics"] = {**acoustics.to_json(), "impulse_response": ir_id}
     rel = f"layouts/{layout.id}.json"
     (out_dir / rel).write_text(json.dumps(data, indent=2) + "\n")
+    return data, [
+        {
+            "id": ir_id,
+            "kind": "impulse-response",
+            "path": ir_rel,
+            "params": {"sample_rate": IR_SAMPLE_RATE, "channels": 2},
+        },
+        {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name},
+    ]
+
+
+def _build_courtyard(out_dir: Path) -> list[dict[str, Any]]:
+    layout = courtyard()
+    data, entries = _write_layout(out_dir, layout)
+    textures = {p.stem: Image.open(p) for p in (out_dir / "courtyard").glob("*.png")}
+    space_rel = f"spaces/{layout.id}.glb"
+    write_space_glb(out_dir / space_rel, space_scene(layout, {}, textures, extras=data))
+    return [
+        {
+            "id": f"{layout.id}-space",
+            "kind": "space",
+            "path": space_rel,
+            "note": "the whole space as one glTF: metres, y up, north = +z; layout in extras",
+        },
+        *entries,
+    ]
+
+
+def _build_glass_hall(out_dir: Path) -> list[dict[str, Any]]:
+    """The Glass Hall's layout, acoustics and whole-space glTF."""
+    layout = glass_hall(tuple(GLASS_PRESETS), CARPET_IDS)
+    data, entries = _write_layout(out_dir, layout)
 
     # The same space as one glTF file for other engines and tools, built from the meshes and
     # textures written above.
@@ -253,13 +319,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
             "path": space_rel,
             "note": "the whole space as one glTF: metres, y up, north = +z; layout in extras",
         },
-        {
-            "id": ir_id,
-            "kind": "impulse-response",
-            "path": ir_rel,
-            "params": {"sample_rate": IR_SAMPLE_RATE, "channels": 2},
-        },
-        {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name},
+        *entries,
     ]
 
 
@@ -274,5 +334,6 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_vaults(out_dir)
         + _build_columns(out_dir)
         + _build_carpets(out_dir)
+        + _build_courtyard_textures(out_dir)
         + _build_layouts(out_dir)
     )

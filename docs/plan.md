@@ -107,7 +107,7 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces 1 of 3 (Glass Hall); game concept not started.
 
 ## Next actions
-1. Glass Hall v2: the polished floor and tiled vaults are done; review it and close it (pl-psu.2), then the courtyard / chahar bagh with its reflecting pool.
+1. The courtyard is in (pl-psu.3); next, connect it to the Glass Hall through the orosi doors (pl-psu.4), then the dome chamber.
 2. The muqarnas iwan: an outer shell and facade for the niche, then the space itself (cell shapes now generalised).
 3. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
 4. Sound: early reflections and reverb that changes between spaces (the spike is done: Glass Hall reverb from its layout, 4.4 % of a core).

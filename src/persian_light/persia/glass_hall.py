@@ -108,6 +108,7 @@ def glass_hall(
         bays=HALL_BAYS,
         column_asset=HALL_COLUMN_ASSET,
         materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "marble"},
+        polished_floor=True,
         openings={
             east: (window_opening("hall-east-glass", GLASS_HALL_PANEL, glass_ids),),
             west: (

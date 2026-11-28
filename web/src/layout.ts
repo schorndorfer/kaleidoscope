@@ -4,6 +4,8 @@
 // Plan points are [x, z] in metres. Walls are planes: wall point (x, y) is at
 // origin + x·u + y·v, with the normal u × v pointing into the room.
 import * as THREE from 'three/webgpu';
+import { texture, uv, vec2 } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Column, GlassLight, PanelRect, WallPlane } from './glassLight';
 import type { Walkable } from './walker';
 
@@ -33,6 +35,26 @@ export interface RoomJSON {
   floor: XY[];
   height: number;
   walls: WallJSON[];
+  polished_floor?: boolean;
+  wall_texture?: string | null; // a wall-texture asset id
+  sky?: { plane: WallPlane; panel: PanelRect }; // open to the sky: its top, as a window
+}
+
+export interface PoolJSON {
+  center: XY;
+  width: number;
+  length: number;
+  water_level: number;
+  rim_width: number;
+  rim_height: number;
+}
+
+export interface BedJSON {
+  center: XY;
+  width: number;
+  length: number;
+  asset: string;
+  kerb_height: number;
 }
 
 export interface ViewJSON {
@@ -50,6 +72,8 @@ export interface LayoutJSON {
   objects: Array<{ kind: 'mesh'; asset: string; position: Vec3; rotation_y: number }>;
   columns: Column[];
   carpets: Array<{ center: XY; width: number; length: number; asset: string }>;
+  pools: PoolJSON[];
+  beds: BedJSON[];
   sounds: Array<{ id: string; position: Vec3; kind: string }>;
   acoustics?: {
     bands_hz: number[];
@@ -77,25 +101,44 @@ export function windowsOf(layout: LayoutJSON): PlacedWindow[] {
 }
 
 export const FLOOR = new THREE.Color('#9a8266');
+export const WATER = new THREE.Color('#1d4850'); // looking into a pool tiled in deep turquoise
+const PAVING = new THREE.Color('#b9a485'); // courtyard paving, paler in the open
 const WALL = new THREE.Color('#8a7560');
 const STONE = new THREE.Color('#c8b8a0');
 
+/** A texture that repeats every `period` metres [along, up] a wall. */
+export interface WallTexture {
+  texture: THREE.Texture;
+  period: [number, number];
+}
+
 /** Floors and walls (with their openings cut out) for every room, lit by the glass.
- * `floorMat` replaces the plain floor, e.g. with the polished one (floor.ts); floors must
- * lie in the plane y = 0 for its reflection to be right. */
+ * `polishedFloor` is the material for rooms whose floor is polished (floor.ts); those
+ * floors must lie in the plane y = 0 for its reflection to be right. `wallTextures` holds
+ * the textures named by rooms' `wall_texture`. */
 export function buildRooms(
   layout: LayoutJSON,
   light: GlassLight,
-  floorMat: THREE.Material = light.material(FLOOR),
+  polishedFloor?: THREE.Material,
+  wallTextures: Map<string, WallTexture> = new Map(),
 ): THREE.Group {
   const group = new THREE.Group();
-  const wallMat = light.material(WALL);
+  const floorMat = light.material(FLOOR);
+  const pavingMat = light.material(PAVING);
+  const plainWall = light.material(WALL);
   for (const room of layout.rooms) {
-    group.add(floorMesh(room.floor, floorMat));
+    const floor = room.polished_floor && polishedFloor ? polishedFloor : room.sky ? pavingMat : floorMat;
+    const look = room.wall_texture ? wallTextures.get(room.wall_texture) : undefined;
+    // Wall meshes have UVs in metres along and up the wall (ShapeGeometry uses the shape's
+    // own coordinates), so the texture repeats every `period` metres.
+    const wallMat = look
+      ? light.material(texture(look.texture, uv().div(vec2(...look.period))).rgb)
+      : plainWall;
+    group.add(floorMesh(room.floor, floor));
     for (const wall of room.walls) {
       group.add(wallMesh(wall, wallMat));
       for (const o of wall.openings) {
-        if (o.kind === 'niche') group.add(nicheFloor(wall.plane, o, floorMat));
+        if (o.kind === 'niche') group.add(nicheFloor(wall.plane, o, floor));
       }
     }
   }
@@ -107,6 +150,61 @@ export function buildRooms(
     group.add(mesh);
   }
   return group;
+}
+
+/** The garden: planted beds in their kerbs, and each pool's rim and water. Kerbs and rims
+ * are merged into one mesh (one draw). `water` is the pools' surface material, e.g. the
+ * reflective one from floor.ts; `beds` holds the bed textures by asset id. */
+export function buildGarden(
+  layout: LayoutJSON,
+  light: GlassLight,
+  water: THREE.Material,
+  beds: Map<string, THREE.Texture>,
+): THREE.Group {
+  const group = new THREE.Group();
+  const stone: THREE.BufferGeometry[] = [];
+  const KERB = 0.15; // m wide
+  const BED_SINK = 0.03; // the planting sits this far below the top of its kerb
+
+  for (const bed of layout.beds) {
+    const [x, z] = bed.center;
+    stone.push(...frame(x, z, bed.width, bed.length, KERB, bed.kerb_height));
+    const tex = beds.get(bed.asset);
+    if (!tex) continue;
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(bed.width, bed.length).rotateX(-Math.PI / 2),
+      light.material(texture(tex).rgb),
+    );
+    plane.position.set(x, bed.kerb_height - BED_SINK, z);
+    group.add(plane);
+  }
+  for (const pool of layout.pools) {
+    const [x, z] = pool.center;
+    const r = pool.rim_width;
+    stone.push(...frame(x, z, pool.width + 2 * r, pool.length + 2 * r, r, pool.rim_height));
+    const surface = new THREE.Mesh(
+      new THREE.PlaneGeometry(pool.width, pool.length).rotateX(-Math.PI / 2),
+      water,
+    );
+    surface.position.set(x, pool.water_level, z);
+    group.add(surface);
+  }
+  if (stone.length) group.add(new THREE.Mesh(mergeGeometries(stone), light.material(STONE)));
+  return group;
+}
+
+/** A rectangular ring `width` wide inside a `w` × `l` rectangle centred on (x, z), standing
+ * `height` tall on the floor: four boxes. */
+function frame(x: number, z: number, w: number, l: number, width: number, height: number): THREE.BufferGeometry[] {
+  const sides: Array<[number, number, number, number]> = [
+    [x, z - l / 2 + width / 2, w, width],
+    [x, z + l / 2 - width / 2, w, width],
+    [x - w / 2 + width / 2, z, width, l - 2 * width],
+    [x + w / 2 - width / 2, z, width, l - 2 * width],
+  ];
+  return sides.map(([cx, cz, sx, sz]) =>
+    new THREE.BoxGeometry(sx, height, sz).translate(cx, height / 2, cz),
+  );
 }
 
 // ShapeGeometry is built in the xy-plane; lay it flat with plan z along world +z.

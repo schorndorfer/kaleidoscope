@@ -52,6 +52,8 @@ export interface PanelRect {
 
 // Brightness of a surface facing the sun through clear glass, before tone mapping.
 const DIRECT = 4;
+// The share of that an open sky lets through (see Pane.setSky).
+const SKY_SUN = 0.5;
 
 /** One textured window pane: its uniforms can be updated when the glass changes. */
 class Pane {
@@ -66,6 +68,9 @@ class Pane {
   coverage = 0;
   area = 0;
   readonly mesh: THREE.Mesh;
+  /** An open top to the sky (a courtyard), not glass: it lets in plain sunlight and has no
+   * visible pane. */
+  sky = false;
   private readonly glow = uniform(1);
 
   constructor() {
@@ -130,6 +135,26 @@ class Pane {
     this.mesh.scale.set(rect.x1 - rect.x0, rect.y1 - rect.y0, 1);
   }
 
+  /** Make this pane an open top to the sky: clear "glass" over `rect`. The brightness
+   * scale for direct light (DIRECT) was set for sun through stained glass, which lets
+   * through about half; open sky passes `SKY_SUN` of it, so a sunlit court isn't burnt
+   * out under the same tone mapping. */
+  setSky(rect: PanelRect, plane: WallPlane): void {
+    const v = Math.round(SKY_SUN * 255);
+    const clear = new THREE.DataTexture(new Uint8Array([v, v, v, 255]), 1, 1);
+    clear.needsUpdate = true;
+    this.glass.value = clear;
+    this.rect.value.set(rect.x0, rect.x1, rect.y0, rect.y1);
+    this.origin.value.fromArray(plane.origin);
+    this.u.value.fromArray(plane.u);
+    this.v.value.fromArray(plane.v);
+    this.n.value.fromArray(plane.normal);
+    this.area = (rect.x1 - rect.x0) * (rect.y1 - rect.y0);
+    this.average.setRGB(SKY_SUN, SKY_SUN, SKY_SUN);
+    this.coverage = 1;
+    this.sky = true;
+  }
+
   setGlow(sunDir: THREE.Vector3, strength: number): void {
     // Bright when the sun is in front of the glass; faintly visible at night.
     const facing = THREE.MathUtils.clamp(-sunDir.dot(this.n.value) * 2.5, 0, 1);
@@ -149,11 +174,15 @@ export class GlassLight {
   readonly inward = uniform(new THREE.Vector3(0, 0, 1));
   readonly panes: Pane[];
   private readonly occluders: Column[];
+  /** Outdoors the open sky lights everything far more than it does through windows. */
+  private readonly skyScale: number;
 
-  /** Columns are fixed when the shaders are built; their sizes become shader constants. */
-  constructor(paneCount: number, occluders: Column[] = []) {
+  /** Columns are fixed when the shaders are built; their sizes become shader constants.
+   * `outdoor` is for spaces open to the sky (courtyards). */
+  constructor(paneCount: number, occluders: Column[] = [], outdoor = false) {
     this.panes = Array.from({ length: paneCount }, () => new Pane());
     this.occluders = occluders;
+    this.skyScale = outdoor ? 2.5 : 1;
   }
 
   /** Sunlight arriving at point P through any pane, before N·L and sun strength. */
@@ -200,7 +229,7 @@ export class GlassLight {
   update(sunDir: THREE.Vector3, strength: number, daylight: number): void {
     this.sun.value.copy(sunDir);
     this.strength.value = strength;
-    const s = 0.03 + 0.15 * daylight;
+    const s = (0.03 + 0.15 * daylight) * this.skyScale;
     this.sky.value.set(s * 0.9, s * 0.95, s * 1.1);
     // Bounce grows with how much sun the glass lets in, tinted by the glass colour.
     this.bounce.value.set(0, 0, 0);
@@ -209,7 +238,9 @@ export class GlassLight {
       this.inward.value.add(p.n.value);
       p.setGlow(sunDir, strength);
       const facing = Math.max(-sunDir.dot(p.n.value), 0);
-      const k = 0.035 * strength * facing * p.coverage * p.area;
+      // Through glass, bounce grows with how much glass there is. Under an open sky the
+      // sunlit paving and walls bounce a fixed share back, however big the court.
+      const k = p.sky ? 0.3 * strength * facing : 0.035 * strength * facing * p.coverage * p.area;
       // Half glass colour, half neutral: the light also bounces off pale stone.
       const grey = (p.average.r + p.average.g + p.average.b) / 3;
       this.bounce.value.x += (p.average.r + grey) * 0.5 * k;

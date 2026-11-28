@@ -9,6 +9,7 @@ glTF viewer want one file. This builds it from the same layout:
   vaults' tiles) as their own primitives;
 - columns as nodes that share one mesh (instancing without extensions);
 - carpets and glass panes as textured quads, the glass with alpha cut-out (MASK);
+- pools (water surface and stone rim) and garden beds (planting texture in a stone kerb);
 - named nodes, metres, y up, north = +z, and the layout itself (views, walkable area,
   sounds, acoustics) in the scene's ``extras`` under ``persian_light``.
 
@@ -39,7 +40,10 @@ MATERIAL_COLORS: dict[str, str] = {
     "plaster": "#8a7560",
     "marble": "#c8b8a0",
     "wood": "#6b4a2e",
+    "water": "#1f4a52",
 }
+BED_SINK = 0.03  # the planting sits this far below the top of its kerb
+KERB_WIDTH = 0.15
 GLASS_OFFSET = 0.02  # m in front of the wall, as in the viewer
 CARPET_LIFT = 0.012  # m above the floor
 
@@ -106,6 +110,26 @@ def space_scene(
             corners = [(-hw, 0.0, hl), (hw, 0.0, hl), (hw, 0.0, -hl), (-hw, 0.0, -hl)]
             quad = _textured_quad(corners, image, carpet.asset, up=(0, 1, 0))
             scene.add_geometry(quad, node_name=f"carpet-{i}", geom_name=name, transform=transform)
+
+    for i, pool in enumerate(layout.pools):
+        (x, z), w, ln = pool.center, pool.width / 2, pool.length / 2
+        water = _flat(Polygon([(x - w, z - ln), (x + w, z - ln), (x + w, z + ln), (x - w, z + ln)]),
+                      y=pool.water_level)  # fmt: skip
+        water.visual = _plain("water")
+        scene.add_geometry(water, node_name=f"pool-{i}/water", geom_name=f"pool-{i}/water")
+        rim = _frame(pool.footprint, pool.rim_width, pool.rim_height, "stone")
+        scene.add_geometry(rim, node_name=f"pool-{i}/rim", geom_name=f"pool-{i}/rim")
+
+    for i, bed in enumerate(layout.beds):
+        x0, z0, x1, z1 = bed.footprint.bounds
+        image = textures.get(bed.asset)
+        y = bed.kerb_height - BED_SINK
+        if image is not None:
+            corners = [(x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0)]
+            quad = _textured_quad(corners, image, bed.asset, up=(0, 1, 0))
+            scene.add_geometry(quad, node_name=f"bed-{i}", geom_name=f"bed-{i}")
+        kerb = _frame(bed.footprint, KERB_WIDTH, bed.kerb_height, "stone")
+        scene.add_geometry(kerb, node_name=f"bed-{i}/kerb", geom_name=f"bed-{i}/kerb")
 
     for room in layout.rooms:
         for index, openings in room.openings.items():
@@ -255,6 +279,26 @@ def _plain(material: str) -> trimesh.visual.TextureVisuals:
             name=material, baseColorFactor=rgba, metallicFactor=0.0, roughnessFactor=0.9
         )
     )
+
+
+def _frame(outer: Polygon, width: float, height: float, material: str) -> trimesh.Trimesh:
+    """A rectangular ring of stone ``width`` wide inside ``outer``, standing on the floor
+    (a pool's rim, a bed's kerb), as four boxes."""
+    x0, z0, x1, z1 = outer.bounds
+    sides = [
+        (x0, z0, x1, z0 + width),
+        (x0, z1 - width, x1, z1),
+        (x0, z0 + width, x0 + width, z1 - width),
+        (x1 - width, z0 + width, x1, z1 - width),
+    ]
+    boxes = []
+    for a, b, c, d in sides:
+        box = trimesh.creation.box(extents=(c - a, height, d - b))
+        box.apply_translation(((a + c) / 2, height / 2, (b + d) / 2))
+        boxes.append(box)
+    ring = trimesh.util.concatenate(boxes)
+    ring.visual = _plain(material)
+    return ring
 
 
 def _translate(p) -> np.ndarray:

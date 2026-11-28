@@ -14,6 +14,10 @@ through every door and the floor of every niche, minus columns and other obstacl
 
 Columns are also *occluders*: the renderers trace sunlight from each surface toward the
 glass, and a column in the way casts a shadow in the coloured light.
+
+A room can be open to the sky (a courtyard). Its open top is described like a window:
+a horizontal plane at wall height whose "glass" is clear, so the renderers light it with
+the same trace, and the walls' shadows on the paving come out exact.
 """
 
 from __future__ import annotations
@@ -95,6 +99,9 @@ class Room:
     bays: BayGrid | None = None  # vaulted bays; columns stand at the inner grid crossings
     column_asset: str | None = None  # mesh for those columns
     materials: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MATERIALS))
+    open_to_sky: bool = False  # a courtyard: no roof, sunlight through the open top
+    polished_floor: bool = False  # the floor reflects the room
+    wall_texture: str | None = None  # a texture asset for the walls, repeating in metres
 
     def __post_init__(self) -> None:
         if not Polygon(self.floor).exterior.is_ccw:
@@ -113,6 +120,16 @@ class Room:
         length = math.hypot(bx - ax, bz - az)
         u = ((bx - ax) / length, 0.0, (bz - az) / length)
         return WallPlane(origin=((ax + bx) / 2, 0.0, (az + bz) / 2), u=u, v=(0.0, 1.0, 0.0))
+
+    def sky(self) -> tuple[WallPlane, tuple[float, float, float, float]]:
+        """The open top as a window: a horizontal plane at wall height, facing down into
+        the room, and the rectangle (x0, x1, y0, y1) it opens over, in its coordinates
+        (x along world x, y along world z, from the floor's centre)."""
+        x0, z0, x1, z1 = self.polygon.bounds
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        # u × v = (1, 0, 0) × (0, 0, 1) = (0, −1, 0): down, into the courtyard.
+        plane = WallPlane(origin=(cx, self.height, cz), u=(1.0, 0.0, 0.0), v=(0.0, 0.0, 1.0))
+        return plane, (x0 - cx, x1 - cx, z0 - cz, z1 - cz)
 
     def wall_length(self, index: int) -> float:
         (ax, az), (bx, bz) = self.walls()[index]
@@ -176,6 +193,42 @@ class Carpet:
 
 
 @dataclass(frozen=True)
+class Pool:
+    """A raised pool: a stone rim round water that stands a little above the paving.
+    ``width`` along x and ``length`` along z are the water's; the rim is outside them."""
+
+    center: Plan
+    width: float
+    length: float
+    water_level: float = 0.12  # m above the paving
+    rim_width: float = 0.35
+    rim_height: float = 0.2
+
+    @property
+    def footprint(self) -> Polygon:
+        """The pool with its rim, in plan."""
+        (x, z), w, ln, r = self.center, self.width / 2, self.length / 2, self.rim_width
+        return Polygon([(x - w - r, z - ln - r), (x + w + r, z - ln - r),
+                        (x + w + r, z + ln + r), (x - w - r, z + ln + r)])  # fmt: skip
+
+
+@dataclass(frozen=True)
+class GardenBed:
+    """A planted bed in a garden, behind a low stone kerb (metres; ``width`` along x)."""
+
+    center: Plan
+    width: float
+    length: float
+    asset: str  # a planting texture from build-assets, covering the whole bed
+    kerb_height: float = 0.15
+
+    @property
+    def footprint(self) -> Polygon:
+        (x, z), w, ln = self.center, self.width / 2, self.length / 2
+        return Polygon([(x - w, z - ln), (x + w, z - ln), (x + w, z + ln), (x - w, z + ln)])
+
+
+@dataclass(frozen=True)
 class SoundSource:
     """Where a sound comes from in a space (e.g. a fountain, a channel, a reciter)."""
 
@@ -201,6 +254,8 @@ class Layout:
     views: tuple[View, ...] = ()
     columns: tuple[Column, ...] = ()  # free-standing; rooms with bays add their own
     carpets: tuple[Carpet, ...] = ()
+    pools: tuple[Pool, ...] = ()
+    beds: tuple[GardenBed, ...] = ()
     sounds: tuple[SoundSource, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
 
@@ -233,7 +288,12 @@ class Layout:
                     elif o.kind == "niche":
                         parts.append(_niche_floor(plane, o, margin))
         area = unary_union(parts)
-        blocked = [c.footprint for c in self.all_columns()] + [Polygon(o) for o in self.obstacles]
+        blocked = (
+            [c.footprint for c in self.all_columns()]
+            + [Polygon(o) for o in self.obstacles]
+            + [p.footprint for p in self.pools]
+            + [b.footprint for b in self.beds]
+        )
         for shape in blocked:
             area = area.difference(shape.buffer(margin))
         if isinstance(area, Polygon):
@@ -264,6 +324,27 @@ class Layout:
             "carpets": [
                 {"center": list(c.center), "width": c.width, "length": c.length, "asset": c.asset}
                 for c in self.carpets
+            ],
+            "pools": [
+                {
+                    "center": list(p.center),
+                    "width": p.width,
+                    "length": p.length,
+                    "water_level": p.water_level,
+                    "rim_width": p.rim_width,
+                    "rim_height": p.rim_height,
+                }
+                for p in self.pools
+            ],
+            "beds": [
+                {
+                    "center": list(b.center),
+                    "width": b.width,
+                    "length": b.length,
+                    "asset": b.asset,
+                    "kerb_height": b.kerb_height,
+                }
+                for b in self.beds
             ],
             "sounds": [
                 {"id": s.id, "position": list(s.position), "kind": s.kind} for s in self.sounds
@@ -325,12 +406,26 @@ def _room_json(room: Room) -> dict[str, Any]:
                 "openings": [_opening_json(o) for o in room.openings.get(i, ())],
             }
         )
-    return {
+    out: dict[str, Any] = {
         "id": room.id,
         "floor": [list(p) for p in room.floor],
         "height": room.height,
         "walls": walls,
+        "polished_floor": room.polished_floor,
+        "wall_texture": room.wall_texture,
     }
+    if room.open_to_sky:
+        plane, (x0, x1, y0, y1) = room.sky()
+        out["sky"] = {
+            "plane": {
+                "origin": list(plane.origin),
+                "u": list(plane.u),
+                "v": list(plane.v),
+                "normal": list(plane.normal),
+            },
+            "panel": {"x0": x0, "x1": x1, "y0": y0, "y1": y1},
+        }
+    return out
 
 
 def _opening_json(o: Opening) -> dict[str, Any]:

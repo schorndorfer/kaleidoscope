@@ -8,8 +8,8 @@ import { texture, vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { type Column, GlassLight } from './glassLight';
-import { PolishedFloor } from './floor';
-import { buildRooms, FLOOR, type LayoutJSON, windowsOf } from './layout';
+import { ReflectiveSurface } from './floor';
+import { buildGarden, buildRooms, FLOOR, type LayoutJSON, WATER, type WallTexture, windowsOf } from './layout';
 import { LightShafts } from './shafts';
 import { measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
@@ -39,18 +39,35 @@ interface LayoutAsset {
   id: string;
   kind: 'layout';
   path: string;
+  name: string;
+}
+interface WallTextureAsset {
+  id: string;
+  kind: 'wall-texture';
+  path: string;
+  params: { period: [number, number] };
+}
+interface BedAsset {
+  id: string;
+  kind: 'bed';
+  path: string;
 }
 interface Manifest {
   generator: string;
   version: string;
   built_at: string;
   worlds: string[]; // asset paths start with the world, e.g. "persia/glass/…"
-  assets: Array<(GlassAsset | MeshAsset | CarpetAsset | LayoutAsset | { kind: string; id: string }) & { world: string }>;
+  assets: Array<
+    (GlassAsset | MeshAsset | CarpetAsset | LayoutAsset | WallTextureAsset | BedAsset | { kind: string; id: string }) & {
+      world: string;
+    }
+  >;
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const picker = document.querySelector<HTMLSelectElement>('#glass')!;
+const spacePicker = document.querySelector<HTMLSelectElement>('#space')!;
 const viewsEl = document.querySelector<HTMLElement>('#views')!;
 const timeInput = document.querySelector<HTMLInputElement>('#time')!;
 const timeOut = document.querySelector<HTMLOutputElement>('#time-out')!;
@@ -87,12 +104,23 @@ walker.onFirstInput = () => hint.classList.add('gone');
 
 // Everything about the space comes from the generated assets: the manifest lists them,
 // and the layout places them.
-// ?world=… picks a world (default: the first one); its first layout is the space shown.
+// ?world=… picks a world (default: the first one), ?space=… one of its layouts (default:
+// the first). The space picker switches between the world's layouts.
 const manifest = await fetchJSON<Manifest>('/assets/manifest.json').catch(() => null);
 const world = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0];
-const layoutAsset = manifest?.assets.find(
+const layoutAssets = (manifest?.assets ?? []).filter(
   (a): a is LayoutAsset & { world: string } => a.kind === 'layout' && a.world === world,
 );
+const spaceId = new URLSearchParams(location.search).get('space');
+const layoutAsset = layoutAssets.find((a) => a.id === spaceId) ?? layoutAssets[0];
+spacePicker.innerHTML = layoutAssets.map((a) => `<option value="${a.id}">${a.name}</option>`).join('');
+spacePicker.value = layoutAsset?.id ?? '';
+spacePicker.hidden = layoutAssets.length < 2;
+spacePicker.addEventListener('change', () => {
+  const params = new URLSearchParams(location.search);
+  params.set('space', spacePicker.value);
+  location.search = params.toString();
+});
 if (!manifest || !layoutAsset) {
   status.textContent = manifest
     ? `No layout for world "${world}". Worlds: ${manifest.worlds.join(', ')}`
@@ -114,20 +142,68 @@ const clock = {
 };
 const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
 
+// Light comes in through every window and, in a courtyard, through the open top: the sky
+// is one more pane, clear and invisible, after the windows.
 const windows = windowsOf(layout);
-const glassLight = new GlassLight(windows.length, layout.columns);
+const skies = layout.rooms.flatMap((r) => (r.sky ? [r.sky] : []));
+const outdoor = skies.length > 0;
+const glassLight = new GlassLight(windows.length + skies.length, layout.columns, outdoor);
+skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 
-// The floor is polished stone that reflects the room, unless ?noreflect (to compare cost).
-// ?reflectscale=1 renders the reflection at full resolution; ?polish=0.1 makes it stronger.
-const floor = query.has('noreflect')
-  ? null
-  : new PolishedFloor(glassLight, FLOOR, {
-      resolutionScale: Number(query.get('reflectscale') ?? 0.5),
-      f0: query.has('polish') ? Number(query.get('polish')) : undefined,
-    });
-if (floor) scene.add(floor.target);
-scene.add(buildRooms(layout, glassLight, floor?.material));
-for (const pane of glassLight.panes) scene.add(pane.mesh);
+// Polished floors and pools reflect the space, unless ?noreflect (to compare cost).
+// ?reflectscale=1 renders reflections at full resolution; ?polish=0.1 makes floors shinier.
+const reflect = !query.has('noreflect');
+const resolutionScale = Number(query.get('reflectscale') ?? 0.5);
+const floor =
+  reflect && layout.rooms.some((r) => r.polished_floor)
+    ? new ReflectiveSurface(glassLight, FLOOR, {
+        resolutionScale,
+        f0: query.has('polish') ? Number(query.get('polish')) : undefined,
+      })
+    : null;
+// Still water: a mirror, but for slow ripples. One reflection plane serves every pool, at
+// the first pool's water level.
+const pool = layout.pools[0];
+const water = pool
+  ? reflect
+    ? new ReflectiveSurface(glassLight, WATER, {
+        height: pool.water_level,
+        resolutionScale,
+        f0: 0.02,
+        blur: 0,
+        ripple: 0.0015,
+      })
+    : null
+  : null;
+for (const surface of [floor, water]) if (surface) scene.add(surface.target);
+
+const loader = new THREE.TextureLoader();
+const wallTextures = new Map<string, WallTexture>();
+const bedTextures = new Map<string, THREE.Texture>();
+await Promise.all(
+  layout.rooms.map(async (r) => {
+    const asset = r.wall_texture && (assetById.get(r.wall_texture) as WallTextureAsset | undefined);
+    if (!asset || wallTextures.has(asset.id)) return;
+    const tex = await loader.loadAsync(`/assets/${asset.path}`);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = renderer.getMaxAnisotropy();
+    wallTextures.set(asset.id, { texture: tex, period: asset.params.period });
+  }),
+);
+await Promise.all(
+  [...new Set(layout.beds.map((b) => b.asset))].map(async (id) => {
+    const asset = assetById.get(id) as BedAsset | undefined;
+    if (!asset) return;
+    const tex = await loader.loadAsync(`/assets/${asset.path}`);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = renderer.getMaxAnisotropy();
+    bedTextures.set(id, tex);
+  }),
+);
+scene.add(buildRooms(layout, glassLight, floor?.material, wallTextures));
+scene.add(buildGarden(layout, glassLight, water?.material ?? glassLight.material(WATER), bedTextures));
+for (const pane of glassLight.panes.slice(0, windows.length)) scene.add(pane.mesh);
 
 const sky = new SkyMesh();
 sky.scale.setScalar(1000);
@@ -149,8 +225,6 @@ function updateSun(): void {
   timeOut.textContent = formatHour(clock.hour);
   dayOut.textContent = formatDay(clock.day);
 }
-
-const loader = new THREE.TextureLoader();
 
 /** Show glass design `id` in window `index`. */
 function showGlass(index: number, id: string): void {
@@ -291,6 +365,8 @@ if (windows.length) {
   picker.hidden = false;
   picker.addEventListener('change', () => showGlass(0, picker.value));
   windows.forEach((w, i) => showGlass(i, w.opening.glass[0]));
+} else {
+  status.textContent = `${layout.name} · ${backendName}`;
 }
 
 function resize(): void {
@@ -326,7 +402,8 @@ addEventListener('keydown', (e) => {
   if (e.key === '`') stats.visible = !stats.visible;
 });
 
-// Shafts are on unless ?noshafts; switching them off skips the pass entirely.
+// Shafts are on unless ?noshafts, or outdoors, where all the air is in sunlight and the
+// beams would be a uniform haze; switching them off skips the pass entirely.
 // ?shaftscale=1 renders them at full resolution, for comparison; ?shaftsteps=1500 makes
 // them heavy enough to drop frames, which measures their real cost (docs/performance.md).
 const shafts = new LightShafts(
@@ -337,7 +414,7 @@ const shafts = new LightShafts(
   Number(query.get('shaftscale') ?? 0.5),
   query.has('shaftsteps') ? Number(query.get('shaftsteps')) : undefined,
 );
-shaftsInput.checked = !query.has('noshafts');
+shaftsInput.checked = !query.has('noshafts') && !outdoor;
 
 renderer.setAnimationLoop((now) => {
   stats.begin(now);
