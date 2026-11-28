@@ -8,11 +8,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
 from shapely.geometry import box
 
 from persian_light.core.acoustics import impulse_response, room_acoustics, write_wav
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS
+from persian_light.core.space_gltf import space_scene, write_space_glb
 from persian_light.core.tilings import TILINGS
 from persian_light.persia.carpets import CARPET_PALETTES, CarpetDesign, render_carpet
 from persian_light.persia.columns import ColumnSpec, build_column
@@ -207,7 +209,28 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     data["acoustics"] = {**acoustics.to_json(), "impulse_response": ir_id}
     rel = f"layouts/{layout.id}.json"
     (out_dir / rel).write_text(json.dumps(data, indent=2) + "\n")
+
+    # The same space as one glTF file for other engines and tools, built from the meshes and
+    # textures written above.
+    meshes = {
+        "muqarnas-niche": build_mesh(HALL_NICHE),
+        HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
+        HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
+    }
+    textures = {
+        p.stem: Image.open(p)
+        for folder in ("glass", "carpets")
+        for p in (out_dir / folder).glob("*.png")
+    }
+    space_rel = f"spaces/{layout.id}.glb"
+    write_space_glb(out_dir / space_rel, space_scene(layout, meshes, textures, extras=data))
     return [
+        {
+            "id": f"{layout.id}-space",
+            "kind": "space",
+            "path": space_rel,
+            "note": "the whole space as one glTF: metres, y up, north = +z; layout in extras",
+        },
         {
             "id": ir_id,
             "kind": "impulse-response",

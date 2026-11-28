@@ -23,6 +23,7 @@ src/persian_light/
     bays.py             BayGrid: bays, pointed arch profiles, vault surface heights
     layout.py           spaces: rooms, wall planes/outlines, openings, columns, carpets, sounds, views, walkable area → JSON
     acoustics.py        room acoustics from a layout: RT60 per band (Sabine/Eyring), impulse response WAV
+    space_gltf.py       a whole space as one validated GLB (named nodes, shared meshes, layout in extras)
   persia/               the first world's grammar
     hankin.py           Hankin stars (polygons in contact), rosettes
     pattern.py          tiling + stars → Cells; default contact angles

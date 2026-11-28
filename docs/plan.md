@@ -104,7 +104,7 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
 - 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 spiral columns, carpets). Core split into `core/` and `persia/` with per-world asset namespaces.
 
-Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export not started; connected spaces 1 of 3 (Glass Hall); game concept not started.
+Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces 1 of 3 (Glass Hall); game concept not started.
 
 ## Next actions
 1. Finish Glass Hall v2: the polished floor between the carpets, and tilework on the vaults.

@@ -20,6 +20,7 @@ def test_build_assets_writes_manifest(tmp_path):
         "layout",
         "carpet",
         "impulse-response",
+        "space",
     }
     for a in manifest["assets"]:
         assert (path.parent / a["path"]).is_file()

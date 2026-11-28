@@ -7,6 +7,8 @@ toward glTF −z, which in the world convention (north = +z) means it faces sout
 
 from __future__ import annotations
 
+import json
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -52,4 +54,43 @@ def to_trimesh(mesh: Mesh) -> trimesh.Trimesh:
 
 def write_glb(mesh: Mesh, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(to_trimesh(mesh).export(file_type="glb", include_normals=True))
+    glb = to_trimesh(mesh).export(file_type="glb", include_normals=True)
+    path.write_bytes(with_vertex_color_material(glb))
+
+
+# Primitives coloured per vertex get this material. Without one, glTF's default applies,
+# which is fully metallic (metallicFactor 1) and renders black without an environment.
+VERTEX_COLOR_MATERIAL = {
+    "name": "vertex-colour",
+    "pbrMetallicRoughness": {
+        "baseColorFactor": [1, 1, 1, 1],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.85,
+    },
+    "doubleSided": True,  # muqarnas cells and vault arches are seen from both sides
+}
+
+
+def with_vertex_color_material(glb: bytes) -> bytes:
+    """Give every primitive that has COLOR_0 but no material a matte, double-sided one."""
+    length = struct.unpack_from("<I", glb, 12)[0]
+    doc = json.loads(glb[20 : 20 + length])
+    rest = glb[20 + length :]
+    targets = [
+        p
+        for m in doc.get("meshes", [])
+        for p in m["primitives"]
+        if "COLOR_0" in p["attributes"] and "material" not in p
+    ]
+    if not targets:
+        return glb
+    materials = doc.setdefault("materials", [])
+    index = len(materials)
+    materials.append(VERTEX_COLOR_MATERIAL)
+    for p in targets:
+        p["material"] = index
+    chunk = json.dumps(doc, separators=(",", ":")).encode()
+    chunk += b" " * (-len(chunk) % 4)  # JSON chunks are padded with spaces to 4 bytes
+    total = 12 + 8 + len(chunk) + len(rest)
+    header = struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<I4s", len(chunk), b"JSON")
+    return header + chunk + rest

@@ -166,6 +166,12 @@
 - Cost: 4.4 % of a core (offline render); budget 10 % per space. `?audiocost` measures it and checks the reverb tail is there.
 - Not yet: early reflections (image sources), reverb that changes between spaces, the niche's own acoustics, real instrument synthesis.
 
+## 2026-11-28 — Spaces as one glTF
+- `core/space_gltf.py` (world-agnostic) builds a whole space from its layout plus the world's meshes and textures: floors (with niche floors) and walls with every opening cut out (shapely's constrained Delaunay triangulation), placed meshes, columns as nodes sharing one mesh, carpets sharing one quad per design, glass panes as textured quads with an alpha cut-out. Named nodes, metres, y up, north = +z; the layout JSON (views, walkable area, sounds, acoustics) rides along in the scene's `extras.persian_light`.
+- `build-assets` writes `persia/spaces/glass-hall.glb` (≈4 MB, mostly the 5600 px glass texture), manifest kind `space`. It's for other engines (Godot in Phase 2.1) and tools; the web viewer still builds from the layout, because its glass light needs the panes as data, not just pixels.
+- Every primitive gets a material. Vertex-coloured meshes (muqarnas, vaults, columns) had none, so glTF's default applied, which is fully metallic and renders black without an environment; they now get a matte, double-sided "vertex-colour" material, also in the standalone GLBs.
+- Checked with the Khronos glTF Validator (npm `gltf-validator`): 0 errors, 0 warnings for the space and every mesh GLB. Rendered in a plain three.js `GLTFLoader` scene, independent of the viewer, to catch what the viewer hides (the black meshes and an upside-down glass texture were found that way).
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

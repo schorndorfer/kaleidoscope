@@ -1,0 +1,280 @@
+"""A whole space as one glTF binary (.glb), for engines and tools beyond the web viewer.
+
+The web viewer assembles a space from its layout and separate assets; Godot, Blender or a
+glTF viewer want one file. This builds it from the same layout:
+
+- floors (and niche floors) and walls with every opening cut out, triangulated with
+  constrained Delaunay triangulation, in plain materials by surface (stone, plaster, ...);
+- the layout's placed meshes (vaults, muqarnas, ...), each once;
+- columns as nodes that share one mesh (instancing without extensions);
+- carpets and glass panes as textured quads, the glass with alpha cut-out (MASK);
+- named nodes, metres, y up, north = +z, and the layout itself (views, walkable area,
+  sounds, acoustics) in the scene's ``extras`` under ``persian_light``.
+
+Light from the sun through the glass is the renderer's job: the file carries the glass
+texture and where each pane is, which is what a renderer needs to trace it.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import shapely
+import trimesh
+from PIL import Image
+from shapely.geometry import MultiPolygon, Point, Polygon
+from shapely.ops import unary_union
+
+from persian_light.core.gltf import to_trimesh, with_vertex_color_material
+from persian_light.core.layout import Layout, Room, WallPlane
+from persian_light.core.mesh import Mesh
+
+# Plain colours for each surface material (linear-ish sRGB, as the web viewer uses them).
+MATERIAL_COLORS: dict[str, str] = {
+    "stone": "#9a8266",
+    "plaster": "#8a7560",
+    "marble": "#c8b8a0",
+    "wood": "#6b4a2e",
+}
+GLASS_OFFSET = 0.02  # m in front of the wall, as in the viewer
+CARPET_LIFT = 0.012  # m above the floor
+
+
+def space_scene(
+    layout: Layout,
+    meshes: dict[str, Mesh],
+    textures: dict[str, Image.Image],
+    glass: dict[str, str] | None = None,
+    extras: dict[str, Any] | None = None,
+) -> trimesh.Scene:
+    """Everything in ``layout`` as a trimesh scene. ``meshes`` and ``textures`` are the
+    world's assets by id; ``glass`` picks a design per window opening (default: its first)."""
+    scene = trimesh.Scene()
+    glass = glass or {}
+
+    for room in layout.rooms:
+        _add_room(scene, room)
+
+    for obj in layout.objects:
+        if obj.asset not in meshes:
+            continue
+        geom = to_trimesh(meshes[obj.asset])
+        transform = _translate(obj.position) @ _rotate_y(obj.rotation_y)
+        scene.add_geometry(geom, node_name=obj.asset, geom_name=obj.asset, transform=transform)
+
+    # Columns share one mesh per kind: added once, then referenced by further nodes.
+    for i, c in enumerate(layout.all_columns()):
+        node = f"column-{i}"
+        transform = _translate((c.center[0], 0.0, c.center[1]))
+        if c.asset and c.asset in meshes:
+            name = c.asset
+            make = lambda c=c: to_trimesh(meshes[c.asset])  # noqa: E731
+        else:
+            name = f"column-cylinder-{c.radius}-{c.height}"
+            make = lambda c=c: _cylinder(c.radius, c.height, c.material)  # noqa: E731
+        if name in scene.geometry:
+            scene.graph.update(
+                frame_to=node, frame_from=scene.graph.base_frame, geometry=name, matrix=transform
+            )
+        else:
+            scene.add_geometry(make(), geom_name=name, node_name=node, transform=transform)
+
+    # Carpets: one textured quad per design and size, centred on the origin, shared by nodes.
+    for i, carpet in enumerate(layout.carpets):
+        image = textures.get(carpet.asset)
+        if image is None:
+            continue
+        name = f"carpet-{carpet.asset}-{carpet.width}x{carpet.length}"
+        transform = _translate((carpet.center[0], CARPET_LIFT, carpet.center[1]))
+        if name in scene.geometry:
+            scene.graph.update(
+                frame_to=f"carpet-{i}",
+                frame_from=scene.graph.base_frame,
+                geometry=name,
+                matrix=transform,
+            )
+        else:
+            hw, hl = carpet.width / 2, carpet.length / 2
+            corners = [(-hw, 0.0, hl), (hw, 0.0, hl), (hw, 0.0, -hl), (-hw, 0.0, -hl)]
+            quad = _textured_quad(corners, image, carpet.asset, up=(0, 1, 0))
+            scene.add_geometry(quad, node_name=f"carpet-{i}", geom_name=name, transform=transform)
+
+    for room in layout.rooms:
+        for index, openings in room.openings.items():
+            plane = room.wall_plane(index)
+            for o in openings:
+                if o.kind != "window" or o.panel is None or not o.glass:
+                    continue
+                design = glass.get(o.id, o.glass[0])
+                image = textures.get(design)
+                if image is None:
+                    continue
+                p = o.panel
+                corners = [
+                    _on_wall(plane, x, y, GLASS_OFFSET)
+                    for x, y in ((p.x0, p.y0), (p.x1, p.y0), (p.x1, p.y1), (p.x0, p.y1))
+                ]
+                quad = _textured_quad(
+                    corners, image, f"glass-{design}", up=plane.normal, alpha_mask=True
+                )
+                scene.add_geometry(quad, node_name=o.id, geom_name=o.id)
+
+    scene.metadata["persian_light"] = extras if extras is not None else layout.to_json()
+    return scene
+
+
+def write_space_glb(path: Path, scene: trimesh.Scene) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(with_vertex_color_material(scene.export(file_type="glb")))
+
+
+# --------------------------------------------------------------------------- rooms
+
+
+def _add_room(scene: trimesh.Scene, room: Room) -> None:
+    floor_poly = Polygon([(x, z) for x, z in room.floor])
+    for index, openings in room.openings.items():
+        for o in openings:
+            if o.kind == "niche":
+                floor_poly = floor_poly.union(_niche_floor(room.wall_plane(index), o))
+    floor = _flat(floor_poly, y=0.0)
+    floor.visual = _plain(room.materials["floor"])
+    scene.add_geometry(floor, node_name=f"{room.id}/floor", geom_name=f"{room.id}/floor")
+
+    for i in range(len(room.walls())):
+        plane = room.wall_plane(i)
+        shape = Polygon(room.wall_outline(i))
+        holes = [Polygon(ring) for o in room.openings.get(i, ()) for ring in o.outlines]
+        if holes:
+            shape = shape.difference(unary_union(holes))
+        wall = _on_plane(shape, plane)
+        wall.visual = _plain(room.materials["walls"])
+        scene.add_geometry(wall, node_name=f"{room.id}/wall-{i}", geom_name=f"{room.id}/wall-{i}")
+
+
+def _niche_floor(plane: WallPlane, niche) -> Polygon:
+    xs = [x for ring in niche.outlines for x, _ in ring]
+    x0, x1 = min(xs), max(xs)
+    r, c = (x1 - x0) / 2, (x0 + x1) / 2
+    o, u, n = (np.asarray(a) for a in (plane.origin, plane.u, plane.normal))
+    centre = o + c * u
+    disc = Point(centre[0], centre[2]).buffer(r, quad_segs=24)
+    behind = Polygon(
+        [
+            tuple((o + x * u + d * n)[[0, 2]])
+            for x, d in ((x0, 0), (x1, 0), (x1, -r - 0.01), (x0, -r - 0.01))
+        ]
+    )
+    return disc.intersection(behind)
+
+
+def _triangles(shape: Polygon | MultiPolygon) -> tuple[np.ndarray, np.ndarray]:
+    """Constrained Delaunay triangulation of a polygon (with holes): 2D vertices, faces."""
+    tris = shapely.constrained_delaunay_triangles(shape)
+    verts: dict[tuple[float, float], int] = {}
+    faces = []
+    for t in tris.geoms:
+        ids = []
+        for x, y in list(t.exterior.coords)[:3]:
+            key = (round(x, 9), round(y, 9))
+            ids.append(verts.setdefault(key, len(verts)))
+        faces.append(ids)
+    return np.array(list(verts)), np.array(faces)
+
+
+def _flat(shape: Polygon | MultiPolygon, y: float) -> trimesh.Trimesh:
+    """A horizontal surface facing up."""
+    v2, f = _triangles(shape)
+    v = np.column_stack([v2[:, 0], np.full(len(v2), y), v2[:, 1]])
+    return _facing(v, f, (0, 1, 0))
+
+
+def _on_plane(shape: Polygon | MultiPolygon, plane: WallPlane) -> trimesh.Trimesh:
+    """A wall's 2D shape placed on its plane, facing into the room."""
+    v2, f = _triangles(shape)
+    o, u, vv = (np.asarray(a) for a in (plane.origin, plane.u, plane.v))
+    v = o + np.outer(v2[:, 0], u) + np.outer(v2[:, 1], vv)
+    return _facing(v, f, plane.normal)
+
+
+def _on_wall(plane: WallPlane, x: float, y: float, d: float) -> tuple[float, float, float]:
+    p = np.asarray(plane.origin) + x * np.asarray(plane.u) + y * np.asarray(plane.v)
+    p = p + d * np.asarray(plane.normal)
+    return (float(p[0]), float(p[1]), float(p[2]))
+
+
+def _facing(v: np.ndarray, f: np.ndarray, normal) -> trimesh.Trimesh:
+    """A mesh whose faces all point along ``normal``."""
+    tri = v[f]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    flip = n @ np.asarray(normal, dtype=float) < 0
+    f = f.copy()
+    f[flip] = f[flip][:, [0, 2, 1]]
+    normals = np.tile(np.asarray(normal, dtype=float), (len(v), 1))
+    return trimesh.Trimesh(vertices=v, faces=f, vertex_normals=normals, process=False)
+
+
+def _textured_quad(
+    corners,
+    image: Image.Image,
+    material_name: str,
+    up,
+    alpha_mask: bool = False,
+) -> trimesh.Trimesh:
+    """Corners in order (u, v) = (0,0), (1,0), (1,1), (0,1); faces point along ``up``."""
+    v = np.array(corners, dtype=float)
+    f = np.array([[0, 1, 2], [0, 2, 3]])
+    mesh = _facing(v, f, up)
+    uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=float)
+    material = trimesh.visual.material.PBRMaterial(
+        name=material_name,
+        baseColorTexture=image,
+        metallicFactor=0.0,
+        roughnessFactor=0.9,
+        alphaMode="MASK" if alpha_mask else "OPAQUE",
+        alphaCutoff=0.5 if alpha_mask else None,
+        doubleSided=alpha_mask,
+    )
+    mesh.visual = trimesh.visual.TextureVisuals(uv=uv, material=material)
+    return mesh
+
+
+def _plain(material: str) -> trimesh.visual.TextureVisuals:
+    h = MATERIAL_COLORS.get(material, "#808080").lstrip("#")
+    rgba = [int(h[i : i + 2], 16) for i in (0, 2, 4)] + [255]
+    return trimesh.visual.TextureVisuals(
+        material=trimesh.visual.material.PBRMaterial(
+            name=material, baseColorFactor=rgba, metallicFactor=0.0, roughnessFactor=0.9
+        )
+    )
+
+
+def _translate(p) -> np.ndarray:
+    m = np.eye(4)
+    m[:3, 3] = p
+    return m
+
+
+def _translate_z(z: float) -> np.ndarray:
+    return _translate((0.0, 0.0, z))
+
+
+def _rotate_y(degrees: float) -> np.ndarray:
+    # Matches three.js: positive angles turn counter-clockwise seen from above.
+    return trimesh.transformations.rotation_matrix(math.radians(degrees), [0, 1, 0])
+
+
+def _rotate_x_to_y() -> np.ndarray:
+    """trimesh builds cylinders along z; stand them up along y."""
+    return trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0])
+
+
+def _cylinder(radius: float, height: float, material: str) -> trimesh.Trimesh:
+    """A plain column standing on the origin (trimesh builds cylinders centred, along z)."""
+    cyl = trimesh.creation.cylinder(radius=radius, height=height, sections=32)
+    cyl.apply_transform(_rotate_x_to_y() @ _translate_z(height / 2))
+    cyl.visual = _plain(material)
+    return cyl
