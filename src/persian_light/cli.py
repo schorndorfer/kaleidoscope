@@ -51,6 +51,7 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "params": asdict(design),
                 "panel": {"x0": panel.x0, "x1": panel.x1, "y0": panel.y0, "y1": panel.y1},
                 "windows": [asdict(w) for w in panel.windows],
+                "wall": {**asdict(panel.wall), "normal": panel.wall.normal},
             }
         )
     return assets

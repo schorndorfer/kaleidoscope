@@ -57,6 +57,13 @@
 - Default view is 21 Dec, 8:30: the low winter sun throws the glass furthest into the hall. `?t=…&day=…` in the URL sets the time and date, for repeatable screenshots.
 - Under physically based lighting, a wall lit only by sky light renders almost black. Until the lit-by-glass material models room bounce, floor and wall use a simple ambient term that follows daylight.
 
+## 2026-11-27 — The lit-by-glass material
+- `web/src/glassLight.ts` holds it. A `GlassLight` owns any number of glass panes and hands out materials (`glassLight.material(albedo)`) for any surface; the floor, the window wall and the muqarnas (using its vertex colours) all use it, and the three.js lights are gone.
+- Direct light: for each pane, the ray from the surface point toward the sun is intersected with the pane's wall plane and the glass texture is sampled there, times N·L. Panes are unrolled when the shader is built (one block per pane), so there's no GPU loop.
+- Wall planes come from the core: `WallPlane` (origin, u, v; normal = u × v points into the room) in `windows.py`, exported per glass asset as `wall` in the manifest. The viewer no longer hard-codes the wall position for the light or the glass mesh.
+- Indirect light is two flat terms: sky light, and bounce, scaled by how much sun the glass admits and tinted half by the glass's average colour (measured from the texture), half neutral. Both are weighted so surfaces facing the windows get more (the window wall gets 40%) and bounce favours down-facing surfaces. That weighting is what keeps the muqarnas cells readable without a directional light.
+- This is an approximation; there are no shadows from objects inside the room yet (e.g. columns in Glass Hall v2 won't block the coloured light). Add that when a space needs it.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

@@ -47,15 +47,46 @@ class ArchWindow:
         return Polygon(self.outline(segments))
 
 
+Vec3 = tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class WallPlane:
+    """Where a wall's 2D coordinates sit in the world.
+
+    Wall point (x, y) is at ``origin + x·u + y·v``. ``u`` and ``v`` are orthonormal, with
+    ``u`` running to the right as seen from inside the room and ``v`` up, so the normal
+    ``u × v`` points into the room.
+    """
+
+    origin: Vec3
+    u: Vec3
+    v: Vec3
+
+    @property
+    def normal(self) -> Vec3:
+        n = np.cross(self.u, self.v)
+        return (float(n[0]), float(n[1]), float(n[2]))
+
+    def to_world(self, x: float, y: float) -> Vec3:
+        p = np.asarray(self.origin) + x * np.asarray(self.u) + y * np.asarray(self.v)
+        return (float(p[0]), float(p[1]), float(p[2]))
+
+
+# The prototype's south wall at z = -6, seen from inside (looking south, toward -z).
+SOUTH_WALL = WallPlane(origin=(0.0, 0.0, -6.0), u=(1.0, 0.0, 0.0), v=(0.0, 1.0, 0.0))
+
+
 @dataclass(frozen=True)
 class GlassPanel:
-    """A rectangle on a wall (metres) holding one or more arch windows."""
+    """A rectangle on a wall (metres, in the wall's coordinates) holding arch windows."""
 
     x0: float
     x1: float
     y0: float
     y1: float
     windows: tuple[ArchWindow, ...]
+    wall: WallPlane = SOUTH_WALL
     px_per_m: int = 100
 
     @property
