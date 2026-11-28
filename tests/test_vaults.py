@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from persian_light.vaults import ARCH_RADIUS, BayGrid, arch_rise, build_vaults
+from persian_light.core.bays import ARCH_RADIUS, BayGrid, arch_rise
+from persian_light.persia.vaults import build_vaults
 
 GRID = BayGrid(xs=(-3.0, 1.0, 5.0), zs=(0.0, 3.0, 6.0, 9.0), spring=4.0)
 

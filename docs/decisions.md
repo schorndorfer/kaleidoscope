@@ -131,6 +131,13 @@
 - The designs are mirror-symmetric across both axes, and a test holds them to it; it caught alternating colours that counted from one end and a rectangle off-by-one.
 - The layout puts a carpet in every bay (`Layout.carpets`), 0.45 m clear of the column bases so stone shows between them: one design down the central aisle, the other two alternating along the side aisles. The viewer draws each design as one `InstancedMesh` just above the floor, with the lit-by-glass material, so the coloured light falls on the carpets as it does at Nasir al-Mulk.
 
+## 2026-11-27 — Core split: `core/` and `persia/`
+- Done before Persia grows further, as the plan asks. `persian_light.core` is the world-agnostic layer: geometry, tilings, `Mesh` and glTF export, `GlassPanel` (windows of any shape, via a small protocol), `BayGrid` (bays, arch profiles, vault heights) and the layout format. `persian_light.persia` is the Persian grammar: Hankin, patterns, palettes, girih, muqarnas, the vault mesh, columns, carpets, arched windows, glass and SVG rendering, and the Glass Hall.
+- Rule: `core` never imports a world. A test parses every core module's imports to hold it.
+- Tilings stay in `core`: Archimedean tilings are general geometry another world could use; the Hankin stars drawn on them are Persian. `BayGrid` is in `core` for the same reason (a Gothic world would pass its own arch radius); the meshing style is per world.
+- Assets are namespaced: each world writes into `assets/<world>/` via its `build_assets(out_dir)`; `cli.WORLDS` lists the worlds, and the one `manifest.json` gives every entry its `world` and a path that starts with it, plus a `worlds` list. The viewer takes `?world=` (default: the first) and shows that world's first layout.
+- Tests stay in one flat folder; their imports follow the modules.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

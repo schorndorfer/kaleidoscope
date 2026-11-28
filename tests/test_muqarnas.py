@@ -7,9 +7,8 @@ import trimesh
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
-from persian_light.export.gltf import PLAN_TO_GLTF, write_glb
-from persian_light.export.svg import muqarnas_plan_svg
-from persian_light.muqarnas import (
+from persian_light.core.gltf import PLAN_TO_GLTF, write_glb
+from persian_light.persia.muqarnas import (
     MuqarnasSpec,
     band_heights,
     build_mesh,
@@ -17,6 +16,7 @@ from persian_light.muqarnas import (
     plan_cells,
     rings,
 )
+from persian_light.persia.svg import muqarnas_plan_svg
 
 SPEC = MuqarnasSpec()
 SPECS = [SPEC, MuqarnasSpec(tiers=4, segments=5), MuqarnasSpec(tiers=7, segments=12, radius=3)]

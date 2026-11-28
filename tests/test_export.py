@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 from shapely.geometry import Point
 
-from persian_light.export.glass import GlassDesign, render_glass
-from persian_light.export.svg import pattern_svg
-from persian_light.pattern import star_pattern
-from persian_light.windows import GLASS_HALL_PANEL, ArchWindow
+from persian_light.persia.glass import GlassDesign, render_glass
+from persian_light.persia.pattern import star_pattern
+from persian_light.persia.svg import pattern_svg
+from persian_light.persia.windows import GLASS_HALL_PANEL, ArchWindow
 
 NS = "{http://www.w3.org/2000/svg}"
 
@@ -61,8 +61,8 @@ def test_glass_uses_palette_colours(glass):
 def test_girih_svg_layers():
     from shapely.geometry import box
 
-    from persian_light.export.svg import girih_svg
-    from persian_light.girih import grow_patch
+    from persian_light.persia.girih import grow_patch
+    from persian_light.persia.svg import girih_svg
 
     bounds = (-3.0, -2.0, 3.0, 2.0)
     tiles = grow_patch(box(*bounds), center=(0.0, 0.0))

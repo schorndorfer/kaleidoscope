@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, box
 
-from persian_light.carpets import CARPET_PALETTES, CarpetDesign, palette_rgb, render_carpet
-from persian_light.columns import ColumnSpec
-from persian_light.layout import HALL_BAYS, glass_hall, hall_carpet_size
+from persian_light.persia.carpets import CARPET_PALETTES, CarpetDesign, palette_rgb, render_carpet
+from persian_light.persia.columns import ColumnSpec
+from persian_light.persia.glass_hall import HALL_BAYS, glass_hall, hall_carpet_size
 
 IDS = ("a", "b", "c")
 

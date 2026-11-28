@@ -31,7 +31,8 @@ from typing import Literal
 
 import numpy as np
 
-from persian_light.geometry import Array
+from persian_light.core.geometry import Array
+from persian_light.core.mesh import Mesh
 
 CellKind = Literal["hanging", "standing"]
 
@@ -150,16 +151,6 @@ COLORS: dict[str, str] = {
     "wall": "#d9cbb0",
     "crown": "#e9a23b",  # gilded
 }
-
-
-@dataclass(frozen=True, eq=False)
-class Mesh:
-    """Triangle mesh in plan coordinates (z up). Faces are oriented toward the viewer."""
-
-    vertices: Array  # (n, 3)
-    faces: np.ndarray  # (m, 3) int
-    colors: np.ndarray  # (n, 4) uint8, sRGB
-    face_parts: list[str]  # PartName for muqarnas; other generators use their own names
 
 
 class _Builder:

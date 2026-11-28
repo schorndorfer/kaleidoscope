@@ -8,35 +8,42 @@ An explorable world of Persian-inspired architecture where light is the main cha
 - Starting point: `prototypes/glass-hall/index.html`, a single-file Three.js (r128) prototype. Treat it as a reference implementation; don't build on it in place.
 
 ## Core principle
-Everything that is *ideas* (tilings, Hankin stars, girih, muqarnas, room layouts) lives in the Python package and exports standard files (SVG, PNG, glTF, JSON). Engines only render. Never hand-edit generated assets; change the generator and rebuild.
+Everything that is *ideas* (tilings, Hankin stars, girih, muqarnas, room layouts) lives in the Python package (shared parts in `core/`, each world's grammar in its own package) and exports standard files (SVG, PNG, glTF, JSON). Engines only render. Never hand-edit generated assets; change the generator and rebuild.
 
 ## Layout
 ```
 pyproject.toml          uv project (Python ≥3.12), package mode
-src/persian_light/      geometry core
-  geometry.py           2D helpers (regular polygons, line intersection, centroid)
-  tilings.py            Archimedean tilings as lattices; tile_region()
-  hankin.py             Hankin stars (polygons in contact), rosettes
-  pattern.py            tiling + stars → Cells; default contact angles
-  palettes.py           Shiraz / Isfahan / Kashan colours, per-cell jitter
-  windows.py            arch windows and glass panels in metres (GLASS_HALL_PANEL)
-  layout.py             spaces: rooms, wall planes, openings, objects, views, walkable area → JSON
-  girih.py              girih tiles, strapwork, regions; grow_patch() by backtracking search
-  muqarnas.py           muqarnas hood from a 2D cell plan → triangle Mesh (plan coords, z up)
-  vaults.py             bay grids: pointed arches and a domical vault per bay → Mesh
-  columns.py            spiral-fluted columns with base and capital → Mesh
-  carpets.py            lachak-toranj carpet textures (medallion, corners, border, abrash)
-  export/svg.py         layered SVG: Hankin patterns, girih (with hidden tiles), muqarnas plans
-  export/glass.py       stained-glass PNG masked to arches (Hankin or girih designs)
-  export/gltf.py        Mesh → GLB (rotates plan z-up to glTF y-up)
-  cli.py                build-assets: glass, pattern and girih SVGs, muqarnas, vault and column GLBs, carpets, layouts, manifest
+src/persian_light/
+  core/                 world-agnostic layer: never imports a world (a test checks)
+    geometry.py         2D helpers (regular polygons, line intersection, centroid)
+    tilings.py          Archimedean tilings as lattices; tile_region()
+    mesh.py             Mesh (plan coords, z up, per-face part names), rgba()
+    gltf.py             Mesh → GLB (rotates plan z-up to glTF y-up)
+    panels.py           GlassPanel: a glass rectangle on a wall holding windows of any shape
+    bays.py             BayGrid: bays, pointed arch profiles, vault surface heights
+    layout.py           spaces: rooms, wall planes/outlines, openings, columns, carpets, views, walkable area → JSON
+  persia/               the first world's grammar
+    hankin.py           Hankin stars (polygons in contact), rosettes
+    pattern.py          tiling + stars → Cells; default contact angles
+    palettes.py         Shiraz / Isfahan / Kashan colours, per-cell jitter
+    girih.py            girih tiles, strapwork, regions; grow_patch() by backtracking search
+    muqarnas.py         muqarnas hood from a 2D cell plan → Mesh; opening_outline()
+    vaults.py           vault and arch mesh for a BayGrid, in the Persian manner
+    columns.py          spiral-fluted columns with base and capital → Mesh
+    carpets.py          lachak-toranj carpet textures (medallion, corners, border, abrash)
+    windows.py          ArchWindow (two-centred pointed arch); GLASS_HALL_PANEL
+    glass.py            stained-glass PNG masked to arches (Hankin or girih designs)
+    svg.py              layered SVG: Hankin patterns, girih (with hidden tiles), muqarnas plans
+    glass_hall.py       the Glass Hall layout (after Nasir al-Mulk's winter hall)
+    build.py            build_assets(): every Persian asset, paths relative to the world folder
+  cli.py                build-assets: runs each world in WORLDS into assets/<world>/, writes one manifest
 tests/                  pytest
-web/                    Vite + Three.js (TypeScript), reads web/public/assets/
-web/public/assets/      generated, git-ignored
+web/                    Vite + Three.js (TypeScript), reads web/public/assets/ (?world=, default the first)
+web/public/assets/      generated, git-ignored: manifest.json and one folder per world
 prototypes/             single-file experiments
-docs/                   plan.md, decisions.md
+docs/                   plan.md, decisions.md, performance.md
 ```
-The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/persian_light/cli.py`.
+The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/persian_light/cli.py`. A new world is a package beside `persia/` with a `build_assets(out_dir)`, registered in `cli.WORLDS`.
 
 ## Commands (keep this section current)
 - `uv run pytest`: tests

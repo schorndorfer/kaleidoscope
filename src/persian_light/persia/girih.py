@@ -21,7 +21,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import polygonize, unary_union
 from shapely.prepared import prep
 
-from persian_light.geometry import Array, centroid, cross2, unit
+from persian_light.core.geometry import Array, centroid, cross2, unit
 
 TILE_ANGLES: dict[str, tuple[int, ...]] = {
     "decagon": (144,) * 10,

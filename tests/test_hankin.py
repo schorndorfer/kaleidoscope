@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, Polygon
 
-from persian_light.geometry import regular_polygon
-from persian_light.hankin import hankin
+from persian_light.core.geometry import regular_polygon
+from persian_light.persia.hankin import hankin
 
 SIDES = [3, 4, 6, 8, 12]
 ANGLES = [5, 20, 35, 50, 62, 75, 85]

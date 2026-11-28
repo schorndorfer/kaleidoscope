@@ -4,221 +4,39 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import asdict
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from shapely.geometry import box
-
 from persian_light import __version__
-from persian_light.carpets import CARPET_PALETTES, CarpetDesign, render_carpet
-from persian_light.columns import ColumnSpec, build_column
-from persian_light.export.glass import GlassDesign, render_glass
-from persian_light.export.gltf import write_glb
-from persian_light.export.svg import girih_svg, muqarnas_plan_svg, pattern_svg
-from persian_light.girih import DEFAULT_ORDER, grow_patch
-from persian_light.layout import (
-    COLUMN_RADIUS,
-    HALL_BAYS,
-    HALL_COLUMN_ASSET,
-    HALL_VAULTS_ASSET,
-    glass_hall,
-    hall_carpet_size,
-)
-from persian_light.muqarnas import MuqarnasSpec, build_mesh
-from persian_light.pattern import DEFAULT_ANGLE, star_pattern
-from persian_light.tilings import TILINGS
-from persian_light.vaults import build_vaults
-from persian_light.windows import GLASS_HALL_PANEL
+from persian_light.persia import build as persia
 
 DEFAULT_OUT = Path("web/public/assets")
 
-# Glass designs for the Glass Hall windows. The first one is the default in the web app.
-GLASS_PRESETS: dict[str, GlassDesign] = {
-    "hall-8fold-shiraz": GlassDesign("4.8.8", 62, "Shiraz"),
-    "hall-12fold-isfahan": GlassDesign("3.12.12", 62, "Isfahan"),
-    "hall-6fold-kashan": GlassDesign("6.6.6", 70, "Kashan"),
-    "hall-4612-shiraz": GlassDesign("4.6.12", 66, "Shiraz", star_radius_px=30),
-    "hall-girih-isfahan": GlassDesign("girih", 54, "Isfahan", star_radius_px=36),
-    "hall-girih-kashan": GlassDesign("girih", 54, "Kashan", star_radius_px=30),
+# Every world, in order: its id (also its asset folder) and the function that builds it.
+WORLDS: dict[str, Callable[[Path], list[dict[str, Any]]]] = {
+    "persia": persia.build_assets,
 }
-
-SVG_BOUNDS = (0.0, 0.0, 12.0, 8.0)
-
-
-def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
-    panel = GLASS_HALL_PANEL
-    (out_dir / "glass").mkdir(parents=True, exist_ok=True)
-    assets = []
-    for name, design in GLASS_PRESETS.items():
-        rel = f"glass/{name}.png"
-        render_glass(panel, design).save(out_dir / rel, optimize=True)
-        assets.append(
-            {
-                "id": name,
-                "kind": "glass",
-                "path": rel,
-                "params": asdict(design),
-                "panel": {"x0": panel.x0, "x1": panel.x1, "y0": panel.y0, "y1": panel.y1},
-                "windows": [asdict(w) for w in panel.windows],
-            }
-        )
-    return assets
-
-
-def _build_svgs(out_dir: Path) -> list[dict[str, Any]]:
-    (out_dir / "patterns").mkdir(parents=True, exist_ok=True)
-    assets = []
-    for tiling in TILINGS:
-        angle = DEFAULT_ANGLE[tiling]
-        cells = star_pattern(tiling, angle, SVG_BOUNDS, origin=(6.0, 4.0))
-        for construction in (False, True):
-            suffix = "-construction" if construction else ""
-            rel = f"patterns/{tiling}{suffix}.svg"
-            (out_dir / rel).write_text(
-                pattern_svg(cells, SVG_BOUNDS, "Isfahan", construction=construction)
-            )
-            assets.append(
-                {
-                    "id": f"{tiling}{suffix}",
-                    "kind": "pattern-svg",
-                    "path": rel,
-                    "params": {"tiling": tiling, "contact_angle": angle, "palette": "Isfahan"},
-                }
-            )
-    return assets
-
-
-GIRIH_SVG_ORDERS: dict[str, tuple[str, ...]] = {
-    "girih-decagon": DEFAULT_ORDER,
-    "girih-hexagon": ("hexagon", "bowtie", "decagon", "pentagon", "rhombus"),
-}
-
-
-def _build_girih_svgs(out_dir: Path) -> list[dict[str, Any]]:
-    (out_dir / "patterns").mkdir(parents=True, exist_ok=True)
-    bounds = (-6.0, -4.0, 6.0, 4.0)
-    assets = []
-    for name, order in GIRIH_SVG_ORDERS.items():
-        tiles = grow_patch(box(*bounds), order=order, center=(0.0, 0.0))
-        for construction in (False, True):
-            suffix = "-construction" if construction else ""
-            rel = f"patterns/{name}{suffix}.svg"
-            svg = girih_svg(tiles, bounds, "Isfahan", construction=construction)
-            (out_dir / rel).write_text(svg)
-            assets.append(
-                {
-                    "id": f"{name}{suffix}",
-                    "kind": "pattern-svg",
-                    "path": rel,
-                    "params": {"tiling": "girih", "order": list(order), "palette": "Isfahan"},
-                }
-            )
-    return assets
-
-
-def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
-    spec = MuqarnasSpec()
-    mesh = build_mesh(spec)
-    write_glb(mesh, out_dir / "muqarnas/niche.glb")
-    (out_dir / "muqarnas/niche-plan.svg").write_text(muqarnas_plan_svg(spec))
-    params = asdict(spec)
-    return [
-        {
-            "id": "muqarnas-niche",
-            "kind": "mesh",
-            "path": "muqarnas/niche.glb",
-            "params": params,
-            "units": "m",
-            "faces": len(mesh.faces),
-            "note": "y up; opening faces -z; origin at the centre of the opening, on the floor",
-        },
-        {
-            "id": "muqarnas-niche-plan",
-            "kind": "plan-svg",
-            "path": "muqarnas/niche-plan.svg",
-            "params": params,
-        },
-    ]
-
-
-def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
-    mesh = build_vaults(HALL_BAYS)
-    rel = f"vaults/{HALL_VAULTS_ASSET}.glb"
-    write_glb(mesh, out_dir / rel)
-    return [
-        {
-            "id": HALL_VAULTS_ASSET,
-            "kind": "mesh",
-            "path": rel,
-            "units": "m",
-            "faces": len(mesh.faces),
-            "params": {"bays": len(HALL_BAYS.bays()), "spring": HALL_BAYS.spring},
-            "note": "world coordinates: place at the origin",
-        }
-    ]
-
-
-def _build_columns(out_dir: Path) -> list[dict[str, Any]]:
-    spec = ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)
-    mesh = build_column(spec)
-    rel = f"columns/{HALL_COLUMN_ASSET}.glb"
-    write_glb(mesh, out_dir / rel)
-    return [
-        {
-            "id": HALL_COLUMN_ASSET,
-            "kind": "mesh",
-            "path": rel,
-            "units": "m",
-            "faces": len(mesh.faces),
-            "params": asdict(spec),
-            "note": "y up; standing at the origin on the floor; drawn once per column",
-        }
-    ]
-
-
-# Carpet designs for the Glass Hall: central aisle first, then the two side-aisle designs.
-CARPET_IDS = ("carpet-kashan", "carpet-isfahan", "carpet-tabriz")
-
-
-def _build_carpets(out_dir: Path) -> list[dict[str, Any]]:
-    (out_dir / "carpets").mkdir(parents=True, exist_ok=True)
-    width, length = hall_carpet_size(HALL_BAYS)
-    assets = []
-    for asset_id, palette in zip(CARPET_IDS, CARPET_PALETTES, strict=True):
-        design = CarpetDesign(palette, width, length)
-        rel = f"carpets/{asset_id}.png"
-        render_carpet(design).save(out_dir / rel, optimize=True)
-        assets.append({"id": asset_id, "kind": "carpet", "path": rel, "params": asdict(design)})
-    return assets
-
-
-def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
-    (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
-    layout = glass_hall(tuple(GLASS_PRESETS), CARPET_IDS)
-    rel = f"layouts/{layout.id}.json"
-    (out_dir / rel).write_text(json.dumps(layout.to_json(), indent=2) + "\n")
-    return [{"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
 
 
 def build_assets(out_dir: Path) -> Path:
-    """Regenerate all assets into ``out_dir`` and return the manifest path."""
+    """Regenerate every world's assets into ``out_dir/<world>/`` and write one manifest.
+
+    Each manifest entry gets its ``world``, and its ``path`` becomes relative to
+    ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``).
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
+    assets = []
+    for world, build in WORLDS.items():
+        for entry in build(out_dir / world):
+            assets.append({**entry, "world": world, "path": f"{world}/{entry['path']}"})
     manifest = {
         "generator": "persian-light",
         "version": __version__,
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "assets": (
-            _build_glass(out_dir)
-            + _build_svgs(out_dir)
-            + _build_girih_svgs(out_dir)
-            + _build_muqarnas(out_dir)
-            + _build_vaults(out_dir)
-            + _build_columns(out_dir)
-            + _build_carpets(out_dir)
-            + _build_layouts(out_dir)
-        ),
+        "worlds": list(WORLDS),
+        "assets": assets,
     }
     path = out_dir / "manifest.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n")

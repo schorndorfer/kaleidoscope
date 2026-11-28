@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from persian_light.muqarnas import Mesh
+from persian_light.core.mesh import Mesh, rgba
 
 COLORS = {
     "shaft": "#e9e1d3",  # pale marble
@@ -96,9 +96,6 @@ class _Builder:
         self.parts.extend([part, part])
 
     def build(self) -> Mesh:
-        def rgba(h: str) -> list[int]:
-            v = int(h[1:], 16)
-            return [(v >> 16) & 255, (v >> 8) & 255, v & 255, 255]
 
         return Mesh(
             np.array(self.v, dtype=float),

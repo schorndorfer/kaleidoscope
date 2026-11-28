@@ -26,3 +26,25 @@ def test_main_build_assets(tmp_path, capsys):
 def test_main_requires_a_command():
     with pytest.raises(SystemExit):
         main([])
+
+
+def test_assets_are_namespaced_by_world(tmp_path):
+    manifest = json.loads(build_assets(tmp_path / "assets").read_text())
+    assert manifest["worlds"] == ["persia"]
+    for a in manifest["assets"]:
+        assert a["world"] in manifest["worlds"]
+        assert a["path"].startswith(f"{a['world']}/")
+
+
+def test_core_never_imports_a_world():
+    import ast
+    import pathlib
+
+    import persian_light.core as core
+
+    for module in pathlib.Path(core.__file__).parent.glob("*.py"):
+        for node in ast.walk(ast.parse(module.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                assert not node.module.startswith("persian_light.persia"), module.name
+            if isinstance(node, ast.Import):
+                assert not any(n.name.startswith("persian_light.persia") for n in node.names)

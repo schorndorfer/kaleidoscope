@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike
 
-from persian_light.geometry import Array, centroid, intersect_lines, regular_polygon, unit
+from persian_light.core.geometry import Array, centroid, intersect_lines, regular_polygon, unit
 
 
 @dataclass(frozen=True, eq=False)

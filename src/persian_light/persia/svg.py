@@ -6,9 +6,9 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from persian_light.geometry import Array
-from persian_light.palettes import LEAD, cell_colors, jitter_factor, rgb_to_hex, shade
-from persian_light.pattern import Cell
+from persian_light.core.geometry import Array
+from persian_light.persia.palettes import LEAD, cell_colors, jitter_factor, rgb_to_hex, shade
+from persian_light.persia.pattern import Cell
 
 
 def _points(poly: Array, x0: float, y0: float, scale: float) -> str:
@@ -78,7 +78,7 @@ def muqarnas_plan_svg(spec, *, scale: float = 120.0, margin: float = 0.2) -> str
 
     Drawn as seen from below looking up, with the niche opening at the top of the image.
     """
-    from persian_light.muqarnas import COLORS, plan_cells, rings
+    from persian_light.persia.muqarnas import COLORS, plan_cells, rings
 
     r = spec.radius + margin
     w, h = 2 * r * scale, (spec.radius + 2 * margin) * scale
@@ -117,8 +117,8 @@ def girih_svg(
     Layers: ``fills`` and ``straps``; with ``construction``, a ``tiles`` layer shows the
     hidden girih tiles that generate the strapwork.
     """
-    from persian_light.girih import straps, tile_regions
-    from persian_light.palettes import girih_color
+    from persian_light.persia.girih import straps, tile_regions
+    from persian_light.persia.palettes import girih_color
 
     x0, y0, x1, y1 = bounds
     w, h = (x1 - x0) * scale, (y1 - y0) * scale

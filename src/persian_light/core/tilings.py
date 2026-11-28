@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import ArrayLike
 
-from persian_light.geometry import Array, as_point, regular_polygon
+from persian_light.core.geometry import Array, as_point, regular_polygon
 
 TILINGS: tuple[str, ...] = ("4.4.4.4", "6.6.6", "4.8.8", "3.12.12", "4.6.12", "3.4.6.4")
 

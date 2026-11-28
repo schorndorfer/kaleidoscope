@@ -5,7 +5,7 @@ import pytest
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
-from persian_light.tilings import TILINGS, archimedean, tile_region
+from persian_light.core.tilings import TILINGS, archimedean, tile_region
 
 BOUNDS = (0.0, 0.0, 12.0, 9.0)
 

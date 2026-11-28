@@ -21,9 +21,9 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image, ImageDraw
 
-from persian_light.geometry import regular_polygon
-from persian_light.hankin import hankin
-from persian_light.palettes import hex_to_rgb
+from persian_light.core.geometry import regular_polygon
+from persian_light.persia.hankin import hankin
+from persian_light.persia.palettes import hex_to_rgb
 
 
 @dataclass(frozen=True)

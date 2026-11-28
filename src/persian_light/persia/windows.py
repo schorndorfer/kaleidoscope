@@ -1,4 +1,4 @@
-"""Window openings in world units (metres, y up), matching the Glass Hall layout."""
+"""Persian arched windows (two-centred pointed arches) and the Glass Hall's orosi panel."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from shapely.geometry import Polygon
 
-from persian_light.geometry import Array
+from persian_light.core.geometry import Array
+from persian_light.core.panels import GlassPanel
 
 
 @dataclass(frozen=True)
@@ -45,34 +46,6 @@ class ArchWindow:
 
     def polygon(self, segments: int = 32) -> Polygon:
         return Polygon(self.outline(segments))
-
-
-@dataclass(frozen=True)
-class GlassPanel:
-    """A rectangle on a wall (metres, in the wall's coordinates) holding arch windows.
-
-    Which wall it is on, and so where it is in the world, is up to the layout.
-    """
-
-    x0: float
-    x1: float
-    y0: float
-    y1: float
-    windows: tuple[ArchWindow, ...]
-    px_per_m: int = 100
-
-    @property
-    def size_px(self) -> tuple[int, int]:
-        return round((self.x1 - self.x0) * self.px_per_m), round(
-            (self.y1 - self.y0) * self.px_per_m
-        )
-
-    def to_px(self, pts: Array) -> Array:
-        """World (x, y) → image pixels (x right, y down)."""
-        p = np.asarray(pts, dtype=float)
-        return np.column_stack(
-            [(p[:, 0] - self.x0) * self.px_per_m, (self.y1 - p[:, 1]) * self.px_per_m]
-        )
 
 
 # The Glass Hall's east wall (28 m, wall x = world z): seven orosi doors, one per bay, as in

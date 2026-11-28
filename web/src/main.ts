@@ -42,7 +42,8 @@ interface Manifest {
   generator: string;
   version: string;
   built_at: string;
-  assets: Array<GlassAsset | MeshAsset | LayoutAsset | { kind: string; id: string }>;
+  worlds: string[]; // asset paths start with the world, e.g. "persia/glass/…"
+  assets: Array<(GlassAsset | MeshAsset | CarpetAsset | LayoutAsset | { kind: string; id: string }) & { world: string }>;
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -83,14 +84,20 @@ walker.onFirstInput = () => hint.classList.add('gone');
 
 // Everything about the space comes from the generated assets: the manifest lists them,
 // and the layout places them.
+// ?world=… picks a world (default: the first one); its first layout is the space shown.
 const manifest = await fetchJSON<Manifest>('/assets/manifest.json').catch(() => null);
-const layoutAsset = manifest?.assets.find((a): a is LayoutAsset => a.kind === 'layout');
+const world = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0];
+const layoutAsset = manifest?.assets.find(
+  (a): a is LayoutAsset & { world: string } => a.kind === 'layout' && a.world === world,
+);
 if (!manifest || !layoutAsset) {
-  status.textContent = 'No assets yet. Run: uv run persian-light build-assets';
+  status.textContent = manifest
+    ? `No layout for world "${world}". Worlds: ${manifest.worlds.join(', ')}`
+    : 'No assets yet. Run: uv run persian-light build-assets';
   throw new Error('missing manifest or layout');
 }
 const layout = await fetchJSON<LayoutJSON>(`/assets/${layoutAsset.path}`);
-const assetById = new Map(manifest.assets.map((a) => [a.id, a]));
+const assetById = new Map(manifest.assets.filter((a) => a.world === world).map((a) => [a.id, a]));
 walker.walkable = layout.walkable;
 
 // Time of day and date drive the sun. URL overrides (?t=8.5&day=355) make views repeatable.

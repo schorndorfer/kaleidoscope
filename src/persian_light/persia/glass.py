@@ -12,8 +12,9 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 from shapely.geometry import box
 
-from persian_light.girih import grow_patch, straps, tile_regions
-from persian_light.palettes import (
+from persian_light.core.panels import GlassPanel
+from persian_light.persia.girih import grow_patch, straps, tile_regions
+from persian_light.persia.palettes import (
     LEAD,
     WOOD,
     cell_colors,
@@ -22,8 +23,7 @@ from persian_light.palettes import (
     jitter_factor,
     shade,
 )
-from persian_light.pattern import edge_for_radius, star_pattern
-from persian_light.windows import GlassPanel
+from persian_light.persia.pattern import edge_for_radius, star_pattern
 
 GIRIH = "girih"
 DECAGON_CIRCUMRADIUS = 1 / (2 * np.sin(np.pi / 10))  # for unit edges

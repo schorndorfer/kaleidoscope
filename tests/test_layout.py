@@ -5,10 +5,11 @@ import pytest
 from shapely.geometry import Point, Polygon
 
 from persian_light.cli import build_assets
-from persian_light.layout import WALK_MARGIN, Layout, Opening, Room, WallPlane, glass_hall
-from persian_light.muqarnas import MuqarnasSpec, build_mesh, opening_outline
-from persian_light.vaults import arch_rise
-from persian_light.windows import GLASS_HALL_PANEL
+from persian_light.core.bays import arch_rise
+from persian_light.core.layout import WALK_MARGIN, Layout, Opening, Room, WallPlane
+from persian_light.persia.glass_hall import glass_hall
+from persian_light.persia.muqarnas import MuqarnasSpec, build_mesh, opening_outline
+from persian_light.persia.windows import GLASS_HALL_PANEL
 
 
 @pytest.fixture(scope="module")

@@ -6,9 +6,9 @@ from dataclasses import dataclass
 
 from numpy.typing import ArrayLike
 
-from persian_light.geometry import Array
-from persian_light.hankin import Star, hankin, rosette
-from persian_light.tilings import Tile, TilingSpec, archimedean, circumradius, tile_region
+from persian_light.core.geometry import Array
+from persian_light.core.tilings import Tile, TilingSpec, archimedean, circumradius, tile_region
+from persian_light.persia.hankin import Star, hankin, rosette
 
 # Contact angles that read well for each tiling (avoiding exactly-degenerate angles).
 DEFAULT_ANGLE: dict[str, float] = {

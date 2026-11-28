@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from persian_light.columns import ColumnSpec, build_column, shaft_radius
-from persian_light.export.gltf import vertex_normals
+from persian_light.core.gltf import vertex_normals
+from persian_light.persia.columns import ColumnSpec, build_column, shaft_radius
 
 SPEC = ColumnSpec()
 

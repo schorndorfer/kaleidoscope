@@ -6,7 +6,7 @@ import pytest
 from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 
-from persian_light.girih import (
+from persian_light.persia.girih import (
     STRAP_ANGLE,
     TILE_ANGLES,
     GirihTile,
@@ -17,7 +17,7 @@ from persian_light.girih import (
     tile_regions,
     tile_template,
 )
-from persian_light.hankin import hankin
+from persian_light.persia.hankin import hankin
 
 KINDS = list(TILE_ANGLES)
 REGION = box(-5, -3.5, 5, 3.5)

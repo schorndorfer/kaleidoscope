@@ -102,13 +102,12 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - Muqarnas spike done: a generated half-dome niche hood, exported as GLB and shown in the viewer. Approach confirmed (see decisions).
 - 1.2 done: girih tiles, strapwork and patch growth, with girih glass presets and SVGs. Lu–Steinhardt subdivision deferred (see decisions).
 - 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
-- 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 columns).
+- 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 spiral columns, carpets). Core split into `core/` and `persia/` with per-world asset namespaces.
 
 Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export not started; connected spaces 1 of 3 (Glass Hall); game concept not started.
 
 ## Next actions
-1. Finish Glass Hall v2: spiral columns with capitals, then tilework, carpets and the polished floor.
+1. Finish Glass Hall v2: the polished floor between the carpets, and tilework on the vaults.
 2. Generalise the muqarnas plan to more cell shapes, ahead of the iwan space in 1.4.
 3. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
-4. Split the core into a world-agnostic layer and a Persian world grammar, with per-world asset namespaces (see Guiding principle).
-5. Sound spike: compute a reverb for the Glass Hall from its layout, play a test source through it in the browser, and measure the audio cost.
+4. Sound spike: compute a reverb for the Glass Hall from its layout, play a test source through it in the browser, and measure the audio cost.
