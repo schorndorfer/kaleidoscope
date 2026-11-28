@@ -12,6 +12,7 @@ from typing import Any
 from shapely.geometry import box
 
 from persian_light import __version__
+from persian_light.carpets import CARPET_PALETTES, CarpetDesign, render_carpet
 from persian_light.columns import ColumnSpec, build_column
 from persian_light.export.glass import GlassDesign, render_glass
 from persian_light.export.gltf import write_glb
@@ -23,6 +24,7 @@ from persian_light.layout import (
     HALL_COLUMN_ASSET,
     HALL_VAULTS_ASSET,
     glass_hall,
+    hall_carpet_size,
 )
 from persian_light.muqarnas import MuqarnasSpec, build_mesh
 from persian_light.pattern import DEFAULT_ANGLE, star_pattern
@@ -176,9 +178,25 @@ def _build_columns(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+# Carpet designs for the Glass Hall: central aisle first, then the two side-aisle designs.
+CARPET_IDS = ("carpet-kashan", "carpet-isfahan", "carpet-tabriz")
+
+
+def _build_carpets(out_dir: Path) -> list[dict[str, Any]]:
+    (out_dir / "carpets").mkdir(parents=True, exist_ok=True)
+    width, length = hall_carpet_size(HALL_BAYS)
+    assets = []
+    for asset_id, palette in zip(CARPET_IDS, CARPET_PALETTES, strict=True):
+        design = CarpetDesign(palette, width, length)
+        rel = f"carpets/{asset_id}.png"
+        render_carpet(design).save(out_dir / rel, optimize=True)
+        assets.append({"id": asset_id, "kind": "carpet", "path": rel, "params": asdict(design)})
+    return assets
+
+
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
-    layout = glass_hall(tuple(GLASS_PRESETS))
+    layout = glass_hall(tuple(GLASS_PRESETS), CARPET_IDS)
     rel = f"layouts/{layout.id}.json"
     (out_dir / rel).write_text(json.dumps(layout.to_json(), indent=2) + "\n")
     return [{"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
@@ -198,6 +216,7 @@ def build_assets(out_dir: Path) -> Path:
             + _build_muqarnas(out_dir)
             + _build_vaults(out_dir)
             + _build_columns(out_dir)
+            + _build_carpets(out_dir)
             + _build_layouts(out_dir)
         ),
     }

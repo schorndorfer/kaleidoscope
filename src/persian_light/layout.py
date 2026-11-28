@@ -163,6 +163,16 @@ class Column:
 
 
 @dataclass(frozen=True)
+class Carpet:
+    """A carpet lying on the floor: ``width`` along x, ``length`` along z (metres)."""
+
+    center: Plan
+    width: float
+    length: float
+    asset: str  # a carpet texture from build-assets
+
+
+@dataclass(frozen=True)
 class View:
     id: str
     name: str
@@ -178,6 +188,7 @@ class Layout:
     objects: tuple[PlacedMesh, ...] = ()
     views: tuple[View, ...] = ()
     columns: tuple[Column, ...] = ()  # free-standing; rooms with bays add their own
+    carpets: tuple[Carpet, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
 
     def room(self, room_id: str) -> Room:
@@ -232,6 +243,10 @@ class Layout:
             "columns": [
                 {"center": list(c.center), "radius": c.radius, "height": c.height, "asset": c.asset}
                 for c in self.all_columns()
+            ],
+            "carpets": [
+                {"center": list(c.center), "width": c.width, "length": c.length, "asset": c.asset}
+                for c in self.carpets
             ],
             "walkable": [
                 {"outer": _ring(p.exterior.coords), "holes": [_ring(h.coords) for h in p.interiors]}
@@ -352,9 +367,34 @@ HALL_BAYS = BayGrid(
 )
 HALL_VAULTS_ASSET = "glass-hall-vaults"
 HALL_COLUMN_ASSET = "glass-hall-column"
+CARPET_CLEARANCE = 0.45  # keeps carpets clear of the column bases at the bay corners
 
 
-def glass_hall(glass_ids: tuple[str, ...]) -> Layout:
+def hall_carpet_size(grid: BayGrid) -> tuple[float, float]:
+    """One carpet size for every bay of a regular grid, leaving stone around the columns."""
+    return (
+        round(grid.xs[1] - grid.xs[0] - 2 * CARPET_CLEARANCE, 2),
+        round(grid.zs[1] - grid.zs[0] - 2 * CARPET_CLEARANCE, 2),
+    )
+
+
+def hall_carpets(grid: BayGrid, assets: tuple[str, str, str]) -> tuple[Carpet, ...]:
+    """A carpet in every bay: the first design down the central aisle, the other two
+    alternating along the side aisles, as carpets are laid in a prayer hall."""
+    width, length = hall_carpet_size(grid)
+    centre, side_a, side_b = assets
+    out = []
+    for i, (x0, x1) in enumerate(zip(grid.xs[:-1], grid.xs[1:], strict=True)):
+        for j, (z0, z1) in enumerate(zip(grid.zs[:-1], grid.zs[1:], strict=True)):
+            middle = i == (len(grid.xs) - 2) // 2
+            asset = centre if middle else (side_a if (i + j) % 2 == 0 else side_b)
+            out.append(Carpet(((x0 + x1) / 2, (z0 + z1) / 2), width, length, asset))
+    return tuple(out)
+
+
+def glass_hall(
+    glass_ids: tuple[str, ...], carpet_ids: tuple[str, str, str] | None = None
+) -> Layout:
     """The Glass Hall, after the western (winter) shabestan of Nasir al-Mulk in Shiraz.
 
     A long hall of 7 × 3 vaulted bays on two rows of six columns. Its long east wall holds
@@ -387,6 +427,7 @@ def glass_hall(glass_ids: tuple[str, ...]) -> Layout:
         id="glass-hall",
         name="The Glass Hall",
         rooms=(room,),
+        carpets=hall_carpets(HALL_BAYS, carpet_ids) if carpet_ids else (),
         objects=(
             PlacedMesh("muqarnas-niche", niche_at, niche_turn),
             PlacedMesh(HALL_VAULTS_ASSET, (0.0, 0.0, 0.0)),

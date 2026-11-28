@@ -25,10 +25,11 @@ src/persian_light/      geometry core
   muqarnas.py           muqarnas hood from a 2D cell plan → triangle Mesh (plan coords, z up)
   vaults.py             bay grids: pointed arches and a domical vault per bay → Mesh
   columns.py            spiral-fluted columns with base and capital → Mesh
+  carpets.py            lachak-toranj carpet textures (medallion, corners, border, abrash)
   export/svg.py         layered SVG: Hankin patterns, girih (with hidden tiles), muqarnas plans
   export/glass.py       stained-glass PNG masked to arches (Hankin or girih designs)
   export/gltf.py        Mesh → GLB (rotates plan z-up to glTF y-up)
-  cli.py                build-assets: glass, pattern and girih SVGs, muqarnas, vault and column GLBs, layouts, manifest
+  cli.py                build-assets: glass, pattern and girih SVGs, muqarnas, vault and column GLBs, carpets, layouts, manifest
 tests/                  pytest
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/
 web/public/assets/      generated, git-ignored

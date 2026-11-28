@@ -4,7 +4,7 @@
 // to the URL to force the fallback). Custom shading is written in TSL, three's
 // shader-node language, which compiles to WGSL for WebGPU and GLSL for WebGL.
 import * as THREE from 'three/webgpu';
-import { vertexColor } from 'three/tsl';
+import { texture, vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { type Column, GlassLight } from './glassLight';
@@ -27,6 +27,11 @@ interface MeshAsset {
   path: string;
   faces: number;
   params: { tiers: number; segments: number };
+}
+interface CarpetAsset {
+  id: string;
+  kind: 'carpet';
+  path: string;
 }
 interface LayoutAsset {
   id: string;
@@ -182,6 +187,29 @@ for (const [id, columns] of columnsByAsset) {
     const m = new THREE.Matrix4();
     columns.forEach((c, i) => instances.setMatrixAt(i, m.makeTranslation(c.center[0], 0, c.center[1])));
     scene.add(instances);
+  });
+}
+
+// Carpets: one instanced draw per design, lying just above the floor so they don't flicker
+// against it. They take the coloured light like any other surface.
+const CARPET_LIFT = 0.012; // m
+const carpetsByAsset = new Map<string, LayoutJSON['carpets']>();
+for (const c of layout.carpets) {
+  carpetsByAsset.set(c.asset, [...(carpetsByAsset.get(c.asset) ?? []), c]);
+}
+for (const [id, carpets] of carpetsByAsset) {
+  const asset = assetById.get(id) as CarpetAsset | undefined;
+  if (!asset) continue;
+  loader.load(`/assets/${asset.path}`, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = renderer.getMaxAnisotropy(); // carpets are mostly seen at a slant
+    const { width, length } = carpets[0];
+    const geometry = new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2);
+    const material = glassLight.material(texture(tex).rgb);
+    const rugs = new THREE.InstancedMesh(geometry, material, carpets.length);
+    const m = new THREE.Matrix4();
+    carpets.forEach((c, i) => rugs.setMatrixAt(i, m.makeTranslation(c.center[0], CARPET_LIFT, c.center[1])));
+    scene.add(rugs);
   });
 }
 

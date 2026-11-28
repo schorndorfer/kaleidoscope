@@ -180,6 +180,7 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     assets = {a["id"] for a in manifest["assets"]}
     assert {o["asset"] for o in data["objects"]} <= assets
     assert {c["asset"] for c in data["columns"]} <= assets
+    assert len(data["carpets"]) == 21 and {c["asset"] for c in data["carpets"]} <= assets
     assert len(data["columns"]) == 12 and set(data["columns"][0]) == {
         "center",
         "radius",

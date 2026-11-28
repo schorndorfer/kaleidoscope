@@ -49,6 +49,7 @@ export interface LayoutJSON {
   rooms: RoomJSON[];
   objects: Array<{ kind: 'mesh'; asset: string; position: Vec3; rotation_y: number }>;
   columns: Column[];
+  carpets: Array<{ center: XY; width: number; length: number; asset: string }>;
   walkable: Walkable[];
   views: ViewJSON[];
 }

@@ -125,6 +125,12 @@
 - Layouts name a column mesh (`Column.asset`, or `Room.column_asset` for bay columns); the viewer draws all columns of one mesh as a single `InstancedMesh`. Columns without a mesh are still plain cylinders.
 - The glTF exporter now gives vertices that touch only zero-area triangles an "up" normal instead of NaN (it happened at the tapering ends of the vault arches and at a duplicated ring).
 
+## 2026-11-27 — Carpets
+- `carpets.py`: lachak-toranj ("corners and medallion") carpets, the classic layout of Kashan, Isfahan and Tabriz: a lobed central medallion holding an eight-fold Hankin star (the glass's geometry), outlined quarter medallions in the field's corners, a quiet lattice of small stars, and a border of alternating stars between guard stripes. Three colourways (madder field, ivory field, indigo field). Rendered with Pillow at 160 px/m.
+- Abrash, the faint colour banding of hand-dyed wool, runs along each carpet's length.
+- The designs are mirror-symmetric across both axes, and a test holds them to it; it caught alternating colours that counted from one end and a rectangle off-by-one.
+- The layout puts a carpet in every bay (`Layout.carpets`), 0.45 m clear of the column bases so stone shows between them: one design down the central aisle, the other two alternating along the side aisles. The viewer draws each design as one `InstancedMesh` just above the floor, with the lit-by-glass material, so the coloured light falls on the carpets as it does at Nasir al-Mulk.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
