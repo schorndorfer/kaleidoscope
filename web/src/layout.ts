@@ -23,6 +23,7 @@ export interface OpeningJSON {
 export interface WallJSON {
   id: string;
   length: number;
+  outline: XY[]; // the wall's shape in its own coordinates; arched on vaulted rooms
   plane: WallPlane;
   openings: OpeningJSON[];
 }
@@ -80,7 +81,7 @@ export function buildRooms(layout: LayoutJSON, light: GlassLight): THREE.Group {
   for (const room of layout.rooms) {
     group.add(floorMesh(room.floor, floorMat));
     for (const wall of room.walls) {
-      group.add(wallMesh(wall, room.height, wallMat));
+      group.add(wallMesh(wall, wallMat));
       for (const o of wall.openings) {
         if (o.kind === 'niche') group.add(nicheFloor(wall.plane, o, floorMat));
       }
@@ -105,15 +106,9 @@ function floorMesh(points: XY[], mat: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
-/** The wall rectangle in its own coordinates, with every opening as a hole. */
-function wallMesh(wall: WallJSON, height: number, mat: THREE.Material): THREE.Mesh {
-  const h = wall.length / 2;
-  const shape = new THREE.Shape([
-    new THREE.Vector2(-h, 0),
-    new THREE.Vector2(h, 0),
-    new THREE.Vector2(h, height),
-    new THREE.Vector2(-h, height),
-  ]);
+/** The wall's outline in its own coordinates, with every opening as a hole. */
+function wallMesh(wall: WallJSON, mat: THREE.Material): THREE.Mesh {
+  const shape = new THREE.Shape(wall.outline.map(([x, y]) => new THREE.Vector2(x, y)));
   for (const o of wall.openings) {
     for (const ring of o.outlines) {
       shape.holes.push(new THREE.Path(ring.map(([x, y]) => new THREE.Vector2(x, y))));

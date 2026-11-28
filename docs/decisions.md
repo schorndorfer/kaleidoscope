@@ -97,6 +97,15 @@
 - The Glass Hall gets a row of four columns (r = 0.3 m) at z = -2.5, parallel to the glass, as in the Nasir al-Mulk winter hall. Cost: almost nothing on surfaces; +1.5 ms in the shafts (`docs/performance.md`).
 - Other shapes (boxes for piers, the muqarnas hood) aren't occluders yet; add them when a space needs them.
 
+## 2026-11-27 — Glass Hall v2: after Nasir al-Mulk's winter hall
+- Precedent: the western (winter) shabestan of Nasir al-Mulk, Shiraz. Sources agree on: stained glass in seven wooden orosi doors in its east wall facing the courtyard (so it performs in the morning, best ~9–11), two rows of six spiral marble columns dividing it into smaller sections, and a roof of arches and vaults with no dome. No source we found gives dimensions; ours are estimates.
+- The hall is now 28 × 13 m (long axis north–south): 7 bays of 4 m by 3 aisles, 12 columns at the inner grid crossings. Glass faces **east** (it faced south in the prototype); the default time is 9:30 on 21 Dec.
+- `vaults.py`: a `BayGrid` and `build_vaults()`. Arches are two-centred (radius 0.7 × span, the same family as the windows) and spring at 4.2 m. Each bay's vault is `A + B − A·B/k` over the two arch rises, so it meets all four arches exactly and its crown rises 0.6 m above the higher arch (7.7 m overall). Interior arches get a blue-tiled soffit and rose sides. Exported as a GLB placed at the origin.
+- Rooms can carry a `BayGrid`: walls then rise in arches to meet the vaults (exported as each wall's `outline`), and columns come from the grid.
+- The seven orosi doors are one glass panel (2.8 m wide each, 0.15 m above the floor, 5.2 m to the apex), so `GLASS_HALL_PANEL` and the glass textures are now 2800 × 540 px.
+- The muqarnas niche moves to the west wall's centre bay, turned to face east (`rotation_y` −90°), where a mihrab would be. Niche openings now account for rotation.
+- Not yet: spiral columns and capitals (plain cylinders meet four arches awkwardly at the top), tile patterns on the vaults, carpets, the polished floor.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
