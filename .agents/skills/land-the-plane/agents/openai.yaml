@@ -1,0 +1,4 @@
+interface:
+  display_name: "Land the Plane"
+  short_description: "Finish, verify, and land the current session"
+  default_prompt: "Use $land-the-plane to finish, verify, and land the current session's work."

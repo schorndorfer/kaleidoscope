@@ -62,6 +62,9 @@ The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/p
 - Assets: procedural or self-made only. Reference photos are for study, never shipped.
 - Commits: small and descriptive; don't commit generated assets.
 
+## Agent skills
+- `.agents/skills/beads/` and `.agents/skills/land-the-plane/` are committed so everyone who clones the repo has them. Edit them here, and keep any global copies in `~/.agents/skills/` identical to these.
+
 ## Owner
 Will writes Python by preference; explain non-obvious JS/TS or shader choices briefly in comments or the PR description.
 
