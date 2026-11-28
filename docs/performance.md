@@ -9,11 +9,16 @@ The frame-time overlay (`web/src/stats.ts`) is on in the dev server, or add `?st
 |---|---|
 | fps, frame | Frames per second and the time between frames (average · worst). This includes the browser's own pacing, so a capped or throttled browser shows a slow frame even when our work is tiny. |
 | cpu | Time our code spends per frame (scene updates and submitting the render). |
-| gpu | GPU time per frame from timestamp queries. "n/a" where the browser doesn't support them. |
+| gpu | GPU time per frame from timestamp queries. "n/a" where the browser doesn't support them. **Overstates the cost about 3× in Chromium on Apple Silicon** (see below): use it to compare changes within one setup, not as an absolute. |
 | draws, tris | Draw calls and triangles in the last frame. |
 | pixels | Drawing-buffer size; pixel ratio is capped at 2. |
 
 Colours: for cpu and gpu, green within half the frame budget, amber within budget, red over. For frame, green while the worst frame is on time (allowing vsync jitter), amber for a late frame, red when at least one frame was dropped. Judge our own cost by **cpu** and **gpu**; judge the experience by **frame** in a normal browser window (Chrome or Safari, not a throttled embedded view).
+
+### GPU timestamps overstate (measured 2026-11-28)
+Chromium's timestamp queries on Apple Silicon (tile-based GPUs) report pass times about 3× the real cost. Evidence: with the light shafts forced to 1,500 steps at full resolution, frames really take ~34 ms (29 fps) while the timestamps say 102 ms; at 1,000 steps, ~23 ms (44 fps) against 69 ms. They also jump when a pass is split in two even though the work is the same.
+
+For real cost, make the thing being measured heavy enough to drop below the display's refresh rate (e.g. `?shaftsteps=1500&shaftscale=1` for the shafts) and read **fps / frame**, then scale back. The GPU numbers in the table below are timestamps unless marked *real*; treat them as upper bounds.
 
 ## Budgets per space
 At full resolution on the MacBook Pro:
@@ -36,3 +41,4 @@ Record each space's numbers here when it lands.
 | Glass Hall v2 + spiral columns (12 instances, ~8.4 k triangles each) | 2026-11-27 | 3.5 ms (WebGPU) · 3.7 ms (WebGL 2) | 0.2 ms | 8 | 129 k | Instancing: one draw for all 12 columns, so draw calls fell from 12 to 8 |
 | Glass Hall v2 + 21 carpets (3 designs, 3.43 × 3.1 m, 160 px/m) | 2026-11-27 | 3.4 ms (WebGPU) · 3.9 ms (WebGL 2) | 0.3 ms | 11 | 129 k | One instanced draw per carpet design |
 | Glass Hall, glass at 200 px/m (5600 × 1080, 2–3.7 MB PNG per design) | 2026-11-28 | 3.6 ms from the glass view; **6.1 ms standing at the glass** (1.2 ms without shafts) | 0.1 ms | 11 | 129 k | Worst case so far, and it's the shafts, not the texture: at 100 px/m the same spot costs 6.3 ms. Half-resolution shafts are next if a space needs headroom (pl-tv7.9) |
+| Shafts at half resolution (default; `?shaftscale=1` for full) | 2026-11-28 | timestamps: 3.2 ms from the glass view, 5.8 ms at the glass. *Real:* shafts ≈ 0.5 ms at full resolution, ≈ 0.15 ms at half (from frame rates at 1,500 steps: full drops to 29 fps, half holds 60) | 0.3 ms | 12 | 129 k | Visually the same as full resolution (mean difference ~1/255 in the beams); slightly coarser grain |

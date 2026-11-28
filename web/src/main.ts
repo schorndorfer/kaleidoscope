@@ -282,7 +282,16 @@ addEventListener('keydown', (e) => {
 });
 
 // Shafts are on unless ?noshafts; switching them off skips the pass entirely.
-const shafts = new LightShafts(renderer, scene, camera, glassLight);
+// ?shaftscale=1 renders them at full resolution, for comparison; ?shaftsteps=1500 makes
+// them heavy enough to drop frames, which measures their real cost (docs/performance.md).
+const shafts = new LightShafts(
+  renderer,
+  scene,
+  camera,
+  glassLight,
+  Number(query.get('shaftscale') ?? 0.5),
+  query.has('shaftsteps') ? Number(query.get('shaftsteps')) : undefined,
+);
 shaftsInput.checked = !query.has('noshafts');
 
 renderer.setAnimationLoop((now) => {

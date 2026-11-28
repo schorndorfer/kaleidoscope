@@ -144,6 +144,11 @@
 - PNGs are 2–3.7 MB each. Fine locally (one design loads at a time); compress (WebP or KTX2) before publishing.
 - Measured while doing this: standing at the glass, the light shafts cost ~5 ms, the worst case so far (6.1 ms total). It doesn't depend on the texture size.
 
+## 2026-11-28 — Half-resolution shafts, and distrust GPU timestamps
+- The shafts are computed into their own texture at half the screen's resolution (`rtt(..., { resolutionScale: 0.5 })`) and scaled up over the scene. Visually indistinguishable from full resolution; `?shaftscale=1` restores it for comparison.
+- Measuring this showed the overlay's GPU timestamps overstate the cost about 3× in Chromium on Apple Silicon, and jump when work is split into more passes. Forcing the shafts to 1,500 steps gives real numbers: at full resolution frames take ~34 ms against a timestamp of 102 ms. The 24-step shafts really cost ~0.5 ms at full resolution and ~0.15 ms at half, so the "6.1 ms worst case" was about 2 ms.
+- From now on, GPU budget checks use frame rate under a deliberate overload (`docs/performance.md`); timestamps are only for comparing changes in one setup.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

@@ -8,6 +8,9 @@
 //
 // Each pixel starts its steps at a slightly different offset (interleaved gradient
 // noise), which trades banding for fine grain that reads as dust.
+//
+// The beams are soft, so they're computed at a fraction of the screen's resolution (half
+// by default: a quarter of the pixels) and scaled up when added to the scene.
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -17,6 +20,7 @@ import {
   interleavedGradientNoise,
   min,
   pass,
+  rtt,
   screenCoordinate,
   screenUV,
   uniform,
@@ -25,7 +29,7 @@ import {
 } from 'three/tsl';
 import type { GlassLight } from './glassLight';
 
-const STEPS = 24;
+const STEPS = 24; // steps along each view ray; ?shaftsteps= overrides it to measure cost
 const MAX_DISTANCE = 25; // m; beyond this the room ends anyway
 const MIP_LEVEL = 2; // blurrier glass: beams are soft, and small mips are cheaper
 
@@ -39,6 +43,8 @@ export class LightShafts {
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     light: GlassLight,
+    resolutionScale = 0.5,
+    steps = STEPS,
   ) {
     const scenePass = pass(scene, camera);
     const color = scenePass.getTextureNode('output');
@@ -57,18 +63,21 @@ export class LightShafts {
       const ray = end.sub(camPos);
       const len = min(ray.length(), MAX_DISTANCE);
       const dir = ray.normalize();
-      const step = len.div(STEPS);
+      const step = len.div(steps);
       const jitter = interleavedGradientNoise(screenCoordinate.xy);
       const sum = vec3(0).toVar();
-      Loop(STEPS, ({ i }) => {
+      Loop(steps, ({ i }) => {
         const p = camPos.add(dir.mul(float(i).add(jitter).mul(step)));
         sum.addAssign(light.throughAll(p, MIP_LEVEL));
       });
       return sum.mul(step).mul(this.density).mul(light.strength);
     })();
 
+    // Render the scattered light into its own smaller texture, then sample it (with bilinear
+    // filtering) over the full-resolution scene.
+    const beams = rtt(vec4(scattered, 1), null, null, { resolutionScale });
     this.pipeline = new THREE.RenderPipeline(renderer);
-    this.pipeline.outputNode = color.add(vec4(scattered, 0));
+    this.pipeline.outputNode = color.add(vec4(beams.sample(screenUV).rgb, 0));
   }
 
   render(): void {
