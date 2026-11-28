@@ -11,4 +11,10 @@ html, body { margin: 0; height: 100%; background: #05080f; color: #efe9dc; font:
 #sun-controls input { width: 100%; margin: 0; accent-color: #e9a23b; }
 #sun-controls button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); color: inherit; cursor: pointer; }
 #sun-controls button[aria-pressed='true'] { background: #1d8fa3; border-color: #1d8fa3; }
+#stats { position: fixed; top: 56px; right: 16px; min-width: 190px; padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; }
+#stats div { display: flex; justify-content: space-between; gap: 12px; }
+#stats span:first-child { color: #b7b0a2; }
+#stats .ok span:last-child { color: #7ee2a8; }
+#stats .warn span:last-child { color: #f2c46b; }
+#stats .over span:last-child { color: #ff7b72; }
 @media (max-width: 700px) { #status { bottom: auto; top: 56px; } }

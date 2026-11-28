@@ -1,0 +1,32 @@
+# Performance budget
+
+Target: **60 fps on Apple Silicon** (MacBook Pro M-series), so 16.7 ms per frame. We aim well under that so older Macs and iPads have headroom, and so the volumetric shafts and larger spaces fit later.
+
+## Measuring
+The frame-time overlay (`web/src/stats.ts`) is on in the dev server, or add `?stats` to any URL. Press <kbd>`</kbd> to hide or show it. It reports, averaged over half a second:
+
+| Row | Meaning |
+|---|---|
+| fps, frame | Frames per second and the time between frames (average · worst). This includes the browser's own pacing, so a capped or throttled browser shows a slow frame even when our work is tiny. |
+| cpu | Time our code spends per frame (scene updates and submitting the render). |
+| gpu | GPU time per frame from timestamp queries. "n/a" where the browser doesn't support them. |
+| draws, tris | Draw calls and triangles in the last frame. |
+| pixels | Drawing-buffer size; pixel ratio is capped at 2. |
+
+Colours: green within half the frame budget, amber within budget, red over. Judge our own cost by **cpu** and **gpu**; judge the experience by **frame** in a normal browser window (Chrome or Safari, not a throttled embedded view).
+
+## Budgets per space
+At full resolution on the MacBook Pro:
+
+| Measure | Budget | Why |
+|---|---|---|
+| GPU | ≤ 8 ms | Half the frame, leaving room for shafts, post-processing and slower GPUs |
+| CPU | ≤ 4 ms | Leaves the main thread free for input, audio and streaming |
+| Draw calls | ≤ 300 | Merge or instance repeated geometry (columns, tiles) |
+| Triangles | ≤ 1.5 M | Muqarnas and tilework are the dense parts |
+
+Record each space's numbers here when it lands.
+
+| Space | Date | GPU | CPU | Draws | Triangles | Notes |
+|---|---|---|---|---|---|---|
+| Viewer (floor, window wall, glass, muqarnas niche) | 2026-11-27 | 0.7 ms | 0.7 ms | 6 | 3.8 k | 1326×1756, WebGPU, Chromium in the herdr pane (refresh capped at ~25 Hz, so fps there is not meaningful) |

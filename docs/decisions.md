@@ -64,6 +64,11 @@
 - Indirect light is two flat terms: sky light, and bounce, scaled by how much sun the glass admits and tinted half by the glass's average colour (measured from the texture), half neutral. Both are weighted so surfaces facing the windows get more (the window wall gets 40%) and bounce favours down-facing surfaces. That weighting is what keeps the muqarnas cells readable without a directional light.
 - This is an approximation; there are no shadows from objects inside the room yet (e.g. columns in Glass Hall v2 won't block the coloured light). Add that when a space needs it.
 
+## 2026-11-27 — Performance budget
+- Budgets per space, at full resolution on the MacBook Pro: GPU ≤ 8 ms, CPU ≤ 4 ms, ≤ 300 draw calls, ≤ 1.5 M triangles. Details and measurements live in `docs/performance.md`; record each space's numbers there when it lands.
+- The overlay (`web/src/stats.ts`) is on in dev or with `?stats`, toggled with <kbd>`</kbd>. GPU time comes from timestamp queries (`trackTimestamp`), enabled only when the overlay is on.
+- Judge our cost by CPU and GPU time, not fps in an embedded or throttled browser: the herdr preview pane caps refresh at ~25 Hz even on a blank page.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { GlassLight, type PanelRect, type WallPlane } from './glassLight';
+import { FrameStats } from './stats';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
 import './style.css';
 
@@ -47,7 +48,14 @@ const dayOut = document.querySelector<HTMLOutputElement>('#day-out')!;
 const playButton = document.querySelector<HTMLButtonElement>('#play')!;
 
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
+// The frame-time overlay is on in the dev server, or with ?stats; ` toggles it.
+const showStats = import.meta.env.DEV || new URLSearchParams(location.search).has('stats');
+const renderer = new THREE.WebGPURenderer({
+  canvas,
+  antialias: true,
+  forceWebGL,
+  trackTimestamp: showStats, // GPU timing for the overlay
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 await renderer.init();
@@ -188,7 +196,14 @@ updateSun();
 
 const HOURS_PER_SECOND = 1 / 3; // daytime; nights pass eight times faster
 const timer = new THREE.Timer();
+const stats = new FrameStats(renderer, document.querySelector<HTMLElement>('#stats')!);
+stats.visible = showStats;
+addEventListener('keydown', (e) => {
+  if (e.key === '`') stats.visible = !stats.visible;
+});
+
 renderer.setAnimationLoop((now) => {
+  stats.begin(now);
   timer.update(now);
   if (clock.playing) {
     const rate = sunDir.y > -0.1 ? HOURS_PER_SECOND : HOURS_PER_SECOND * 8;
@@ -197,6 +212,7 @@ renderer.setAnimationLoop((now) => {
   }
   controls.update();
   renderer.render(scene, camera);
+  stats.end();
 });
 
 async function loadManifest(): Promise<void> {
