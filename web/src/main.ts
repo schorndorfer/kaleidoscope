@@ -6,10 +6,10 @@
 import * as THREE from 'three/webgpu';
 import { vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { GlassLight, type PanelRect, type WallPlane } from './glassLight';
 import { FrameStats } from './stats';
+import { Walker, type Walkable } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
 import './style.css';
 
@@ -68,19 +68,24 @@ renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
+// Where you can stand: the hall floor inside the walls, plus the muqarnas niche (a half-disc
+// of radius 2 m opening at z = 5.8), keeping about 0.4 m from every surface.
+const WALKABLE: Walkable[] = [
+  { kind: 'rect', x0: -9.6, x1: 9.6, z0: WALL_Z + 0.4, z1: 5.6 },
+  { kind: 'disc', x: 0, z: 5.8, r: 1.6 },
+];
+const walker = new Walker(camera, canvas, WALKABLE);
+const hint = document.querySelector<HTMLElement>('#hint')!;
+walker.onFirstInput = () => hint.classList.add('gone');
 
-// Named viewpoints: where the camera stands and what it orbits around.
+// Named viewpoints: where you stand and what you look at.
 const VIEWS = {
   glass: { eye: new THREE.Vector3(1.5, 1.7, 4), target: new THREE.Vector3(0, 2.6, WALL_Z) },
   muqarnas: { eye: new THREE.Vector3(1.4, 1.6, 1.2), target: new THREE.Vector3(0, 3.6, 6.4) },
   'looking up': { eye: new THREE.Vector3(0.2, 1.5, 5.2), target: new THREE.Vector3(0, 5.6, 6.9) },
 };
 function setView(name: keyof typeof VIEWS): void {
-  camera.position.copy(VIEWS[name].eye);
-  controls.target.copy(VIEWS[name].target);
-  controls.update();
+  walker.lookFrom(VIEWS[name].eye, VIEWS[name].target);
   viewButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
 }
 
@@ -115,7 +120,6 @@ function updateSun(): void {
   timeOut.textContent = formatHour(clock.hour);
   dayOut.textContent = formatDay(clock.day);
 }
-controls.maxPolarAngle = Math.PI * 0.95; // keep the camera above the floor
 
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(20, 14),
@@ -205,12 +209,13 @@ addEventListener('keydown', (e) => {
 renderer.setAnimationLoop((now) => {
   stats.begin(now);
   timer.update(now);
+  const dt = Math.min(timer.getDelta(), 0.1); // seconds; capped so a stalled tab doesn't jump
   if (clock.playing) {
     const rate = sunDir.y > -0.1 ? HOURS_PER_SECOND : HOURS_PER_SECOND * 8;
-    clock.hour = (clock.hour + Math.min(timer.getDelta(), 0.1) * rate) % 24;
+    clock.hour = (clock.hour + dt * rate) % 24;
     updateSun();
   }
-  controls.update();
+  walker.update(dt);
   renderer.render(scene, camera);
   stats.end();
 });

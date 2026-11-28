@@ -17,4 +17,10 @@ html, body { margin: 0; height: 100%; background: #05080f; color: #efe9dc; font:
 #stats .ok span:last-child { color: #7ee2a8; }
 #stats .warn span:last-child { color: #f2c46b; }
 #stats .over span:last-child { color: #ff7b72; }
+#hint { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); max-width: calc(100vw - 32px); margin: 0; padding: 6px 14px; border-radius: 20px; background: rgba(0, 0, 0, 0.55); text-align: center; pointer-events: none; transition: opacity 1s; }
+#hint.gone { opacity: 0; }
+@media (pointer: coarse) { #hint { font-size: 0; } #hint::after { content: 'Drag left to walk · drag right to look'; font-size: 14px; } }
+.joystick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.2); pointer-events: none; }
+.joystick::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255, 255, 255, 0.45); transform: translate(var(--dx), var(--dy)); }
+@media (prefers-reduced-motion: reduce) { #hint { transition: none; } }
 @media (max-width: 700px) { #status { bottom: auto; top: 56px; } }

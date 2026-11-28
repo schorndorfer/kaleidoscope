@@ -13,7 +13,7 @@ The frame-time overlay (`web/src/stats.ts`) is on in the dev server, or add `?st
 | draws, tris | Draw calls and triangles in the last frame. |
 | pixels | Drawing-buffer size; pixel ratio is capped at 2. |
 
-Colours: green within half the frame budget, amber within budget, red over. Judge our own cost by **cpu** and **gpu**; judge the experience by **frame** in a normal browser window (Chrome or Safari, not a throttled embedded view).
+Colours: for cpu and gpu, green within half the frame budget, amber within budget, red over. For frame, green while the worst frame is on time (allowing vsync jitter), amber for a late frame, red when at least one frame was dropped. Judge our own cost by **cpu** and **gpu**; judge the experience by **frame** in a normal browser window (Chrome or Safari, not a throttled embedded view).
 
 ## Budgets per space
 At full resolution on the MacBook Pro:

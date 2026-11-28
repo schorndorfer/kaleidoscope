@@ -79,26 +79,34 @@ export class FrameStats {
     const size = new THREE.Vector2();
     this.renderer.getDrawingBufferSize(size);
 
-    const rows: Array<[string, string, number?]> = [
-      ['fps', fps.toFixed(0)],
-      ['frame', `${frameMs.toFixed(1)} ms · worst ${this.gapWorst.toFixed(1)}`, this.gapWorst],
-      ['cpu', `${cpuMs.toFixed(2)} ms`, cpuMs],
-      ['gpu', Number.isNaN(gpuMs) ? 'n/a' : `${gpuMs.toFixed(2)} ms`, gpuMs],
-      ['draws', String(info.drawCalls)],
-      ['tris', info.triangles.toLocaleString('en')],
-      ['pixels', `${size.x}×${size.y}`],
+    const rows: Array<[string, string, string]> = [
+      ['fps', fps.toFixed(0), ''],
+      ['frame', `${frameMs.toFixed(1)} ms · worst ${this.gapWorst.toFixed(1)}`, frameLevel(this.gapWorst)],
+      ['cpu', `${cpuMs.toFixed(2)} ms`, workLevel(cpuMs)],
+      ['gpu', Number.isNaN(gpuMs) ? 'n/a' : `${gpuMs.toFixed(2)} ms`, workLevel(gpuMs)],
+      ['draws', String(info.drawCalls), ''],
+      ['tris', info.triangles.toLocaleString('en'), ''],
+      ['pixels', `${size.x}×${size.y}`, ''],
     ];
     this.el.innerHTML = rows
-      .map(([k, v, ms]) => `<div class="${level(ms)}"><span>${k}</span><span>${v}</span></div>`)
+      .map(([k, v, cls]) => `<div class="${cls}"><span>${k}</span><span>${v}</span></div>`)
       .join('');
     this.el.dataset.fps = fps.toFixed(1);
   }
 }
 
-/** Green within half the frame budget, amber within budget, red over. */
-function level(ms?: number): string {
-  if (ms === undefined || Number.isNaN(ms)) return '';
+/** CPU or GPU work: green within half the frame budget, amber within budget, red over. */
+function workLevel(ms: number): string {
+  if (Number.isNaN(ms)) return '';
   if (ms <= BUDGET_MS / 2) return 'ok';
   if (ms <= BUDGET_MS) return 'warn';
+  return 'over';
+}
+
+/** Worst gap between frames. At 60 Hz a steady frame is ~16.7 ms give or take vsync jitter,
+ * so allow 25% slack; amber means a late frame, red means at least one frame was dropped. */
+function frameLevel(worstMs: number): string {
+  if (worstMs <= BUDGET_MS * 1.25) return 'ok';
+  if (worstMs <= BUDGET_MS * 1.9) return 'warn';
   return 'over';
 }

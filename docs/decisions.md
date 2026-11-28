@@ -69,6 +69,13 @@
 - The overlay (`web/src/stats.ts`) is on in dev or with `?stats`, toggled with <kbd>`</kbd>. GPU time comes from timestamp queries (`trackTimestamp`), enabled only when the overlay is on.
 - Judge our cost by CPU and GPU time, not fps in an embedded or throttled browser: the herdr preview pane caps refresh at ~25 Hz even on a blank page.
 
+## 2026-11-27 — First-person controls
+- `web/src/walker.ts` replaces OrbitControls. Eye height is fixed at 1.6 m; walking pace 1.6 m/s, Shift for 2.2×.
+- Desktop: drag to look (no pointer lock, so the UI stays usable), WASD or arrow keys to walk, wheel steps. Keys are ignored while a slider or menu has focus, so arrows still adjust the sun.
+- Touch: a drag starting on the left 40% of the screen is a joystick (shown under the finger); elsewhere, drag to look. Both can run at once.
+- Look direction follows "grab the world": dragging right turns left and dragging down looks up, the same both ways. (The prototype mixed the two.)
+- Collision is 2D on the floor plan: walkable shapes (rectangles and discs) and a slide-along-walls retry per axis. The viewer's shapes are hand-written for now; when room layouts come from the core (pl-psu.1), they should export the walkable area too.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
