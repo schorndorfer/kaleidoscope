@@ -90,6 +90,13 @@
 - The walkable area is computed with shapely: each floor shrunk by 0.4 m, plus door passages and niche floors, minus obstacles. The web walker takes polygons with holes. A test checks every view stands on walkable floor.
 - The Glass Hall is now a closed 20 × 12 m room, 7 m high, with the muqarnas niche set into the north wall at z = 6 (it was free-standing at z = 5.8). No ceiling yet; that's for Glass Hall v2.
 
+## 2026-11-27 — Interior occluders: analytic columns
+- Columns are part of the layout (`Column`: plan centre, radius, height). Each one is an occluder for the glass light, cuts a hole in the walkable area, and is drawn as a plain cylinder for now.
+- Occlusion is analytic, not a shadow map: in the sun ray each surface already traces toward the glass, solve for the ray's crossings with each column's circle in plan, and check that the part of the ray inside it lies between the point and the glass and within the column's height. Sharp, exact shadows at any resolution, and the light shafts get matching gaps for free because they use the same test.
+- Columns are baked into the shader as constants when the materials are built, one test per column. That's fine for a handful; a hall with dozens would want a uniform array and a loop, or a coarse grid to skip far columns.
+- The Glass Hall gets a row of four columns (r = 0.3 m) at z = -2.5, parallel to the glass, as in the Nasir al-Mulk winter hall. Cost: almost nothing on surfaces; +1.5 ms in the shafts (`docs/performance.md`).
+- Other shapes (boxes for piers, the muqarnas hood) aren't occluders yet; add them when a space needs them.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

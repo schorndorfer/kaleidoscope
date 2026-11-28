@@ -123,6 +123,17 @@ def test_doors_join_the_walkable_areas_of_rooms():
     assert joined.contains(Point(4.0, 2.0))  # standing in the doorway
 
 
+def test_columns_cut_holes_in_the_walkable_area(hall):
+    area = hall.walkable()
+    assert len(hall.columns) == 4
+    for c in hall.columns:
+        x, z = c.center
+        assert not area.contains(Point(x, z))
+        assert not area.contains(Point(x + c.radius + WALK_MARGIN / 2, z))  # too close
+        assert area.contains(Point(x + c.radius + WALK_MARGIN + 0.05, z))
+        assert c.height == hall.room("hall").height  # floor to the top of the walls
+
+
 def test_obstacles_cut_holes_in_the_walkable_area():
     room = Room("r", floor=((0, 0), (6, 0), (6, 6), (0, 6)), height=3)
     column = ((2.8, 2.8), (3.2, 2.8), (3.2, 3.2), (2.8, 3.2))
@@ -143,3 +154,4 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     ring = data["walkable"][0]["outer"]
     assert ring[0] != ring[-1]  # rings are not closed; renderers close them
     assert {o["asset"] for o in data["objects"]} <= {a["id"] for a in manifest["assets"]}
+    assert len(data["columns"]) == 4 and set(data["columns"][0]) == {"center", "radius", "height"}

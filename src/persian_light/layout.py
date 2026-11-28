@@ -10,7 +10,10 @@ floor level, with ``u`` along the wall and ``v`` up, so its normal ``u × v`` po
 the room. Openings (windows, doors, niches) are polygons in those wall coordinates.
 
 The walkable area is computed: each room's floor shrunk by a margin, plus a passage
-through every door and the floor of every niche, minus any obstacles.
+through every door and the floor of every niche, minus columns and other obstacles.
+
+Columns are also *occluders*: the renderers trace sunlight from each surface toward the
+glass, and a column in the way casts a shadow in the coloured light.
 """
 
 from __future__ import annotations
@@ -120,6 +123,19 @@ class PlacedMesh:
 
 
 @dataclass(frozen=True)
+class Column:
+    """A round column standing on the floor, as a vertical cylinder (metres)."""
+
+    center: Plan
+    radius: float
+    height: float
+
+    @property
+    def footprint(self) -> Polygon:
+        return Point(self.center).buffer(self.radius, quad_segs=16)
+
+
+@dataclass(frozen=True)
 class View:
     id: str
     name: str
@@ -134,7 +150,8 @@ class Layout:
     rooms: tuple[Room, ...]
     objects: tuple[PlacedMesh, ...] = ()
     views: tuple[View, ...] = ()
-    obstacles: tuple[tuple[Plan, ...], ...] = ()  # plan polygons you can't walk through
+    columns: tuple[Column, ...] = ()
+    obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
 
     def room(self, room_id: str) -> Room:
         return next(r for r in self.rooms if r.id == room_id)
@@ -152,8 +169,9 @@ class Layout:
                     elif o.kind == "niche":
                         parts.append(_niche_floor(plane, o, margin))
         area = unary_union(parts)
-        for obstacle in self.obstacles:
-            area = area.difference(Polygon(obstacle).buffer(margin))
+        blocked = [c.footprint for c in self.columns] + [Polygon(o) for o in self.obstacles]
+        for shape in blocked:
+            area = area.difference(shape.buffer(margin))
         if isinstance(area, Polygon):
             area = MultiPolygon([area])
         return MultiPolygon([orient(p) for p in area.geoms if not p.is_empty])
@@ -174,6 +192,10 @@ class Layout:
                     "rotation_y": o.rotation_y,
                 }
                 for o in self.objects
+            ],
+            "columns": [
+                {"center": list(c.center), "radius": c.radius, "height": c.height}
+                for c in self.columns
             ],
             "walkable": [
                 {"outer": _ring(p.exterior.coords), "holes": [_ring(h.coords) for h in p.interiors]}
@@ -279,7 +301,8 @@ def _niche_opening(id: str, spec: MuqarnasSpec, plane: WallPlane, centre: Vec3) 
 
 def glass_hall(glass_ids: tuple[str, ...]) -> Layout:
     """The Glass Hall: the prototype's 20 × 12 m hall, 7 m high, with three arched windows in
-    the south wall and the muqarnas niche set into the north wall, facing them."""
+    the south wall, a row of four columns in front of them, and the muqarnas niche set into
+    the north wall, facing the glass."""
     room = Room("hall", floor=((-10, -6), (10, -6), (10, 6), (-10, 6)), height=7.0)
     south, north = 0, 2
     spec = MuqarnasSpec()
@@ -298,6 +321,9 @@ def glass_hall(glass_ids: tuple[str, ...]) -> Layout:
         name="The Glass Hall",
         rooms=(room,),
         objects=(PlacedMesh("muqarnas-niche", niche_at),),
+        # A row of columns parallel to the glass, as in the Nasir al-Mulk winter hall: they
+        # stand in the coloured light and cast long shadows across it.
+        columns=tuple(Column((x, -2.5), 0.3, room.height) for x in (-7.5, -2.5, 2.5, 7.5)),
         views=(
             View("glass", "Glass", (1.5, 1.6, 4.0), (0.0, 2.6, -6.0)),
             View("muqarnas", "Muqarnas", (1.4, 1.6, 1.4), (0.0, 3.6, 6.6)),

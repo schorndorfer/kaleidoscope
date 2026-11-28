@@ -4,7 +4,7 @@
 // Plan points are [x, z] in metres. Walls are planes: wall point (x, y) is at
 // origin + x·u + y·v, with the normal u × v pointing into the room.
 import * as THREE from 'three/webgpu';
-import type { GlassLight, PanelRect, WallPlane } from './glassLight';
+import type { Column, GlassLight, PanelRect, WallPlane } from './glassLight';
 import type { Walkable } from './walker';
 
 type XY = [number, number];
@@ -47,6 +47,7 @@ export interface LayoutJSON {
   name: string;
   rooms: RoomJSON[];
   objects: Array<{ kind: 'mesh'; asset: string; position: Vec3; rotation_y: number }>;
+  columns: Column[];
   walkable: Walkable[];
   views: ViewJSON[];
 }
@@ -69,6 +70,7 @@ export function windowsOf(layout: LayoutJSON): PlacedWindow[] {
 
 const FLOOR = new THREE.Color('#9a8266');
 const WALL = new THREE.Color('#8a7560');
+const STONE = new THREE.Color('#c8b8a0');
 
 /** Floors and walls (with their openings cut out) for every room, lit by the glass. */
 export function buildRooms(layout: LayoutJSON, light: GlassLight): THREE.Group {
@@ -83,6 +85,13 @@ export function buildRooms(layout: LayoutJSON, light: GlassLight): THREE.Group {
         if (o.kind === 'niche') group.add(nicheFloor(wall.plane, o, floorMat));
       }
     }
+  }
+  // Plain cylinders for now; Glass Hall v2 can swap in generated column meshes.
+  const stoneMat = light.material(STONE);
+  for (const c of layout.columns) {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(c.radius, c.radius, c.height, 32), stoneMat);
+    mesh.position.set(c.center[0], c.height / 2, c.center[1]);
+    group.add(mesh);
   }
   return group;
 }

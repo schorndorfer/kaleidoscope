@@ -98,7 +98,7 @@ const clock = {
 const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
 
 const windows = windowsOf(layout);
-const glassLight = new GlassLight(windows.length);
+const glassLight = new GlassLight(windows.length, layout.columns);
 scene.add(buildRooms(layout, glassLight));
 for (const pane of glassLight.panes) scene.add(pane.mesh);
 

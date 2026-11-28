@@ -5,6 +5,9 @@
 // plane, and the glass texture at that point colours the light (the prototype's through()).
 // That gives exact coloured sun patches on any surface with no shadow maps.
 //
+// Columns inside the room are occluders: if the ray meets one before the glass, the point
+// is in its shadow. The test is exact, so shadows are sharp and need no shadow maps.
+//
 // Light that isn't direct is approximated by two flat terms: sky light, and light
 // bounced around the room, tinted by the average colour of the glass.
 import * as THREE from 'three/webgpu';
@@ -12,6 +15,7 @@ import {
   dot,
   float,
   max,
+  min,
   normalWorld,
   positionWorld,
   select,
@@ -28,6 +32,13 @@ export interface WallPlane {
   u: [number, number, number];
   v: [number, number, number];
   normal: [number, number, number]; // u × v, pointing into the room
+}
+
+/** A round column standing on the floor: a vertical cylinder from y = 0 to `height`. */
+export interface Column {
+  center: [number, number]; // plan [x, z]
+  radius: number;
+  height: number;
 }
 
 /** The glass rectangle in wall coordinates (metres). */
@@ -67,8 +78,15 @@ class Pane {
   /** Light reaching point P from the sun through this pane (zero if none).
    * `mipLevel` samples a fixed, blurrier mip level instead of the usual filtered lookup;
    * needed inside loops (e.g. the light shafts), where the GPU can't pick a level itself. */
-  through(sun: Node<'vec3'>, P: Node<'vec3'> = positionWorld, mipLevel?: number): Node<'vec3'> {
+  through(
+    sun: Node<'vec3'>,
+    P: Node<'vec3'> = positionWorld,
+    mipLevel?: number,
+    occluders: Column[] = [],
+  ): Node<'vec3'> {
     const toWall = dot(this.origin.sub(P), this.n).div(dot(sun, this.n));
+    let visible: Node<'float'> = float(1);
+    for (const c of occluders) visible = visible.mul(columnClear(P, sun, toWall, c));
     const q = P.add(sun.mul(toWall)).sub(this.origin);
     const x = dot(q, this.u);
     const y = dot(q, this.v);
@@ -84,7 +102,7 @@ class Pane {
       .and(uv.x.lessThanEqual(1))
       .and(uv.y.greaterThanEqual(0))
       .and(uv.y.lessThanEqual(1));
-    return select(hit, g.rgb.mul(g.a), vec3(0));
+    return select(hit, g.rgb.mul(g.a).mul(visible), vec3(0));
   }
 
   set(tex: THREE.Texture, rect: PanelRect, wall: WallPlane): void {
@@ -129,15 +147,18 @@ export class GlassLight {
   /** Average direction light travels as it enters through the glass (into the room). */
   readonly inward = uniform(new THREE.Vector3(0, 0, 1));
   readonly panes: Pane[];
+  private readonly occluders: Column[];
 
-  constructor(paneCount: number) {
+  /** Columns are fixed when the shaders are built; their sizes become shader constants. */
+  constructor(paneCount: number, occluders: Column[] = []) {
     this.panes = Array.from({ length: paneCount }, () => new Pane());
+    this.occluders = occluders;
   }
 
   /** Sunlight arriving at point P through any pane, before N·L and sun strength. */
   throughAll(P: Node<'vec3'> = positionWorld, mipLevel?: number): Node<'vec3'> {
     let sum: Node<'vec3'> = vec3(0);
-    for (const p of this.panes) sum = sum.add(p.through(this.sun, P, mipLevel));
+    for (const p of this.panes) sum = sum.add(p.through(this.sun, P, mipLevel, this.occluders));
     return sum;
   }
 
@@ -191,6 +212,35 @@ export class GlassLight {
     }
     if (this.inward.value.lengthSq() > 0) this.inward.value.normalize();
   }
+}
+
+/**
+ * 1 if the ray from P toward the sun reaches the glass (at distance `tMax`) without
+ * passing through column `c`, else 0. Seen from above, the column is a circle: solve
+ * |P.xz + t·L.xz − centre|² = r² for the two crossings t1 ≤ t2, then check that part of
+ * the ray inside the circle lies between the glass and P and within the column's height.
+ */
+function columnClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, c: Column): Node<'float'> {
+  const dx = P.x.sub(c.center[0]);
+  const dz = P.z.sub(c.center[1]);
+  const a = max(L.x.mul(L.x).add(L.z.mul(L.z)), 1e-6);
+  const halfB = dx.mul(L.x).add(dz.mul(L.z));
+  const k = dx.mul(dx).add(dz.mul(dz)).sub(c.radius * c.radius);
+  const disc = halfB.mul(halfB).sub(a.mul(k));
+  const root = disc.max(0).sqrt();
+  const t1 = halfB.negate().sub(root).div(a);
+  const t2 = halfB.negate().add(root).div(a);
+  const enter = max(t1, 0);
+  const exit = min(t2, tMax);
+  const yEnter = P.y.add(L.y.mul(enter));
+  const yExit = P.y.add(L.y.mul(exit));
+  const blocked = disc
+    .greaterThan(0)
+    .and(t2.greaterThan(1e-3)) // ignore the column's own surface on its sunlit side
+    .and(enter.lessThan(exit))
+    .and(min(yEnter, yExit).lessThan(c.height))
+    .and(max(yEnter, yExit).greaterThan(0));
+  return select(blocked, float(0), float(1));
 }
 
 /** Average linear colour of a texture (weighted by alpha) and the fraction that is glass. */
