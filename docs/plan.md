@@ -83,9 +83,9 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - 1.2 part 1 done: Archimedean tilings, Hankin stars, SVG and glass PNG export, wired into `build-assets` and shown in the web viewer.
 - Muqarnas spike done: a generated half-dome niche hood, exported as GLB and shown in the viewer. Approach confirmed (see decisions).
 - 1.2 done: girih tiles, strapwork and patch growth, with girih glass presets and SVGs. Lu–Steinhardt subdivision deferred (see decisions).
-- 1.3 started: the viewer renders with WebGPU (WebGL 2 fallback), custom shading in TSL. Task tracking is in Beads (`bd ready`).
+- 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
 
 ## Next three actions
-1. Milestone 1.3: renderer foundation (WebGPU, sun cycle, first-person, reusable lit-by-glass material). Best done in Claude Code on the Mac, with a real GPU.
+1. Milestone 1.4 groundwork: the room layout format from the core (with walkable areas), and interior occluders for the glass light, both needed by Glass Hall v2.
 2. Generalise the muqarnas plan to more cell shapes, ahead of the iwan space in 1.4.
-3. Start the game-concept notes (Phase 2 exit gate) while building 1.3–1.4.
+3. Start the game-concept notes (Phase 2 exit gate) while building 1.4.

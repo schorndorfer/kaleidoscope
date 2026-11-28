@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import {
   dot,
+  float,
   max,
   normalWorld,
   positionWorld,
@@ -63,9 +64,10 @@ class Pane {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
   }
 
-  /** Light reaching point P from the sun through this pane (zero if none). */
-  through(sun: Node<'vec3'>): Node<'vec3'> {
-    const P = positionWorld;
+  /** Light reaching point P from the sun through this pane (zero if none).
+   * `mipLevel` samples a fixed, blurrier mip level instead of the usual filtered lookup;
+   * needed inside loops (e.g. the light shafts), where the GPU can't pick a level itself. */
+  through(sun: Node<'vec3'>, P: Node<'vec3'> = positionWorld, mipLevel?: number): Node<'vec3'> {
     const toWall = dot(this.origin.sub(P), this.n).div(dot(sun, this.n));
     const q = P.add(sun.mul(toWall)).sub(this.origin);
     const x = dot(q, this.u);
@@ -73,7 +75,8 @@ class Pane {
     const r = this.rect;
     const uv = vec2(x.sub(r.x).div(r.y.sub(r.x)), y.sub(r.z).div(r.w.sub(r.z)));
     // Sample unconditionally, then mask: WGSL forbids filtered sampling inside an `if`.
-    const g = this.glass.sample(uv.clamp(0, 1));
+    const lookup = this.glass.sample(uv.clamp(0, 1));
+    const g = mipLevel === undefined ? lookup : lookup.level(float(mipLevel));
     const hit = dot(sun, this.n)
       .lessThan(-0.02) // sun is outside, in front of the glass
       .and(dot(P.sub(this.origin), this.n).greaterThan(-0.01)) // P is inside the room
@@ -131,10 +134,16 @@ export class GlassLight {
     this.panes = Array.from({ length: paneCount }, () => new Pane());
   }
 
+  /** Sunlight arriving at point P through any pane, before N·L and sun strength. */
+  throughAll(P: Node<'vec3'> = positionWorld, mipLevel?: number): Node<'vec3'> {
+    let sum: Node<'vec3'> = vec3(0);
+    for (const p of this.panes) sum = sum.add(p.through(this.sun, P, mipLevel));
+    return sum;
+  }
+
   /** Coloured direct sunlight arriving through all panes at this fragment, times N·L. */
   direct(): Node<'vec3'> {
-    let sum: Node<'vec3'> = vec3(0);
-    for (const p of this.panes) sum = sum.add(p.through(this.sun));
+    const sum = this.throughAll();
     const nDotL = max(dot(normalWorld, this.sun), 0);
     return sum.mul(nDotL).mul(this.strength).mul(DIRECT);
   }

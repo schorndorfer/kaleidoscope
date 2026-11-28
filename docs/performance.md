@@ -30,3 +30,4 @@ Record each space's numbers here when it lands.
 | Space | Date | GPU | CPU | Draws | Triangles | Notes |
 |---|---|---|---|---|---|---|
 | Viewer (floor, window wall, glass, muqarnas niche) | 2026-11-27 | 0.7 ms | 0.7 ms | 6 | 3.8 k | 1326×1756, WebGPU, Chromium in the herdr pane (refresh capped at ~25 Hz, so fps there is not meaningful) |
+| Viewer + light shafts (24 steps, full resolution) | 2026-11-27 | 2.0 ms (WebGPU) · 2.6 ms (WebGL 2) | 0.1 ms | 6 | 3.8 k | 1360×1756, herdr pane at 60 fps. Shafts cost ~1.3 ms per pane; if larger spaces need more, render them at half resolution |

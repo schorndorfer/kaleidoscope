@@ -76,6 +76,11 @@
 - Look direction follows "grab the world": dragging right turns left and dragging down looks up, the same both ways. (The prototype mixed the two.)
 - Collision is 2D on the floor plan: walkable shapes (rectangles and discs) and a slide-along-walls retry per axis. The viewer's shapes are hand-written for now; when room layouts come from the core (pl-psu.1), they should export the walkable area too.
 
+## 2026-11-27 — Volumetric light shafts as a post-process
+- `web/src/shafts.ts`: a `RenderPipeline` pass. Each pixel rebuilds the world position of the visible surface from the depth buffer and marches 24 jittered steps from the camera to it, summing the same per-pane glass test the surfaces use (at a blurrier mip level, since a fixed level is required inside loops). Added to the HDR scene colour before tone mapping.
+- Chosen over the prototype's room-sized box because stopping at the depth buffer hides beams correctly behind objects, it needs no room-shaped proxy, and the pipeline is where bloom on the glass would go later.
+- Cost: about 1.3 ms GPU per pane at 1360×1756. Toggle in the sun panel or `?noshafts`; switched off, or at night, the pass is skipped entirely. If bigger spaces need it, render the shafts at half resolution and upsample.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

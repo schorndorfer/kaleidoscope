@@ -7,6 +7,8 @@ html, body { margin: 0; height: 100%; background: #05080f; color: #efe9dc; font:
 #views button[aria-pressed='true'] { background: #1d8fa3; border-color: #1d8fa3; }
 #sun-controls { position: fixed; right: 16px; bottom: 12px; width: min(300px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 10px 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); }
 #sun-controls label { display: flex; justify-content: space-between; gap: 8px; }
+#sun-controls .check { justify-content: flex-start; align-items: center; cursor: pointer; }
+#sun-controls .check input { width: auto; accent-color: #1d8fa3; }
 #sun-controls output { font-variant-numeric: tabular-nums; }
 #sun-controls input { width: 100%; margin: 0; accent-color: #e9a23b; }
 #sun-controls button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); color: inherit; cursor: pointer; }

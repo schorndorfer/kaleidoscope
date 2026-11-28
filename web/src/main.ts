@@ -8,6 +8,7 @@ import { vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { GlassLight, type PanelRect, type WallPlane } from './glassLight';
+import { LightShafts } from './shafts';
 import { FrameStats } from './stats';
 import { Walker, type Walkable } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
@@ -46,6 +47,7 @@ const timeOut = document.querySelector<HTMLOutputElement>('#time-out')!;
 const dayInput = document.querySelector<HTMLInputElement>('#day')!;
 const dayOut = document.querySelector<HTMLOutputElement>('#day-out')!;
 const playButton = document.querySelector<HTMLButtonElement>('#play')!;
+const shaftsInput = document.querySelector<HTMLInputElement>('#shafts')!;
 
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
 // The frame-time overlay is on in the dev server, or with ?stats; ` toggles it.
@@ -206,6 +208,10 @@ addEventListener('keydown', (e) => {
   if (e.key === '`') stats.visible = !stats.visible;
 });
 
+// Shafts are on unless ?noshafts; switching them off skips the pass entirely.
+const shafts = new LightShafts(renderer, scene, camera, glassLight);
+shaftsInput.checked = !query.has('noshafts');
+
 renderer.setAnimationLoop((now) => {
   stats.begin(now);
   timer.update(now);
@@ -216,7 +222,9 @@ renderer.setAnimationLoop((now) => {
     updateSun();
   }
   walker.update(dt);
-  renderer.render(scene, camera);
+  // No sun, no shafts: skip the pass at night.
+  if (shaftsInput.checked && glassLight.strength.value > 0) shafts.render();
+  else renderer.render(scene, camera);
   stats.end();
 });
 
