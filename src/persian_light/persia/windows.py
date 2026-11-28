@@ -57,4 +57,5 @@ GLASS_HALL_PANEL = GlassPanel(
     y0=0.0,
     y1=5.4,
     windows=tuple(ArchWindow(-12.0 + 4.0 * i, 0.15, 2.8, 3.3) for i in range(7)),
+    px_per_m=200,  # the doors reach down to eye level and below, so the glass is seen close up
 )

@@ -27,6 +27,9 @@ from persian_light.persia.pattern import edge_for_radius, star_pattern
 
 GIRIH = "girih"
 DECAGON_CIRCUMRADIUS = 1 / (2 * np.sin(np.pi / 10))  # for unit edges
+# Pixel sizes in a design (star radius, lead and frame widths) are given at this resolution
+# and scale with the panel's ``px_per_m``, so a sharper panel shows the same glass.
+REFERENCE_PX_PER_M = 100
 
 
 @dataclass(frozen=True)
@@ -40,7 +43,7 @@ class GlassDesign:
     tiling: str
     contact_angle: float
     palette: str
-    star_radius_px: float = 34.0  # circumradius of the largest polygon, in pixels
+    star_radius_px: float = 34.0  # circumradius of the largest polygon, px at 100 px/m
 
 
 def _poly(draw: ImageDraw.ImageDraw, pts: np.ndarray, **kw) -> None:
@@ -55,6 +58,7 @@ def _closed_line(draw: ImageDraw.ImageDraw, pts: np.ndarray, width: float, fill)
 def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2) -> Image.Image:
     """Render the glass for ``panel`` as an RGBA image of ``panel.size_px``."""
     ss = supersample
+    k = ss * panel.px_per_m / REFERENCE_PX_PER_M  # design pixels → canvas pixels
     w, h = panel.size_px
     W, H = w * ss, h * ss
 
@@ -65,21 +69,21 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
     img = Image.new("RGBA", (W, H), (*hex_to_rgb(LEAD), 255))
     d = ImageDraw.Draw(img)
     if design.tiling == GIRIH:
-        _draw_girih(d, design, W, H, origin, ss)
+        _draw_girih(d, design, W, H, origin, k)
     else:
-        _draw_hankin(d, design, W, H, origin, ss)
-    _mask_and_frame(img, panel, ss)
+        _draw_hankin(d, design, W, H, origin, k)
+    _mask_and_frame(img, panel, ss, k)
     return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
 
 
-def _draw_hankin(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, ss: int) -> None:
-    edge = edge_for_radius(design.tiling, design.star_radius_px * ss)
+def _draw_hankin(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k: float) -> None:
+    edge = edge_for_radius(design.tiling, design.star_radius_px * k)
     cells = star_pattern(
         design.tiling, design.contact_angle, (0, 0, W, H), edge=edge, origin=origin
     )
     for c in cells:
         f_tile, f_star, f_ros = cell_colors(design.palette, c.rank)
-        j = jitter_factor(c.tile.center / ss)
+        j = jitter_factor(c.tile.center / k)  # same colours at any resolution
         _poly(d, c.tile.vertices, fill=shade(f_tile, j))
         _poly(d, c.star.outline, fill=shade(f_star, j))
         if c.rosette is not None:
@@ -92,9 +96,9 @@ def _draw_hankin(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, ss:
             _closed_line(d, c.rosette, 0.06 * edge, lead)
 
 
-def _draw_girih(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, ss: int) -> None:
+def _draw_girih(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k: float) -> None:
     """Grow a girih patch in unit-edge space covering the image, then draw it in pixels."""
-    edge = design.star_radius_px * ss / DECAGON_CIRCUMRADIUS
+    edge = design.star_radius_px * k / DECAGON_CIRCUMRADIUS
     ox, oy = origin
     region = box(-ox / edge, (oy - H) / edge, (W - ox) / edge, oy / edge)
     tiles = grow_patch(region, center=(0.0, 0.0))
@@ -120,7 +124,7 @@ def _draw_girih(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, ss: 
                 d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=lead)
 
 
-def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int) -> None:
+def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:
     W, H = img.size
     # Transparent outside the arches.
     mask = Image.new("L", (W, H), 0)
@@ -134,8 +138,8 @@ def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int) -> None:
     fd = ImageDraw.Draw(img)
     wood = (*hex_to_rgb(WOOD), 255)
     for win, o in zip(panel.windows, outlines, strict=True):
-        _closed_line(fd, o, 16 * ss, wood)
+        _closed_line(fd, o, 16 * k, wood)
         y = panel.to_px(np.array([[0.0, win.spring]]))[0, 1] * ss
         xa = panel.to_px(np.array([[win.center_x - win.width / 2, 0.0]]))[0, 0] * ss
         xb = panel.to_px(np.array([[win.center_x + win.width / 2, 0.0]]))[0, 0] * ss
-        fd.line([(xa, y), (xb, y)], fill=wood, width=9 * ss)
+        fd.line([(xa, y), (xb, y)], fill=wood, width=round(9 * k))

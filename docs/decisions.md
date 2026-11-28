@@ -138,6 +138,12 @@
 - Assets are namespaced: each world writes into `assets/<world>/` via its `build_assets(out_dir)`; `cli.WORLDS` lists the worlds, and the one `manifest.json` gives every entry its `world` and a path that starts with it, plus a `worlds` list. The viewer takes `?world=` (default: the first) and shows that world's first layout.
 - Tests stay in one flat folder; their imports follow the modules.
 
+## 2026-11-28 — Sharper glass
+- The Glass Hall's glass is now 200 px/m (5600 × 1080 per design); the orosi doors reach from just above the floor, so they're seen close up.
+- Pixel sizes in a glass design (star radius, lead, frame) are given at 100 px/m and scale with the panel's `px_per_m`, as does the per-cell colour jitter, so a sharper panel shows the same glass in more detail. A test renders one window at 100 and 200 px/m and checks they match once downsampled.
+- PNGs are 2–3.7 MB each. Fine locally (one design loads at a time); compress (WebP or KTX2) before publishing.
+- Measured while doing this: standing at the glass, the light shafts cost ~5 ms, the worst case so far (6.1 ms total). It doesn't depend on the texture size.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

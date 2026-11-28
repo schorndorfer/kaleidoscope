@@ -39,7 +39,7 @@ def glass():
 
 def test_glass_size_and_mode(glass):
     assert glass.mode == "RGBA"
-    assert glass.size == GLASS_HALL_PANEL.size_px == (2800, 540)
+    assert glass.size == GLASS_HALL_PANEL.size_px == (5600, 1080)
 
 
 def test_glass_is_opaque_inside_windows_and_clear_outside(glass):
@@ -58,6 +58,30 @@ def test_glass_uses_palette_colours(glass):
     assert rgb.std(axis=0).min() > 20  # many colours, not a flat fill
 
 
+@pytest.mark.parametrize(
+    "design", [GlassDesign("4.8.8", 62, "Shiraz"), GlassDesign("girih", 54, "Kashan")]
+)
+def test_glass_design_is_the_same_at_any_resolution(design):
+    import dataclasses
+
+    from PIL import Image
+
+    one = dataclasses.replace(
+        GLASS_HALL_PANEL, x0=-2.0, x1=2.0, windows=GLASS_HALL_PANEL.windows[3:4], px_per_m=100
+    )
+    a = render_glass(one, design)
+    b = render_glass(dataclasses.replace(one, px_per_m=200), design)
+    b = b.resize(a.size, Image.Resampling.LANCZOS)
+
+    # Same stars, same sizes in metres, same colours: only the detail differs. Compare what's
+    # visible (colour weighted by opacity); colour under transparent pixels doesn't matter.
+    def seen(img):
+        rgba = np.asarray(img, dtype=float)
+        return rgba[..., :3] * rgba[..., 3:] / 255
+
+    assert np.abs(seen(a) - seen(b)).mean() < 4
+
+
 def test_girih_svg_layers():
     from shapely.geometry import box
 
@@ -74,7 +98,7 @@ def test_girih_svg_layers():
 def test_girih_glass():
     img = render_glass(GLASS_HALL_PANEL, GlassDesign("girih", 54, "Kashan"), supersample=1)
     alpha = np.asarray(img.getchannel("A"))
-    assert img.size == (2800, 540)
+    assert img.size == (5600, 1080)
     assert (alpha == 255).mean() > 0.4
     rgb = np.asarray(img.convert("RGB"))[alpha == 255] // 32  # coarse colour bins
     assert len(np.unique(rgb, axis=0)) >= 5  # ground, strap lead and several shapes
