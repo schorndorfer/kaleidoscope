@@ -46,7 +46,7 @@ Goal: a small, connected, beautiful world in the browser, plus enough play-testi
 | 1.1 | Repo and toolchain | uv package (`src/persian_light`, pytest, ruff, numpy/shapely); `web/` (Vite + Three.js, TypeScript); `build-assets` CLI writing to `web/public/assets/` | S |
 | 1.2 | Geometry core v1 | Port Hankin from the prototype; Archimedean tiling library; girih tiles + subdivision; exporters (SVG, glass PNG, JSON) with tests | M |
 | 1.3 | Renderer foundation | WebGPU renderer with WebGL fallback; sun/sky system; reusable "lit by glass" material; first-person + touch controls; performance budget (60 fps on M-series) | M |
-| 1.4 | Spaces | Glass Hall v2 (columns, carpets, polished floor) → Courtyard / chahar bagh with reflecting pool → Dome chamber (ring of windows) → Muqarnas iwan → Underground hammam/qanat | L |
+| 1.4 | Spaces | Glass Hall v2 (after Nasir al-Mulk's winter hall: east-facing orosi doors, vaulted bays, spiral columns, carpets, polished floor) → Courtyard / chahar bagh with reflecting pool → Dome chamber (ring of windows) → Muqarnas iwan → Underground hammam/qanat | L |
 | 1.5 | Explainer layer | In-world drafting table; construction overlays and animations; build a pattern and watch it appear in the architecture. Music and poetry too: hear a dastgāh and see its intervals, try a phrase in it; find an inscription, hear it recited, see its meter scanned | M |
 | 1.6 | Sound, atmosphere and polish | Room acoustics from the core (reverb per space via Web Audio convolution); spatial ambient sound (water in channels and fountains, dripping in the qanat, wind through windcatchers, birds in the garden, footsteps that change with stone, carpet and tile); synthesized instruments that can play Persian intervals; dust and particles, photo mode, loading/streaming between spaces; a grey-box hub with one passage into Persia, so streaming is built for crossing between worlds from the start | M |
 
@@ -83,7 +83,7 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 ## Risks
 - **Scope creep**: the world is endlessly expandable. Each phase has an exit gate; add spaces only after the previous one is finished. Multiple worlds multiply this: no second world starts before Persia passes its Phase 1 exit gate.
 - **Borrowing from Narnia**: the in-between place is an idea we take, not scenery we copy. Keep the hub's look and the way passages work our own.
-- **Muqarnas complexity**: spike early; fall back to simpler vaulting if needed.
+- **Muqarnas complexity**: the spike worked and no fallback is needed (see decisions). What remains is generalising the cell plan to historical shapes for the iwan.
 - **Cultural care**: draw from real precedent with respect; keep a reference log; consider review by someone with expertise in Persian architecture, and in Persian music, before anything public.
 - **Assets and licensing**: procedural or self-made assets only; reference photos are for study, never shipped. The same for sound: synthesized or self-recorded by default; any real recording or performance needs a licence or a collaborating musician. Poetry: the original Persian texts are public domain; use public-domain translations or our own.
 - **Audio performance**: convolution reverb and many spatial sources cost CPU; budget audio alongside the frame budget.
@@ -103,6 +103,8 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - 1.2 done: girih tiles, strapwork and patch growth, with girih glass presets and SVGs. Lu–Steinhardt subdivision deferred (see decisions).
 - 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
 - 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 columns).
+
+Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export not started; connected spaces 1 of 3 (Glass Hall); game concept not started.
 
 ## Next actions
 1. Finish Glass Hall v2: spiral columns with capitals, then tilework, carpets and the polished floor.
