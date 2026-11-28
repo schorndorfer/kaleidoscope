@@ -10,6 +10,14 @@ An explorable world of Persian-inspired architecture where **light is the main c
 2. Geometry as grammar: one system generates glass, tile, screens, domes, vaults.
 3. Threshold and enclosure: moving between spaces is itself the experience.
 4. Water and reflection: pools double the architecture and the sky.
+5. Sound as architecture: every space sounds like its shape and materials (a ringing dome, a close and wet hammam, an open courtyard), and music and poetry belong to the places as much as glass and tile.
+
+### Worlds between worlds
+Persia is the first of several worlds, all reached from a shared in-between place: a quiet hub that belongs to none of them, inspired by the Wood between the Worlds in C. S. Lewis's *The Magician's Nephew*. Each world is built on its own generative idea, the way Persia is built on geometry and light (possible later worlds: Gothic tracery and rose windows, Japanese joinery and paper screens, Andalusian water gardens).
+
+- **The hub has its own character.** It is not Persian, or it stops feeling like neutral ground: calm, timeless, unhurried. The way a world shows itself there (a pool, a doorway, a window) is ours to design; take the idea of an in-between place from Lewis, not his wood, pools or rings.
+- **Water links to pillar 4.** Pools are a natural candidate for the passages: the courtyard pool in Persia could reflect the sky and also be a way back.
+- **Persia is the only world through Phase 1.** Multi-world work in Phase 1 is limited to the core split below and a grey-box hub with a single passage (milestone 1.6).
 
 ## Guiding principle: engine-independent core
 Everything that is *ideas* (patterns, tilings, architectural layouts) lives in a Python package and exports standard files. Engines are only renderers. Moving from web to Godot to Unreal then means rebuilding the renderer, not the world.
@@ -19,6 +27,10 @@ src/persian_light/ (Python) ──► web/public/assets/ (SVG, PNG, glTF, JSON) 
   tilings, Hankin stars,          glass textures, meshes,                     later: godot/, unreal/
   girih, muqarnas, layouts        room/zone layouts
 ```
+
+With more worlds coming, the core has two layers. A **world-agnostic layer** holds what every world shares: the layout format, exporters, the manifest, light-through-material data, and passages between spaces and worlds. **World grammars** plug into it; Hankin stars, girih, muqarnas and the Persian palettes are the first. The manifest and asset paths get a per-world namespace (e.g. `assets/persia/…`, `assets/hub/…`). Do this split before Persia grows much larger; it is cheap now and painful later.
+
+**Sound follows the same principle.** The core computes each space's acoustics from its layout (volume, surface materials, domes, niches) and exports them alongside the geometry: reverb parameters or generated impulse responses, plus where sound sources sit (fountains, channels, windcatchers). Renderers only play them back. Scales and modes for music are data in the core too, so a world's sound grammar travels with its visual one.
 
 ---
 
@@ -35,8 +47,8 @@ Goal: a small, connected, beautiful world in the browser, plus enough play-testi
 | 1.2 | Geometry core v1 | Port Hankin from the prototype; Archimedean tiling library; girih tiles + subdivision; exporters (SVG, glass PNG, JSON) with tests | M |
 | 1.3 | Renderer foundation | WebGPU renderer with WebGL fallback; sun/sky system; reusable "lit by glass" material; first-person + touch controls; performance budget (60 fps on M-series) | M |
 | 1.4 | Spaces | Glass Hall v2 (columns, carpets, polished floor) → Courtyard / chahar bagh with reflecting pool → Dome chamber (ring of windows) → Muqarnas iwan → Underground hammam/qanat | L |
-| 1.5 | Explainer layer | In-world drafting table; construction overlays and animations; build a pattern and watch it appear in the architecture | M |
-| 1.6 | Atmosphere and polish | Ambient audio (water, wind, footsteps), dust and particles, photo mode, loading/streaming between spaces | M |
+| 1.5 | Explainer layer | In-world drafting table; construction overlays and animations; build a pattern and watch it appear in the architecture. Music and poetry too: hear a dastgāh and see its intervals, try a phrase in it; find an inscription, hear it recited, see its meter scanned | M |
+| 1.6 | Sound, atmosphere and polish | Room acoustics from the core (reverb per space via Web Audio convolution); spatial ambient sound (water in channels and fountains, dripping in the qanat, wind through windcatchers, birds in the garden, footsteps that change with stone, carpet and tile); synthesized instruments that can play Persian intervals; dust and particles, photo mode, loading/streaming between spaces; a grey-box hub with one passage into Persia, so streaming is built for crossing between worlds from the start | M |
 
 **Muqarnas** needs its own generator (tiered cells on a 2D plan) and is the riskiest geometry; spike it early in 1.2 even if it ships in 1.4.
 
@@ -59,7 +71,8 @@ Goal: turn the world into a game with a core loop, using Godot 4 (text-based sce
 **Game-concept questions to answer during Phase 1**
 - Core loop: light puzzles (redirect, filter, time the sun)? Restoring broken glass by rediscovering its geometry? A wordless journey through spaces?
 - How much does the player *make* (patterns, glass) vs *find*?
-- Story or no story? Tone references: *The Witness*, *Journey*, *Monument Valley*, *Gris*.
+- Story or no story? Tone references: *The Witness*, *Journey*, *Monument Valley*, *Gris*. The hub-and-worlds frame gives structure without much story: each world can open the next, and the hub is where you return.
+- What does the player do in the hub, and what (if anything) do they carry between worlds?
 - Session length and scope a solo developer can realistically finish.
 
 ## Phase 3: Unreal (optional)
@@ -68,14 +81,19 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 ---
 
 ## Risks
-- **Scope creep**: the world is endlessly expandable. Each phase has an exit gate; add spaces only after the previous one is finished.
+- **Scope creep**: the world is endlessly expandable. Each phase has an exit gate; add spaces only after the previous one is finished. Multiple worlds multiply this: no second world starts before Persia passes its Phase 1 exit gate.
+- **Borrowing from Narnia**: the in-between place is an idea we take, not scenery we copy. Keep the hub's look and the way passages work our own.
 - **Muqarnas complexity**: spike early; fall back to simpler vaulting if needed.
-- **Cultural care**: draw from real precedent with respect; keep a reference log; consider review by someone with expertise in Persian architecture before anything public.
-- **Assets and licensing**: procedural or self-made assets only; reference photos are for study, never shipped.
+- **Cultural care**: draw from real precedent with respect; keep a reference log; consider review by someone with expertise in Persian architecture, and in Persian music, before anything public.
+- **Assets and licensing**: procedural or self-made assets only; reference photos are for study, never shipped. The same for sound: synthesized or self-recorded by default; any real recording or performance needs a licence or a collaborating musician. Poetry: the original Persian texts are public domain; use public-domain translations or our own.
+- **Audio performance**: convolution reverb and many spatial sources cost CPU; budget audio alongside the frame budget.
 - **Web performance**: volumetric light and dense geometry are expensive; keep a frame budget from 1.3 onward.
 
 ## References to collect
 - Buildings: Nasir al-Mulk (Shiraz), Sheikh Lotfollah and Darb-i Imam (Isfahan), Kashan merchant houses, Yazd windcatchers, Fin Garden
+- Acoustics: the Ali Qapu music room (its vase-shaped niches, traditionally said to tame echo); the echo under the main dome of the Shah (Imam) Mosque, Isfahan
+- Music: the dastgāh system and the radif; instruments (tar, setar, santur, kamancheh, ney, daf)
+- Poetry: Hafez and Saadi (both buried in Shiraz), Rumi; Persian quantitative meter (ʿarūż); inscriptions in the buildings above
 - Geometry: Lu & Steinhardt, *Science* 2007 (girih quasicrystals); Craig Kaplan on star patterns from polygons in contact; Jay Bonner, *Islamic Geometric Patterns* (2017); Eric Broug's construction books; the Topkapı and Takht-i Sulayman muqarnas plans
 
 ## Status
@@ -86,7 +104,9 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
 - 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 columns).
 
-## Next three actions
+## Next actions
 1. Finish Glass Hall v2: spiral columns with capitals, then tilework, carpets and the polished floor.
 2. Generalise the muqarnas plan to more cell shapes, ahead of the iwan space in 1.4.
-3. Start the game-concept notes (Phase 2 exit gate) while building 1.4.
+3. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
+4. Split the core into a world-agnostic layer and a Persian world grammar, with per-world asset namespaces (see Guiding principle).
+5. Sound spike: compute a reverb for the Glass Hall from its layout, play a test source through it in the browser, and measure the audio cost.

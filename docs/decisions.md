@@ -106,6 +106,19 @@
 - The muqarnas niche moves to the west wall's centre bay, turned to face east (`rotation_y` −90°), where a mihrab would be. Niche openings now account for rotation.
 - Not yet: spiral columns and capitals (plain cylinders meet four arches awkwardly at the top), tile patterns on the vaults, carpets, the polished floor.
 
+## 2026-11-27 — Worlds between worlds
+- Persia is the first of several worlds, reached from a shared in-between hub, inspired by the Wood between the Worlds in C. S. Lewis's *The Magician's Nephew*. Each later world gets its own generative idea (e.g. Gothic tracery, Japanese joinery, Andalusian water gardens).
+- The hub has its own, non-Persian character, so it reads as neutral ground. We take the idea of an in-between place, not Lewis's imagery; the hub's look and how passages work are our own design. Pools are a candidate for passages, tying into the water-and-reflection pillar.
+- The core splits into a world-agnostic layer (layout format, exporters, manifest, light data, passages) and per-world grammars; Hankin, girih, muqarnas and the Persian palettes are the first grammar. Assets and the manifest get per-world namespaces.
+- Scope: Persia is the only world through Phase 1. The only multi-world work in Phase 1 is the core split and a grey-box hub with one passage (milestone 1.6). No second world starts before Persia passes its Phase 1 exit gate.
+
+## 2026-11-27 — Sound as a fifth pillar
+- Sound joins light as a pillar: each space should sound like its shape and materials, and music and poetry are part of learning about the places.
+- Same core principle as the geometry: the Python core computes room acoustics from the layout (reverb parameters or impulse responses) and sound-source positions, and exports them; the web renderer plays them back with Web Audio (convolution reverb, spatial panning). Musical scales and modes are core data, so each world's sound grammar sits beside its visual one.
+- Milestone 1.6 becomes "Sound, atmosphere and polish" (acoustics, spatial ambience, synthesized instruments with Persian intervals). The explainer layer (1.5) covers the dastgāh system and poetry, including recitation and meter.
+- Assets: synthesized or self-recorded sound by default; real recordings only with a licence or a collaborating musician. Poetry from the public-domain Persian originals, in public-domain or our own translations.
+- First step: a spike computing a reverb for the Glass Hall from its layout.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
