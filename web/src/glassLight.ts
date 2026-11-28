@@ -37,8 +37,9 @@ export interface WallPlane {
 /** A round column standing on the floor: a vertical cylinder from y = 0 to `height`. */
 export interface Column {
   center: [number, number]; // plan [x, z]
-  radius: number;
+  radius: number; // the widest point; light is blocked by a cylinder this size
   height: number;
+  asset?: string | null; // a generated mesh to draw instead of a plain cylinder
 }
 
 /** The glass rectangle in wall coordinates (metres). */

@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
-import { GlassLight } from './glassLight';
+import { type Column, GlassLight } from './glassLight';
 import { buildRooms, type LayoutJSON, windowsOf } from './layout';
 import { LightShafts } from './shafts';
 import { FrameStats } from './stats';
@@ -158,6 +158,30 @@ for (const obj of layout.objects) {
     gltf.scene.position.set(...obj.position);
     gltf.scene.rotation.y = THREE.MathUtils.degToRad(obj.rotation_y);
     scene.add(gltf.scene);
+  });
+}
+
+// Columns with a generated mesh: one instanced draw per mesh, one instance per column.
+const columnsByAsset = new Map<string, Column[]>();
+for (const c of layout.columns) {
+  if (c.asset) columnsByAsset.set(c.asset, [...(columnsByAsset.get(c.asset) ?? []), c]);
+}
+for (const [id, columns] of columnsByAsset) {
+  const asset = assetById.get(id) as MeshAsset | undefined;
+  if (!asset) continue;
+  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
+    let source: THREE.Mesh | undefined;
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if (!source && o instanceof THREE.Mesh) source = o;
+    });
+    if (!source) return;
+    const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld);
+    const material = glassLight.material(vertexColor().rgb);
+    const instances = new THREE.InstancedMesh(geometry, material, columns.length);
+    const m = new THREE.Matrix4();
+    columns.forEach((c, i) => instances.setMatrixAt(i, m.makeTranslation(c.center[0], 0, c.center[1])));
+    scene.add(instances);
   });
 }
 

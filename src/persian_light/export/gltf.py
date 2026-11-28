@@ -33,7 +33,10 @@ def vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
     out = np.zeros_like(vertices)
     for k in range(3):
         np.add.at(out, faces[:, k], fn)
-    return out / np.linalg.norm(out, axis=1, keepdims=True)
+    length = np.linalg.norm(out, axis=1, keepdims=True)
+    # A vertex touching only zero-area triangles (where a surface tapers to a point) has no
+    # direction of its own; give it "up" rather than dividing by zero.
+    return np.where(length > 0, out / np.where(length > 0, length, 1.0), [0.0, 1.0, 0.0])
 
 
 def to_trimesh(mesh: Mesh) -> trimesh.Trimesh:

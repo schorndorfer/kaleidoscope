@@ -87,9 +87,9 @@ export function buildRooms(layout: LayoutJSON, light: GlassLight): THREE.Group {
       }
     }
   }
-  // Plain cylinders for now; Glass Hall v2 can swap in generated column meshes.
+  // Columns without a generated mesh are drawn as plain cylinders (see main.ts for the rest).
   const stoneMat = light.material(STONE);
-  for (const c of layout.columns) {
+  for (const c of layout.columns.filter((c) => !c.asset)) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(c.radius, c.radius, c.height, 32), stoneMat);
     mesh.position.set(c.center[0], c.height / 2, c.center[1]);
     group.add(mesh);

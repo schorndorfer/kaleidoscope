@@ -177,5 +177,12 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     assert set(walls[1]["openings"][0]["glass"]) == glass_ids
     ring = data["walkable"][0]["outer"]
     assert ring[0] != ring[-1]  # rings are not closed; renderers close them
-    assert {o["asset"] for o in data["objects"]} <= {a["id"] for a in manifest["assets"]}
-    assert len(data["columns"]) == 12 and set(data["columns"][0]) == {"center", "radius", "height"}
+    assets = {a["id"] for a in manifest["assets"]}
+    assert {o["asset"] for o in data["objects"]} <= assets
+    assert {c["asset"] for c in data["columns"]} <= assets
+    assert len(data["columns"]) == 12 and set(data["columns"][0]) == {
+        "center",
+        "radius",
+        "height",
+        "asset",
+    }

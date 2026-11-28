@@ -12,11 +12,18 @@ from typing import Any
 from shapely.geometry import box
 
 from persian_light import __version__
+from persian_light.columns import ColumnSpec, build_column
 from persian_light.export.glass import GlassDesign, render_glass
 from persian_light.export.gltf import write_glb
 from persian_light.export.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.girih import DEFAULT_ORDER, grow_patch
-from persian_light.layout import HALL_BAYS, HALL_VAULTS_ASSET, glass_hall
+from persian_light.layout import (
+    COLUMN_RADIUS,
+    HALL_BAYS,
+    HALL_COLUMN_ASSET,
+    HALL_VAULTS_ASSET,
+    glass_hall,
+)
 from persian_light.muqarnas import MuqarnasSpec, build_mesh
 from persian_light.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.tilings import TILINGS
@@ -151,6 +158,24 @@ def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def _build_columns(out_dir: Path) -> list[dict[str, Any]]:
+    spec = ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)
+    mesh = build_column(spec)
+    rel = f"columns/{HALL_COLUMN_ASSET}.glb"
+    write_glb(mesh, out_dir / rel)
+    return [
+        {
+            "id": HALL_COLUMN_ASSET,
+            "kind": "mesh",
+            "path": rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "params": asdict(spec),
+            "note": "y up; standing at the origin on the floor; drawn once per column",
+        }
+    ]
+
+
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
     layout = glass_hall(tuple(GLASS_PRESETS))
@@ -172,6 +197,7 @@ def build_assets(out_dir: Path) -> Path:
             + _build_girih_svgs(out_dir)
             + _build_muqarnas(out_dir)
             + _build_vaults(out_dir)
+            + _build_columns(out_dir)
             + _build_layouts(out_dir)
         ),
     }

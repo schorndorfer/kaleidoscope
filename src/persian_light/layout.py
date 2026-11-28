@@ -92,6 +92,7 @@ class Room:
     height: float  # flat-topped walls; with bays, the walls rise in arches to the vaults
     openings: dict[int, tuple[Opening, ...]] = field(default_factory=dict)  # by wall index
     bays: BayGrid | None = None  # vaulted bays; columns stand at the inner grid crossings
+    column_asset: str | None = None  # mesh for those columns
 
     def __post_init__(self) -> None:
         if not Polygon(self.floor).exterior.is_ccw:
@@ -152,8 +153,9 @@ class Column:
     """A round column standing on the floor, as a vertical cylinder (metres)."""
 
     center: Plan
-    radius: float
+    radius: float  # the widest point: renderers block light with a cylinder this size
     height: float
+    asset: str | None = None  # a generated column mesh to draw; a plain cylinder if None
 
     @property
     def footprint(self) -> Polygon:
@@ -187,7 +189,7 @@ class Layout:
         for room in self.rooms:
             if room.bays is not None:
                 g = room.bays
-                out += [Column(p, COLUMN_RADIUS, g.spring) for p in g.columns()]
+                out += [Column(p, COLUMN_RADIUS, g.spring, room.column_asset) for p in g.columns()]
         return out
 
     def walkable(self, margin: float = WALK_MARGIN) -> MultiPolygon:
@@ -228,7 +230,7 @@ class Layout:
                 for o in self.objects
             ],
             "columns": [
-                {"center": list(c.center), "radius": c.radius, "height": c.height}
+                {"center": list(c.center), "radius": c.radius, "height": c.height, "asset": c.asset}
                 for c in self.all_columns()
             ],
             "walkable": [
@@ -349,6 +351,7 @@ HALL_BAYS = BayGrid(
     spring=4.2,
 )
 HALL_VAULTS_ASSET = "glass-hall-vaults"
+HALL_COLUMN_ASSET = "glass-hall-column"
 
 
 def glass_hall(glass_ids: tuple[str, ...]) -> Layout:
@@ -370,6 +373,7 @@ def glass_hall(glass_ids: tuple[str, ...]) -> Layout:
         floor,
         plain.height,
         bays=HALL_BAYS,
+        column_asset=HALL_COLUMN_ASSET,
         openings={
             east: (_window_opening("hall-east-glass", GLASS_HALL_PANEL, glass_ids),),
             west: (

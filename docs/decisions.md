@@ -119,6 +119,12 @@
 - Assets: synthesized or self-recorded sound by default; real recordings only with a licence or a collaborating musician. Poetry from the public-domain Persian originals, in public-domain or our own translations.
 - First step: a spike computing a reverb for the Glass Hall from its layout.
 
+## 2026-11-27 — Spiral columns
+- `columns.py`: `ColumnSpec` and `build_column()`, after the spiral-fluted marble columns of Shiraz (Nasir al-Mulk, Vakil Mosque). Six flutes twist at 0.35 turns per metre; a square plinth and torus base; a capital that flares from the round shaft to a square block 0.66 m wide, so the 0.5 m arches springing in four directions land on it.
+- The shaft's widest point is exactly the column radius (0.3 m), so the light still treats each column as a cylinder of that radius and the shadows match.
+- Layouts name a column mesh (`Column.asset`, or `Room.column_asset` for bay columns); the viewer draws all columns of one mesh as a single `InstancedMesh`. Columns without a mesh are still plain cylinders.
+- The glTF exporter now gives vertices that touch only zero-area triangles an "up" normal instead of NaN (it happened at the tapering ends of the vault arches and at a duplicated ring).
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

@@ -1,0 +1,158 @@
+"""Spiral columns: a fluted shaft that twists as it rises, on a moulded base, under a capital.
+
+After the marble columns of Shiraz (Nasir al-Mulk's winter hall, the Vakil Mosque), whose
+shafts are carved with spiral flutes. The capital flares from the round shaft to a square
+impost block wide enough to receive the arches that spring from it in four directions.
+
+The column stands at the origin, on the floor, in plan coordinates (x, y on the floor,
+z up), like the muqarnas. Its shaft's cross-section is a circle with ``flutes`` shallow
+grooves: radius ``radius·(1 − depth·(1 + cos(k·(θ − twist(z)))) / 2)``, so the widest
+point is exactly ``radius`` and renderers can treat the column as a cylinder of that
+radius when it blocks light.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from persian_light.muqarnas import Mesh
+
+COLORS = {
+    "shaft": "#e9e1d3",  # pale marble
+    "base": "#cfc2ab",
+    "capital": "#d8ccb6",
+    "abacus": "#c98a7e",  # rose tile band where the arches land, matching the arches
+}
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    height: float = 4.2  # floor to the top of the capital: where the arches spring
+    radius: float = 0.3  # widest point of the shaft
+    flutes: int = 6
+    flute_depth: float = 0.12  # grooves cut this fraction of the radius deep
+    turns_per_metre: float = 0.35  # how fast the flutes spiral
+    base_height: float = 0.45
+    base_width: float = 0.78  # square plinth
+    capital_height: float = 0.5  # flared bell plus the square block on top
+    abacus_width: float = 0.66  # wider than the arches (0.5 m) so they land on it
+    abacus_height: float = 0.16
+
+    @property
+    def shaft_bottom(self) -> float:
+        return self.base_height
+
+    @property
+    def shaft_top(self) -> float:
+        return self.height - self.capital_height
+
+
+def shaft_radius(spec: ColumnSpec, theta: np.ndarray, z: np.ndarray) -> np.ndarray:
+    twist = 2 * math.pi * spec.turns_per_metre * (z - spec.shaft_bottom)
+    groove = (1 + np.cos(spec.flutes * (theta - twist))) / 2  # 1 at the groove centre
+    return spec.radius * (1 - spec.flute_depth * groove)
+
+
+class _Builder:
+    def __init__(self) -> None:
+        self.v: list[np.ndarray] = []
+        self.f: list[tuple[int, int, int]] = []
+        self.c: list[str] = []
+        self.parts: list[str] = []
+
+    def grid(self, pts: np.ndarray, part: str, outward: bool = True) -> None:
+        """A (rows, cols, 3) grid of points with columns wrapping around the axis; faces point
+        away from the axis (or up/down for horizontal rings, set by row order)."""
+        rows, cols, _ = pts.shape
+        base = len(self.v)
+        self.v.extend(pts.reshape(-1, 3))
+        self.c.extend([COLORS[part]] * (rows * cols))
+        for i in range(rows - 1):
+            for j in range(cols):
+                a = base + i * cols + j
+                b = base + i * cols + (j + 1) % cols
+                c, d = b + cols, a + cols
+                tris = ((a, b, c), (a, c, d)) if outward else ((a, c, b), (a, d, c))
+                self.f.extend(tris)
+                self.parts.extend([part, part])
+
+    def box(self, half: float, z0: float, z1: float, part: str) -> None:
+        """A square block centred on the axis, sides and top (the bottom is never seen)."""
+        corners = [(-half, -half), (half, -half), (half, half), (-half, half)]
+        for k in range(4):
+            (x0, y0), (x1, y1) = corners[k], corners[(k + 1) % 4]
+            quad = [(x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)]
+            self._quad(quad, part)
+        self._quad([(x, y, z1) for x, y in corners], part)
+
+    def _quad(self, quad: list[tuple[float, float, float]], part: str) -> None:
+        base = len(self.v)
+        self.v.extend(np.array(q, dtype=float) for q in quad)
+        self.c.extend([COLORS[part]] * 4)
+        self.f.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
+        self.parts.extend([part, part])
+
+    def build(self) -> Mesh:
+        def rgba(h: str) -> list[int]:
+            v = int(h[1:], 16)
+            return [(v >> 16) & 255, (v >> 8) & 255, v & 255, 255]
+
+        return Mesh(
+            np.array(self.v, dtype=float),
+            np.array(self.f, dtype=np.int64),
+            np.array([rgba(c) for c in self.c], dtype=np.uint8),
+            self.parts,
+        )
+
+
+def _lathe(profile: list[tuple[float, float]], segments: int) -> np.ndarray:
+    """Rings of (radius, z) swept around the axis: (len(profile), segments, 3)."""
+    theta = np.linspace(0, 2 * math.pi, segments, endpoint=False)
+    return np.array([[(r * math.cos(t), r * math.sin(t), z) for t in theta] for r, z in profile])
+
+
+def build_column(spec: ColumnSpec | None = None, segments: int = 48, rows: int = 64) -> Mesh:
+    s = spec or ColumnSpec()
+    b = _Builder()
+
+    # Base: a square plinth, then a round torus moulding up to the shaft.
+    plinth_top = s.base_height * 0.45
+    b.box(s.base_width / 2, 0.0, plinth_top, "base")
+    torus = [
+        (
+            s.radius * (1.18 + 0.12 * math.sin(math.pi * t)),
+            plinth_top + t * (s.base_height - plinth_top),
+        )
+        for t in np.linspace(0, 1, 9)
+    ]
+    b.grid(_lathe([(s.base_width / 2 * 0.98, plinth_top), *torus], segments), "base")
+    b.grid(_lathe([torus[-1], (s.radius, s.shaft_bottom)], segments), "base")
+
+    # Shaft: spiral flutes.
+    theta = np.linspace(0, 2 * math.pi, segments, endpoint=False)
+    zs = np.linspace(s.shaft_bottom, s.shaft_top, rows + 1)
+    tt, zz = np.meshgrid(theta, zs)
+    rr = shaft_radius(s, tt, zz)
+    b.grid(np.stack([rr * np.cos(tt), rr * np.sin(tt), zz], axis=-1), "shaft")
+
+    # Capital: a ring, then a bell flaring out toward the square block.
+    abacus_bottom = s.height - s.abacus_height
+    bell = [
+        (s.radius * (1.0 + 0.1 * math.sin(math.pi * t)), s.shaft_top + 0.08 * t)
+        for t in np.linspace(0, 1, 5)
+    ]
+    flare_top = s.abacus_width / 2 * 0.98
+    bell += [
+        (
+            s.radius + (flare_top - s.radius) * t**1.6,
+            s.shaft_top + 0.08 + t * (abacus_bottom - s.shaft_top - 0.08),
+        )
+        for t in np.linspace(0, 1, 9)[1:]
+    ]
+    b.grid(_lathe(bell, segments), "capital")  # bell[0] is the shaft-top ring
+    b.box(s.abacus_width / 2, abacus_bottom, s.height, "abacus")
+
+    return b.build()
