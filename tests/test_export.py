@@ -39,7 +39,7 @@ def glass():
 
 def test_glass_size_and_mode(glass):
     assert glass.mode == "RGBA"
-    assert glass.size == GLASS_HALL_PANEL.size_px == (1500, 550)
+    assert glass.size == GLASS_HALL_PANEL.size_px == (2800, 540)
 
 
 def test_glass_is_opaque_inside_windows_and_clear_outside(glass):
@@ -74,7 +74,7 @@ def test_girih_svg_layers():
 def test_girih_glass():
     img = render_glass(GLASS_HALL_PANEL, GlassDesign("girih", 54, "Kashan"), supersample=1)
     alpha = np.asarray(img.getchannel("A"))
-    assert img.size == (1500, 550)
+    assert img.size == (2800, 540)
     assert (alpha == 255).mean() > 0.4
     rgb = np.asarray(img.convert("RGB"))[alpha == 255] // 32  # coarse colour bins
     assert len(np.unique(rgb, axis=0)) >= 5  # ground, strap lead and several shapes

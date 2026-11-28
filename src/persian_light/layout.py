@@ -28,6 +28,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from persian_light.muqarnas import MuqarnasSpec, build_mesh, opening_outline
+from persian_light.vaults import BayGrid, arch_rise
 from persian_light.windows import GLASS_HALL_PANEL, GlassPanel
 
 Vec3 = tuple[float, float, float]
@@ -36,6 +37,7 @@ OpeningKind = Literal["window", "door", "niche"]
 
 # How close you may walk to a wall, in metres.
 WALK_MARGIN = 0.4
+COLUMN_RADIUS = 0.3
 
 
 @dataclass(frozen=True)
@@ -87,8 +89,9 @@ class Opening:
 class Room:
     id: str
     floor: tuple[Plan, ...]  # counter-clockwise outline (see module docstring)
-    height: float
+    height: float  # flat-topped walls; with bays, the walls rise in arches to the vaults
     openings: dict[int, tuple[Opening, ...]] = field(default_factory=dict)  # by wall index
+    bays: BayGrid | None = None  # vaulted bays; columns stand at the inner grid crossings
 
     def __post_init__(self) -> None:
         if not Polygon(self.floor).exterior.is_ccw:
@@ -111,6 +114,28 @@ class Room:
     def wall_length(self, index: int) -> float:
         (ax, az), (bx, bz) = self.walls()[index]
         return math.hypot(bx - ax, bz - az)
+
+    def wall_outline(self, index: int, samples: int = 16) -> tuple[tuple[float, float], ...]:
+        """The wall's shape in its own coordinates, counter-clockwise from bottom left.
+
+        Without bays it's a rectangle up to ``height``. With bays, the top follows the
+        pointed arch of each bay along the wall, up to where the vaults meet it.
+        """
+        half = self.wall_length(index) / 2
+        if self.bays is None:
+            return ((-half, 0.0), (half, 0.0), (half, self.height), (-half, self.height))
+        plane = self.wall_plane(index)
+        (ax, az), (bx, bz) = self.walls()[index]
+        lines = self.bays.xs if abs(az - bz) < 1e-9 else self.bays.zs  # grid lines crossing it
+        cross = sorted(
+            plane.to_wall((v, 0.0, az) if lines is self.bays.xs else (ax, 0.0, v))[0] for v in lines
+        )
+        top: list[tuple[float, float]] = []
+        for w0, w1 in zip(cross[:-1], cross[1:], strict=True):
+            mid, span = (w0 + w1) / 2, w1 - w0
+            for x in np.linspace(w0, w1, samples + 1)[: -1 if w1 < cross[-1] else None]:
+                top.append((float(x), self.bays.spring + arch_rise(span, float(x) - mid)))
+        return ((-half, 0.0), (half, 0.0), *[(round(x, 6), round(y, 6)) for x, y in top[::-1]])
 
 
 @dataclass(frozen=True)
@@ -150,11 +175,20 @@ class Layout:
     rooms: tuple[Room, ...]
     objects: tuple[PlacedMesh, ...] = ()
     views: tuple[View, ...] = ()
-    columns: tuple[Column, ...] = ()
+    columns: tuple[Column, ...] = ()  # free-standing; rooms with bays add their own
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
 
     def room(self, room_id: str) -> Room:
         return next(r for r in self.rooms if r.id == room_id)
+
+    def all_columns(self) -> list[Column]:
+        """Free-standing columns plus one at every inner crossing of each room's bays."""
+        out = list(self.columns)
+        for room in self.rooms:
+            if room.bays is not None:
+                g = room.bays
+                out += [Column(p, COLUMN_RADIUS, g.spring) for p in g.columns()]
+        return out
 
     def walkable(self, margin: float = WALK_MARGIN) -> MultiPolygon:
         """Where a visitor's eye may be, as plan polygons (x, z)."""
@@ -169,7 +203,7 @@ class Layout:
                     elif o.kind == "niche":
                         parts.append(_niche_floor(plane, o, margin))
         area = unary_union(parts)
-        blocked = [c.footprint for c in self.columns] + [Polygon(o) for o in self.obstacles]
+        blocked = [c.footprint for c in self.all_columns()] + [Polygon(o) for o in self.obstacles]
         for shape in blocked:
             area = area.difference(shape.buffer(margin))
         if isinstance(area, Polygon):
@@ -195,7 +229,7 @@ class Layout:
             ],
             "columns": [
                 {"center": list(c.center), "radius": c.radius, "height": c.height}
-                for c in self.columns
+                for c in self.all_columns()
             ],
             "walkable": [
                 {"outer": _ring(p.exterior.coords), "holes": [_ring(h.coords) for h in p.interiors]}
@@ -244,6 +278,7 @@ def _room_json(room: Room) -> dict[str, Any]:
             {
                 "id": f"{room.id}-wall-{i}",
                 "length": room.wall_length(i),
+                "outline": [list(p) for p in room.wall_outline(i)],
                 "plane": {
                     "origin": list(plane.origin),
                     "u": list(plane.u),
@@ -289,44 +324,73 @@ def _window_opening(id: str, panel: GlassPanel, glass: tuple[str, ...]) -> Openi
     return Opening(id, "window", outlines, glass=glass, panel=panel)
 
 
-def _niche_opening(id: str, spec: MuqarnasSpec, plane: WallPlane, centre: Vec3) -> Opening:
-    # The muqarnas mesh opens toward world -z with plan x along world x (see export/gltf.py);
-    # map its opening outline into this wall's coordinates.
+def _niche_opening(
+    id: str, spec: MuqarnasSpec, plane: WallPlane, centre: Vec3, rotation_y: float = 0.0
+) -> Opening:
+    # Unrotated, the muqarnas mesh opens toward world -z with its plan x along world x (see
+    # export/gltf.py). Turned by rotation_y about the vertical (as three.js does), plan x
+    # points along (cos θ, 0, -sin θ). Map its opening outline into this wall's coordinates.
+    t = math.radians(rotation_y)
+    along = np.array([math.cos(t), 0.0, -math.sin(t)])
     pts = []
     for x, h in opening_outline(build_mesh(spec)):
-        wx, wy = plane.to_wall((centre[0] + x, centre[1] + h, centre[2]))
+        p = np.asarray(centre) + x * along + np.array([0.0, h, 0.0])
+        wx, wy = plane.to_wall((float(p[0]), float(p[1]), float(p[2])))
         pts.append((round(wx, 6), round(wy, 6)))
     return Opening(id, "niche", (tuple(pts),), depth=spec.radius)
 
 
+# The Glass Hall's bays: 7 along the hall (north-south) by 3 across, after the winter hall of
+# Nasir al-Mulk, whose two rows of six columns divide it the same way. Dimensions are
+# estimates (about 28 × 13 m); the sources we found don't give them.
+HALL_BAYS = BayGrid(
+    xs=(-6.5, -6.5 + 13 / 3, 6.5 - 13 / 3, 6.5),
+    zs=tuple(-14.0 + 4.0 * i for i in range(8)),
+    spring=4.2,
+)
+HALL_VAULTS_ASSET = "glass-hall-vaults"
+
+
 def glass_hall(glass_ids: tuple[str, ...]) -> Layout:
-    """The Glass Hall: the prototype's 20 × 12 m hall, 7 m high, with three arched windows in
-    the south wall, a row of four columns in front of them, and the muqarnas niche set into
-    the north wall, facing the glass."""
-    room = Room("hall", floor=((-10, -6), (10, -6), (10, 6), (-10, 6)), height=7.0)
-    south, north = 0, 2
+    """The Glass Hall, after the western (winter) shabestan of Nasir al-Mulk in Shiraz.
+
+    A long hall of 7 × 3 vaulted bays on two rows of six columns. Its long east wall holds
+    seven orosi doors of stained glass, so the light performs in the morning, sweeping
+    across the floor as the sun climbs. The muqarnas niche is set into the west wall,
+    facing the glass, where a mihrab would be.
+    """
+    floor = ((-6.5, -14.0), (6.5, -14.0), (6.5, 14.0), (-6.5, 14.0))
+    east, west = 1, 3  # walls run south, east, north, west around the outline
     spec = MuqarnasSpec()
-    niche_at: Vec3 = (0.0, 0.0, 6.0)
+    niche_at: Vec3 = (-6.5, 0.0, 0.0)
+    niche_turn = -90.0  # turns the niche's opening from -z to +x: east, into the hall
+    plain = Room("hall", floor, HALL_BAYS.crown(), bays=HALL_BAYS)
     room = Room(
-        room.id,
-        room.floor,
-        room.height,
+        plain.id,
+        floor,
+        plain.height,
+        bays=HALL_BAYS,
         openings={
-            south: (_window_opening("hall-south-glass", GLASS_HALL_PANEL, glass_ids),),
-            north: (_niche_opening("hall-north-niche", spec, room.wall_plane(north), niche_at),),
+            east: (_window_opening("hall-east-glass", GLASS_HALL_PANEL, glass_ids),),
+            west: (
+                _niche_opening(
+                    "hall-west-niche", spec, plain.wall_plane(west), niche_at, niche_turn
+                ),
+            ),
         },
     )
     return Layout(
         id="glass-hall",
         name="The Glass Hall",
         rooms=(room,),
-        objects=(PlacedMesh("muqarnas-niche", niche_at),),
-        # A row of columns parallel to the glass, as in the Nasir al-Mulk winter hall: they
-        # stand in the coloured light and cast long shadows across it.
-        columns=tuple(Column((x, -2.5), 0.3, room.height) for x in (-7.5, -2.5, 2.5, 7.5)),
+        objects=(
+            PlacedMesh("muqarnas-niche", niche_at, niche_turn),
+            PlacedMesh(HALL_VAULTS_ASSET, (0.0, 0.0, 0.0)),
+        ),
         views=(
-            View("glass", "Glass", (1.5, 1.6, 4.0), (0.0, 2.6, -6.0)),
-            View("muqarnas", "Muqarnas", (1.4, 1.6, 1.4), (0.0, 3.6, 6.6)),
-            View("looking-up", "Look up", (0.2, 1.6, 5.4), (0.0, 5.6, 7.1)),
+            View("glass", "Glass", (-4.0, 1.6, -6.0), (6.5, 2.4, -1.0)),
+            View("muqarnas", "Muqarnas", (-3.4, 1.6, 0.8), (-6.6, 3.6, 0.0)),
+            View("looking-up", "Look up", (-7.0, 1.6, 0.2), (-7.6, 5.6, 0.0)),
+            View("vaults", "Vaults", (0.0, 1.6, 9.0), (0.0, 7.0, 2.0)),
         ),
     )

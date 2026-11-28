@@ -16,10 +16,11 @@ from persian_light.export.glass import GlassDesign, render_glass
 from persian_light.export.gltf import write_glb
 from persian_light.export.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.girih import DEFAULT_ORDER, grow_patch
-from persian_light.layout import glass_hall
+from persian_light.layout import HALL_BAYS, HALL_VAULTS_ASSET, glass_hall
 from persian_light.muqarnas import MuqarnasSpec, build_mesh
 from persian_light.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.tilings import TILINGS
+from persian_light.vaults import build_vaults
 from persian_light.windows import GLASS_HALL_PANEL
 
 DEFAULT_OUT = Path("web/public/assets")
@@ -133,6 +134,23 @@ def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
+    mesh = build_vaults(HALL_BAYS)
+    rel = f"vaults/{HALL_VAULTS_ASSET}.glb"
+    write_glb(mesh, out_dir / rel)
+    return [
+        {
+            "id": HALL_VAULTS_ASSET,
+            "kind": "mesh",
+            "path": rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "params": {"bays": len(HALL_BAYS.bays()), "spring": HALL_BAYS.spring},
+            "note": "world coordinates: place at the origin",
+        }
+    ]
+
+
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
     layout = glass_hall(tuple(GLASS_PRESETS))
@@ -153,6 +171,7 @@ def build_assets(out_dir: Path) -> Path:
             + _build_svgs(out_dir)
             + _build_girih_svgs(out_dir)
             + _build_muqarnas(out_dir)
+            + _build_vaults(out_dir)
             + _build_layouts(out_dir)
         ),
     }

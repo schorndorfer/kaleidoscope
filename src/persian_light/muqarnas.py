@@ -159,7 +159,7 @@ class Mesh:
     vertices: Array  # (n, 3)
     faces: np.ndarray  # (m, 3) int
     colors: np.ndarray  # (n, 4) uint8, sRGB
-    face_parts: list[PartName]
+    face_parts: list[str]  # PartName for muqarnas; other generators use their own names
 
 
 class _Builder:
@@ -167,7 +167,7 @@ class _Builder:
         self.v: list[Array] = []
         self.f: list[tuple[int, int, int]] = []
         self.c: list[str] = []
-        self.parts: list[PartName] = []
+        self.parts: list[str] = []
 
     def add(
         self, verts: Array, tris: list[tuple[int, int, int]], color: str, part: PartName, facing

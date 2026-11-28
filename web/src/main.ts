@@ -91,8 +91,10 @@ walker.walkable = layout.walkable;
 // Time of day and date drive the sun. URL overrides (?t=8.5&day=355) make views repeatable.
 const query = new URLSearchParams(location.search);
 const clock = {
-  hour: Number(query.get('t') ?? 8.5),
-  day: Number(query.get('day') ?? 355), // 21 Dec: low winter sun reaches deep into the hall
+  // 9:30 on 21 Dec: the hall's glass faces east, and like Nasir al-Mulk's winter hall it
+  // performs in the morning, when the low sun reaches deep inside.
+  hour: Number(query.get('t') ?? 9.5),
+  day: Number(query.get('day') ?? 355),
   playing: false,
 };
 const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun

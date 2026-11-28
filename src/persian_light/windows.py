@@ -75,11 +75,13 @@ class GlassPanel:
         )
 
 
-# The prototype's south wall: three 4 m arches, sills at 1.2 m, springline at 3.6 m.
+# The Glass Hall's east wall (28 m, wall x = world z): seven orosi doors, one per bay, as in
+# the winter hall of Nasir al-Mulk. Each is 2.8 m wide, from just above the floor, with a
+# pointed head; dimensions are estimates.
 GLASS_HALL_PANEL = GlassPanel(
-    x0=-7.5,
-    x1=7.5,
-    y0=1.0,
-    y1=6.5,
-    windows=tuple(ArchWindow(x, 1.2, 4.0, 3.6) for x in (-5.0, 0.0, 5.0)),
+    x0=-14.0,
+    x1=14.0,
+    y0=0.0,
+    y1=5.4,
+    windows=tuple(ArchWindow(-12.0 + 4.0 * i, 0.15, 2.8, 3.3) for i in range(7)),
 )
