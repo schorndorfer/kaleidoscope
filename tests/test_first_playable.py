@@ -105,3 +105,29 @@ def test_the_puzzle_json_names_what_the_viewer_needs(play):
     walkable = play.walkable()
     for vid in ("broken", "inscription"):
         assert walkable.contains(Point(views[vid].eye[0], views[vid].eye[2])), vid
+
+
+def test_the_kaleidoscope_lies_on_the_hammam_pools_rim_within_reach(play):
+    x, y, z = fp.kaleidoscope_position(play)
+    hammam = play.room("hammam")
+    assert hammam.polygon.contains(Point(x, z))
+    pool = next(p for p in play.pools if p.base == hammam.level and p.width == p.length)
+    assert pool.footprint.contains(Point(x, z)) and y == pytest.approx(
+        pool.base + pool.rim_height + 0.04
+    )
+    # You can stand close enough to take it.
+    walkable = play.walkable()
+    reach = Point(x, z).buffer(fp.KALEIDOSCOPE_REACH * 0.9)
+    assert walkable.intersection(reach).area > 0.5
+    assert fp.puzzle_json(play)["kaleidoscope"]["position"] == [x, y, z]
+
+
+def test_the_kaleidoscope_sees_by_the_sun_on_the_east_glass_only_in_the_morning(play):
+    for day in (355, 80, 172):
+        mornings = [
+            h for h in np.arange(5, 19, 0.25) if fp.sun_on_shards(play, sun_direction(h, day))
+        ]
+        assert mornings, day
+        assert max(mornings) < 12 and min(mornings) > 5  # after sunrise, before noon
+    # The inscription's moment is inside the time the kaleidoscope works.
+    assert fp.sun_on_shards(play, sun_direction(7.75, 355))

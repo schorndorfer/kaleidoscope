@@ -42,6 +42,8 @@ export class Walker {
    * current one). Unset, the floor is at 0 everywhere. */
   floorAt: ((x: number, z: number) => number | null) | null = null;
   private floor = 0;
+  /** No walking or looking (e.g. while looking through an instrument). */
+  paused = false;
   /** Called the first time the user moves or looks, e.g. to hide a hint. */
   onFirstInput: (() => void) | null = null;
 
@@ -92,7 +94,8 @@ export class Walker {
     const k = this.keys;
     let forward = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     let right = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    if (this.stick) {
+    if (this.paused) forward = right = 0;
+    if (this.stick && !this.paused) {
       forward -= this.stick.dy / JOYSTICK_RADIUS;
       right += this.stick.dx / JOYSTICK_RADIUS;
     }
@@ -138,7 +141,7 @@ export class Walker {
   }
 
   private down(e: PointerEvent, surface: HTMLElement): void {
-    if (e.button > 0) return; // left button, touch or pen only
+    if (e.button > 0 || this.paused) return; // left button, touch or pen only
     try {
       surface.setPointerCapture(e.pointerId); // keep receiving moves outside the canvas
     } catch {

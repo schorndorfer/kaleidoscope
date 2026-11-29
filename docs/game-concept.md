@@ -3,7 +3,7 @@
 *Draft, 28 Nov 2026. This is the one-page concept for the Phase 1 exit gate (the gate into Phase 2). Test it in the Phase 1 spaces before committing.*
 
 ## Pitch
-A first-person exploration game where you learn to read a world. Persian halls, gardens and domes are full of light, pattern, sound and verse you can't understand yet. As you understand them, you can restore the broken glass and choose the hour, and the spaces come alive and open the way on. No keys, no inventory: the only thing you collect is understanding.
+A first-person exploration game where you learn to read a world. Persian halls, gardens and domes are full of light, pattern, sound and verse you can't understand yet. As you understand them, you can restore the broken glass and choose the hour, and the spaces come alive and open the way on. No keys: the only things you carry are understanding and a few instruments you learn to use (a kaleidoscope, an astrolabe), never tokens that unlock doors.
 
 ## Core loop
 **Explore → notice → learn → apply → the space performs → the way opens.**
@@ -15,7 +15,7 @@ A first-person exploration game where you learn to read a world. Persian halls, 
 5. **The way opens** to the next space.
 
 ## Main verbs
-- **The glass.** Windows are broken or dark. Shards and surviving fragments show part of the design. You work out the rest (symmetry, contact angle, tiling), and the window comes back from the core's generators. The puzzle is the real geometry, not a stand-in for it. Restored glass changes the light, and the light is usually what solves the space.
+- **The glass, through the kaleidoscope.** Windows are broken or dark; shards show part of the design. You repair them with a kaleidoscope found elsewhere in the world, and it works only with the sun: while sunlight comes through the broken window, you look through its eyepiece at the lit shards. Its symmetry sets the mirrors, its angle shapes the star they form, and when both are right the view becomes the whole design and the window comes back from the core's generators. The puzzle is the real geometry, not a stand-in for it, and it ties the glass to time: an east window can only be mended in the morning. Restored glass changes the light, and the light is usually what solves the space.
 - **The astrolabe.** You can't move the sun freely; you set the hour and day of the year with an astrolabe, a real Persian instrument you learn to use as you play. Each space has moments when it performs, fixed by which way it faces and the season (a winter-morning beam across the Glass Hall, stars of light on the hammam's pool at summer noon). The sun system from milestone 1.3 is the engine.
 
 **Later verbs** (after the first two are proven): routing light into dark spaces with mirror mosaic (āyneh-kāri) and still water; acoustic puzzles (finding where the dome answers, tuning a room by opening niches, playing a phrase in the right dastgāh, completing a verse by its meter).
@@ -58,6 +58,17 @@ What this answers for the open questions: recognise-and-choose is too easy to br
 
 ## References
 *Riven* and *Outer Wilds* (knowledge-gated progression), *The Witness* (the environment teaches), *Journey* (wordless and emotional), *Monument Valley* (short, crafted, finishable chapters), *Townscaper* (the drafting-table mode).
+
+### Next version: the kaleidoscope (pl-kss.3)
+Decided 29 Nov 2026, after the first play: the player expected to handle the glass, and picking from a list could be brute-forced. The kaleidoscope lies in the hammam, so the hall's puzzle sends you down the stair first. It's carried (instruments are allowed; keys never are). It works whenever sunlight is on the broken window's shards (mornings, for the east glass); the inscription stays the precise moment to find. Using it is a round, mirrored view through the eyepiece of the sunlit shards.
+
+Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the first version). Take it from the rim of the hammam's pool (E), carry it to the hall, and look through it (K) at the broken window. Scrolling turns the mirrors (6- to 12-fold) and dragging turns the angle. The window comes back only when both are right and the sun is on the glass; in the afternoon the view is dark ("There is no sun on this window now").
+
+**Notes from building it** (not yet played fresh):
+- **It looks like a kaleidoscope and feels like one.** The mirrored view of the sunlit glass is the most beautiful thing in the playable so far, and the trip to the hammam and back gives the hall's puzzle a shape.
+- **Every setting looks good,** so the view itself doesn't say "wrong". The tell is a shard: only where the kaleidoscope points at one does a near miss break the mirrored image. Next tweak: say so in the space, or darken the view away from the shards so players aim at them.
+- **It can still be brute-forced** (4 symmetries × a drag through the angles), though it's slower and more embodied than a list. Whether that matters is for the play-test.
+- **Knowing the time matters twice now**: mornings to mend the glass, the half-hour after 7:30 at the solstice to find the panel.
 
 ## Open questions
 - Can the astrolabe set any time and date, or only those you've learned or observed?

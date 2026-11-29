@@ -418,6 +418,14 @@ if (layout.puzzle) {
       inscriptionTexture: tex,
       showGlass: (id) => showGlass(index, id),
       scene,
+      panel: windows[index].opening.panel,
+      glassUrl: (id) => {
+        const glass = assetById.get(id) as GlassAsset | undefined;
+        return glass && `/assets/${glass.path}`;
+      },
+      kaleidoscope: !query.has('buttons'), // ?buttons: the first version's panel of choices
+      pause: (on) => (walker.paused = on),
+      inZone: (x, z) => glassLight.zoneAt(x, z) === zone,
     });
   }
 }
@@ -505,6 +513,7 @@ renderer.setAnimationLoop((now) => {
     updateSun();
   }
   walker.update(dt);
+  puzzle?.frame(camera, sunDir, glassLight.strength.value);
   if (adapt) adaptExposure(dt);
   sound?.update(camera);
   // No sun, no shafts: skip the pass at night.

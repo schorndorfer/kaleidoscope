@@ -247,6 +247,13 @@
 - The arch was chosen by search: the middle-south arches' light on the west wall falls in the niche or behind columns; the southernmost lights the wall just south of the niche.
 - Not yet: a real astrolabe (the time and date sliders stand in), a real inscription (needs a source and a reviewer), the "way opens" doing anything beyond a message.
 
+## 2026-11-29 — The kaleidoscope
+- The player's design for the glass verb: a kaleidoscope found in the hammam repairs the broken window, but only while the sun is on its shards. Decided with the player: it lies on the hammam pool's rim; instruments may be carried but keys never (the concept's rule changed); it works whenever the sun is on the glass (east glass: mornings); using it is a view through the eyepiece.
+- The eyepiece is drawn on a 2D canvas over the scene, as kaleidoscopes are drawn: a 180°/n wedge of the glass at the aim point, repeated 2n times with every other copy mirrored. Its source is the candidate design for the current settings with the shards set in (the same 16 textures as the first version), so a wrong angle breaks the image where a shard is. The window itself changes only when the settings are right: the repair is the reward. The angle is continuous, and its nearest candidate counts, so within 5° of the right angle is right.
+- "Sun on the shards" means the sun in front of the east glass and over 4° up (where the viewer's sun strength passes one half): `first_playable.sun_on_shards`, tested for three seasons.
+- The walker pauses while the eyepiece is up, so dragging turns the angle instead of the view.
+- Not yet: a cue that the shards are where to look; the astrolabe as a found instrument; the pickup is a proximity prompt, not a hand.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

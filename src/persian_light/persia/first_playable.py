@@ -8,6 +8,12 @@ wrong one shows where it fails to meet them. Restored, the window's light reache
 wall beside the niche only on winter mornings, for about half an hour after 7:30 at the
 solstice, and there it shows a hidden panel: the stand-in for an inscription.
 
+In the second version (pl-kss.3) the window is mended with a kaleidoscope that lies on the
+rim of the hammam's pool: carried up to the hall, it works only while the sun is on the
+broken window's shards. Through its eyepiece the shards are mirrored round; its symmetry
+sets the mirrors and its angle shapes the star, and the window comes back when both are
+right.
+
 The puzzle is its own layout (``first-playable``): the connected spaces with that one arch
 split off the hall's glass as a separate pane. The normal world is unchanged.
 """
@@ -26,6 +32,7 @@ from persian_light.core.layout import Layout, Room, Vec3, View, window_opening
 from persian_light.core.panels import GlassPanel
 from persian_light.core.sunlight import lit_through
 from persian_light.persia.glass import GlassDesign
+from persian_light.persia.hammam import LEVEL as HAMMAM_LEVEL
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
 LAYOUT_ID = "first-playable"
@@ -210,6 +217,27 @@ def inscription_lit(layout: Layout, sun: Vec3) -> bool:
     return lit_through((x + 0.02, y, z), sun, hall.wall_plane(HALL_EAST), arch, columns)
 
 
+# The sun must stand this high for the kaleidoscope to see by it: where the viewer's sun
+# strength passes one half (it ramps up over the first 8° above the horizon).
+SEEING_ELEVATION = 4.0
+KALEIDOSCOPE_REACH = 1.6  # how close you must stand to take it, m (in plan)
+
+
+def kaleidoscope_position(layout: Layout) -> Vec3:
+    """Where the kaleidoscope lies: on the south rim of the hammam's pool, at its middle."""
+    pool = next(p for p in layout.pools if p.base == HAMMAM_LEVEL and p.width == p.length)
+    x, z = pool.center
+    rim_middle = z - pool.length / 2 - pool.rim_width / 2
+    return (x, pool.base + pool.rim_height + 0.04, rim_middle)
+
+
+def sun_on_shards(layout: Layout, sun: Vec3) -> bool:
+    """Is the sun on the broken window, high enough to see by? (The east glass: mornings.)"""
+    n = layout.room("hall").wall_plane(HALL_EAST).normal
+    facing = sun[0] * n[0] + sun[1] * n[1] + sun[2] * n[2]
+    return facing < -0.02 and math.degrees(math.asin(sun[1])) > SEEING_ELEVATION
+
+
 def puzzle_json(layout: Layout) -> dict[str, Any]:
     """What the viewer needs to run the puzzle."""
     hall = layout.room("hall")
@@ -233,6 +261,11 @@ def puzzle_json(layout: Layout) -> dict[str, Any]:
             "normal": list(west.normal),
             "u": list(west.u),
             "size": list(INSCRIPTION_SIZE),
+        },
+        "kaleidoscope": {
+            "position": list(kaleidoscope_position(layout)),
+            "reach": KALEIDOSCOPE_REACH,
+            "seeing_elevation": SEEING_ELEVATION,
         },
         "hint": "One window is broken; its shards still hold its pattern.",
         "solved": "The light finds what was hidden. The way opens.",

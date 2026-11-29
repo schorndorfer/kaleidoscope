@@ -5,9 +5,16 @@
 // and contact angle restores the window; the panel then shows wherever that window's light
 // falls on it, and the puzzle is solved when its light reaches the panel's centre. That
 // test is the same one the shaders run (and the core's, in core/sunlight.py).
+//
+// Two ways to restore it. The kaleidoscope (pl-kss.3, the default): it lies on the rim of
+// the hammam's pool; take it (E), carry it up to the hall, and look through it (K) at the
+// broken window while the sun is on its shards. Scrolling turns its mirrors (the
+// symmetry), dragging turns its angle; the window comes back when both are right. Or, with
+// ?buttons, the first version's panel of choices (pl-kss.1), kept for comparison.
 import * as THREE from 'three/webgpu';
 import { dot, mix, texture, uniform, vec3 } from 'three/tsl';
-import type { Column, GlassLight, WallPlane } from './glassLight';
+import type { Column, GlassLight, PanelRect, WallPlane } from './glassLight';
+import { Eyepiece, SYMMETRIES } from './kaleidoscope';
 
 type XY = [number, number];
 type Vec3 = [number, number, number];
@@ -18,6 +25,7 @@ export interface PuzzleJSON {
   symmetries: Array<{ points: number; tiling: string; candidates: Array<{ angle: number; asset: string }> }>;
   arch: XY[]; // the broken arch, in its wall's coordinates
   inscription: { asset: string; center: Vec3; normal: Vec3; u: Vec3; size: [number, number] };
+  kaleidoscope?: { position: Vec3; reach: number; seeing_elevation: number };
   hint: string;
   solved: string;
 }
@@ -31,7 +39,19 @@ export interface PuzzleContext {
   inscriptionTexture: THREE.Texture;
   showGlass: (asset: string) => void;
   scene: THREE.Scene;
+  panel: PanelRect; // the broken window's glass rectangle, in its wall's coordinates
+  glassUrl: (asset: string) => string | undefined; // a glass asset's image
+  kaleidoscope: boolean; // restore it with the kaleidoscope (else the panel of choices)
+  pause: (paused: boolean) => void; // stop walking and looking while the eyepiece is up
+  inZone: (x: number, z: number) => boolean; // a point in the broken window's room
 }
+
+// The kaleidoscope's angle runs over this range as you drag (degrees per pixel below); the
+// glass it shows is the candidate nearest that angle, so being within 5° of the right one
+// is right (the candidates are 10° apart).
+const ANGLE_RANGE: [number, number] = [36, 86];
+const DEGREES_PER_PIXEL = 0.08;
+const VIEW_RADIUS_M = 0.55; // how much glass the eyepiece takes in
 
 export class Puzzle {
   private readonly ctx: PuzzleContext;
@@ -41,6 +61,16 @@ export class Puzzle {
   private readonly angles: HTMLElement;
   private chosen: string | null = null;
   private done = false;
+  // The kaleidoscope.
+  private readonly status: HTMLElement;
+  private readonly action: HTMLButtonElement;
+  private readonly tube: THREE.Object3D | null = null;
+  private eyepiece: Eyepiece | null = null;
+  private carried = false;
+  private mirrors = 1; // index into SYMMETRIES
+  private angle = 50;
+  private readonly images = new Map<string, HTMLImageElement>();
+  private near = false;
 
   constructor(ctx: PuzzleContext) {
     this.ctx = ctx;
@@ -49,6 +79,12 @@ export class Puzzle {
     this.panel.setAttribute('aria-label', 'The broken window');
     const hint = document.createElement('p');
     hint.textContent = ctx.puzzle.hint;
+    this.status = document.createElement('p');
+    this.status.className = 'status';
+    this.action = document.createElement('button');
+    this.action.hidden = true;
+    this.action.addEventListener('click', () => this.act());
+    const useKaleidoscope = ctx.kaleidoscope && !!ctx.puzzle.kaleidoscope;
     const symmetries = document.createElement('div');
     symmetries.className = 'choices';
     symmetries.setAttribute('role', 'group');
@@ -69,9 +105,129 @@ export class Puzzle {
     this.angles.setAttribute('aria-label', 'Contact angle');
     this.message = document.createElement('p');
     this.message.className = 'message';
-    this.panel.append(hint, symmetries, this.angles, this.message);
+    if (useKaleidoscope) {
+      this.panel.append(hint, this.status, this.action, this.message);
+      this.tube = this.kaleidoscopeMesh();
+      ctx.scene.add(this.tube);
+      this.eyepiece = new Eyepiece(
+        (step) => this.turnMirrors(step),
+        (dx) => (this.angle = THREE.MathUtils.clamp(this.angle + dx * DEGREES_PER_PIXEL, ...ANGLE_RANGE)),
+        () => this.look(false),
+      );
+      addEventListener('keydown', (e) => {
+        if (e.code === 'KeyE' && this.near && !this.carried) this.take();
+        else if (e.code === 'KeyK' && this.carried) this.look(!this.eyepiece!.open);
+        else if (e.code === 'Escape' && this.eyepiece!.open) this.look(false);
+      });
+    } else {
+      this.panel.append(hint, symmetries, this.angles, this.message);
+    }
     document.body.append(this.panel);
     ctx.scene.add(this.inscriptionMesh());
+  }
+
+  /** A brass tube lying on the hammam pool's rim, with a faint glint so it can be found in
+   * the dark. */
+  private kaleidoscopeMesh(): THREE.Object3D {
+    const { light, puzzle } = this.ctx;
+    const brass = new THREE.Color('#b08a3e');
+    const mat = new THREE.MeshBasicNodeMaterial();
+    mat.colorNode = light.lit(brass).add(vec3(brass.r, brass.g, brass.b).mul(0.12));
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.34, 24).rotateZ(Math.PI / 2), mat);
+    tube.position.set(...puzzle.kaleidoscope!.position);
+    tube.rotation.y = 0.4;
+    return tube;
+  }
+
+  private act(): void {
+    if (!this.carried && this.near) this.take();
+    else if (this.carried) this.look(!this.eyepiece!.open);
+  }
+
+  private take(): void {
+    this.carried = true;
+    this.tube!.visible = false;
+    // The glass it can show: every candidate (each has the shards set in it).
+    for (const s of this.ctx.puzzle.symmetries) {
+      for (const c of s.candidates) this.image(c.asset);
+    }
+  }
+
+  private look(on: boolean): void {
+    if (!this.eyepiece) return;
+    this.eyepiece.open = on;
+    this.ctx.pause(on);
+  }
+
+  private turnMirrors(step: number): void {
+    this.mirrors = (this.mirrors + step + SYMMETRIES.length) % SYMMETRIES.length;
+  }
+
+  private image(asset: string): HTMLImageElement | undefined {
+    let img = this.images.get(asset);
+    if (!img) {
+      const url = this.ctx.glassUrl(asset);
+      if (!url) return undefined;
+      img = new Image();
+      img.src = url;
+      this.images.set(asset, img);
+    }
+    return img.complete && img.naturalWidth > 0 ? img : undefined;
+  }
+
+  /** The candidate the kaleidoscope's settings pick: its symmetry, and the angle nearest. */
+  private setting(): string {
+    const points = SYMMETRIES[this.mirrors];
+    const s = this.ctx.puzzle.symmetries.find((x) => x.points === points)!;
+    let best = s.candidates[0];
+    for (const c of s.candidates) if (Math.abs(c.angle - this.angle) < Math.abs(best.angle - this.angle)) best = c;
+    return best.asset;
+  }
+
+  /** Call every frame: taking the kaleidoscope when near it, and the eyepiece's view. */
+  frame(camera: THREE.Camera, sun: THREE.Vector3, strength: number): void {
+    const k = this.ctx.puzzle.kaleidoscope;
+    if (!this.eyepiece || !k) return;
+    const p = camera.position;
+    const [kx, ky, kz] = k.position;
+    this.near = !this.carried && Math.hypot(p.x - kx, p.z - kz) < k.reach && Math.abs(p.y - ky) < 2.5;
+    this.action.hidden = !(this.near || this.carried);
+    this.action.textContent = this.carried
+      ? this.eyepiece.open
+        ? 'Put the kaleidoscope down (K)'
+        : 'Look through the kaleidoscope (K)'
+      : 'Take the kaleidoscope (E)';
+    this.status.textContent = this.carried ? 'You carry a kaleidoscope.' : this.near ? 'A kaleidoscope lies on the rim of the pool.' : '';
+    if (this.eyepiece.open) this.eyepiece.draw(this.view(camera, sun, strength), SYMMETRIES[this.mirrors], this.angle);
+  }
+
+  /** What the eyepiece shows: the broken window's glass where the kaleidoscope points, if it
+   * points at it from inside the hall; lit only while the sun is on the glass. */
+  private view(camera: THREE.Camera, sun: THREE.Vector3, strength: number): import('./kaleidoscope').EyepieceView {
+    const { plane, panel, puzzle } = this.ctx;
+    const none = (message: string) => ({ image: null, x: 0, y: 0, radius: 1, lit: false, message });
+    const o = new THREE.Vector3(...plane.origin);
+    const n = new THREE.Vector3(...plane.normal);
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const towards = dir.dot(n);
+    const eye = camera.position;
+    if (!this.ctx.inZone(eye.x, eye.z) || towards > -0.2) return none('Nothing but a blur of colour. It wants glass to look at.');
+    const t = o.clone().sub(eye).dot(n) / towards;
+    const q = eye.clone().addScaledVector(dir, t).sub(o);
+    const x = q.dot(new THREE.Vector3(...plane.u));
+    const y = q.dot(new THREE.Vector3(...plane.v));
+    if (!inRing(puzzle.arch, x, y)) return none('Whole glass, already in its pattern. Look for the broken window.');
+    const asset = this.done || this.chosen === puzzle.target ? puzzle.target : this.setting();
+    const image = this.image(asset) ?? null;
+    const lit = sun.dot(n) < -0.02 && strength >= 0.5;
+    if (!image) return { ...none('…'), lit };
+    const ppm = image.naturalWidth / (panel.x1 - panel.x0);
+    const view = { image, x: (x - panel.x0) * ppm, y: (panel.y1 - y) * ppm, radius: VIEW_RADIUS_M * ppm, lit, message: '' };
+    if (!lit) return { ...view, message: 'The shards are dark. There is no sun on this window now.' };
+    if (asset === puzzle.target && this.chosen !== puzzle.target) {
+      this.choose(puzzle.target); // the mirrors and the star agree: the window comes back
+    }
+    return { ...view, message: this.chosen === puzzle.target ? 'The pattern holds. The window is whole again.' : '' };
   }
 
   private chooseSymmetry(s: PuzzleJSON['symmetries'][number]): void {
