@@ -22,6 +22,7 @@ import {
   type WallTexture,
   windowsOf,
 } from './layout';
+import { Puzzle } from './puzzle';
 import { LightShafts } from './shafts';
 import { measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
@@ -247,6 +248,8 @@ sky.cloudCoverage.value = 0; // clear desert sky
 sky.turbidity.value = 3;
 scene.add(sky);
 
+let puzzle: Puzzle | null = null; // set up below, once the glass is known (puzzle.ts)
+
 function updateSun(): void {
   sunDirection(clock.hour, clock.day, SHIRAZ_LATITUDE, sunDir);
   // Sun strength ramps from 0 at the horizon to 1 at 8° elevation; daylight (sky
@@ -255,6 +258,7 @@ function updateSun(): void {
   const strength = THREE.MathUtils.smoothstep(elev, 0, 8);
   const daylight = THREE.MathUtils.smoothstep(elev, -6, 20);
   glassLight.update(sunDir, strength, daylight);
+  puzzle?.update(sunDir, strength);
   sky.sunPosition.value.copy(sunDir);
 
   timeInput.value = String(clock.hour);
@@ -395,11 +399,34 @@ viewsEl.replaceChildren(
   }),
 );
 
+// The first playable: a broken window to restore and an hour to find (puzzle.ts).
+if (layout.puzzle) {
+  const spec = layout.puzzle;
+  const index = windows.findIndex((w) => w.opening.id === spec.pane);
+  const asset = assetById.get(spec.inscription.asset) as { path: string } | undefined;
+  if (index >= 0 && asset) {
+    const { origin, normal } = windows[index].plane;
+    const zone = glassLight.zoneAt(origin[0] + 0.5 * normal[0], origin[2] + 0.5 * normal[2]); // its room
+    const tex = await loader.loadAsync(`/assets/${asset.path}`);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    puzzle = new Puzzle({
+      puzzle: spec,
+      light: glassLight,
+      paneIndex: index,
+      plane: windows[index].plane,
+      columns: layout.columns.filter((c) => glassLight.zoneAt(c.center[0], c.center[1]) === zone),
+      inscriptionTexture: tex,
+      showGlass: (id) => showGlass(index, id),
+      scene,
+    });
+  }
+}
+
 // The picker chooses the design for the first window; more windows get their own later.
 if (windows.length) {
   const designs = windows[0].opening.glass;
   picker.innerHTML = designs.map((id) => `<option value="${id}">${id}</option>`).join('');
-  picker.hidden = false;
+  picker.hidden = designs.length < 2; // nothing to choose between
   picker.addEventListener('change', () => showGlass(0, picker.value));
   windows.forEach((w, i) => showGlass(i, w.opening.glass[0]));
 } else {

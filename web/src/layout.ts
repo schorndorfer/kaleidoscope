@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { texture, uv, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Column, DaylightZone, GlassLight, PanelRect, WallPlane } from './glassLight';
+import type { PuzzleJSON } from './puzzle';
 import type { Walkable } from './walker';
 
 type XY = [number, number];
@@ -105,6 +106,7 @@ export interface LayoutJSON {
   };
   walkable: Walkable[];
   views: ViewJSON[];
+  puzzle?: PuzzleJSON; // the first playable (puzzle.ts)
 }
 
 /** A window opening together with the wall it sits in. */

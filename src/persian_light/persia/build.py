@@ -18,6 +18,7 @@ from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import space_scene, write_space_glb
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
+from persian_light.persia import first_playable as fp
 from persian_light.persia.carpets import CARPET_PALETTES, CarpetDesign, render_carpet
 from persian_light.persia.columns import ColumnSpec, build_column
 from persian_light.persia.courtyard import (
@@ -449,6 +450,47 @@ def _write_layout(
     ]
 
 
+def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict[str, Any]]:
+    """The first playable's layout (the connected spaces, one arch broken), its glass (the
+    shards, every candidate, the hall's glass without that arch) and the hidden panel.
+    Shares the connected spaces' acoustics."""
+    glass_dir = out_dir / "glass"
+    glass_dir.mkdir(parents=True, exist_ok=True)
+    panel = fp.broken_panel()
+    target = render_glass(panel, fp.TARGET)
+    rect = {"x0": panel.x0, "x1": panel.x1, "y0": panel.y0, "y1": panel.y1}
+    assets = []
+
+    def add(asset_id: str, image: Image.Image, params: dict[str, Any], rect=rect) -> None:
+        rel = f"glass/{asset_id}.png"
+        image.save(out_dir / rel, optimize=True)
+        assets.append(
+            {"id": asset_id, "kind": "glass", "path": rel, "params": params, "panel": rect}
+        )
+
+    add(fp.SHARDS, fp.with_shards(fp.dark(target), target),
+        {"tiling": "shards", "contact_angle": 0, "palette": fp.PALETTE})  # fmt: skip
+    for asset_id, design in fp.candidates().items():
+        add(asset_id, fp.with_shards(render_glass(panel, design), target), asdict(design))
+    main = fp.main_panel()
+    add(fp.MAIN_GLASS, render_glass(main, GLASS_PRESETS["hall-8fold-shiraz"]),
+        asdict(GLASS_PRESETS["hall-8fold-shiraz"]),
+        rect={"x0": main.x0, "x1": main.x1, "y0": main.y0, "y1": main.y1})  # fmt: skip
+    (out_dir / "textures").mkdir(parents=True, exist_ok=True)
+    rel = f"textures/{fp.INSCRIPTION}.png"
+    fp.render_inscription().save(out_dir / rel, optimize=True)
+    note = "the first playable's hidden panel, shown by the restored window's light"
+    assets.append({"id": fp.INSCRIPTION, "kind": "texture", "path": rel, "note": note})
+
+    layout = fp.first_playable(_layout())
+    data = layout.to_json()
+    data["acoustics"] = connected["acoustics"]
+    data["puzzle"] = fp.puzzle_json(layout)
+    rel = f"layouts/{layout.id}.json"
+    (out_dir / rel).write_text(json.dumps(data, indent=2) + "\n")
+    return [*assets, {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
+
+
 def build_assets(out_dir: Path) -> list[dict[str, Any]]:
     """Write this world's assets into ``out_dir`` and return their manifest entries."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -464,5 +506,11 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_columns(out_dir)
         + _build_carpets(out_dir)
         + _build_courtyard_textures(out_dir)
-        + _build_layouts(out_dir)
+        + (layouts := _build_layouts(out_dir))
+        + _build_first_playable(out_dir, _connected_json(out_dir, layouts))
     )
+
+
+def _connected_json(out_dir: Path, entries: list[dict[str, Any]]) -> dict[str, Any]:
+    entry = next(e for e in entries if e["kind"] == "layout")
+    return json.loads((out_dir / entry["path"]).read_text())

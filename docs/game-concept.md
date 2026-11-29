@@ -45,6 +45,17 @@ You **find** fragments and **make** the whole. Once you've learned enough, the *
 ## First playable (milestone 2.2, grey-box; a rough web version first)
 The Glass Hall: one glass panel in the east-facing orosi doors is broken, and its shards show an 8-fold design. Restore it, then use the astrolabe to find the winter-morning hour when its light reaches the muqarnas niche on the far wall and lights an inscription there that opens the way on. In the current light model that is a real, narrow window: on the winter solstice, about 7:45–8:30, between the sun's light fading in and its beam falling short of the far wall; the columns' shadows cross the beam on the way. If that is satisfying in grey-box, the concept holds.
 
+### The rough web version (built 28 Nov 2026)
+Open the viewer with `?space=first-playable`, or choose *First playable* in the space picker. As built, it differs from the sketch above in three ways. The broken window is the southernmost door, because its light is the one that reaches the west wall clear of the niche and the columns. Its shards show a 12-fold design, not the 8-fold of its neighbours, so the answer can't be copied from the next window. And the hidden thing is a cartouche with stars beside the niche, a stand-in for an inscription (no script is invented). It shows only where the restored window's own light falls on it. On the solstice that is about 7:30–7:55 at its centre, eight steps of the time slider. The core proves the puzzle can be solved (`tests/test_first_playable.py`) with the same light test the viewer uses.
+
+**First notes, from building it and playing it through as its builder** (not yet a play-test with anyone seeing it fresh):
+- **The shards do their job for the symmetry.** A wrong symmetry fails visibly against them, so choosing among 6-, 8-, 10- and 12-fold is reading, not guessing.
+- **The angle is weaker.** Ten degrees apart, the candidates look different side by side, but against the shards a near miss shows only as small seams. With 16 combinations, trying them all is quicker than reading them, which undercuts "the puzzle is the real geometry". Possible fixes: fewer, more distinct angles; making the choice a construction (drag the contact angle and watch the star change) rather than a list; or a cost to trying.
+- **The hour is found by noticing, and that can work.** Once restored, the window's coloured light is always on the floor or the wall somewhere, so the natural move is to scrub the time and follow it. The panel appears only when that light crosses it. But nothing tells the player to look at the west wall, and at the start time the beam is nowhere near it. A first-time player may not connect the two without a clue in the space (the niche drawing the eye, a mark on the wall, a line of verse).
+- **The window is short.** About 25 minutes of sun time, under a minute of real dragging. That suits an "aha" moment, but only with a reason to be looking there.
+
+What this answers for the open questions: recognise-and-choose is too easy to brute-force for the angle, which leans toward construction. A free astrolabe works when the world shows the light moving; whether it needs limits depends on how the space points the player.
+
 ## References
 *Riven* and *Outer Wilds* (knowledge-gated progression), *The Witness* (the environment teaches), *Journey* (wordless and emotional), *Monument Valley* (short, crafted, finishable chapters), *Townscaper* (the drafting-table mode).
 

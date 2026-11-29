@@ -23,9 +23,10 @@ def test_build_assets_writes_manifest(tmp_path):
         "space",
         "wall-texture",
         "bed",
+        "texture",
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
-    assert layouts == ["nasir-al-mulk"]  # the connected spaces
+    assert layouts == ["nasir-al-mulk", "first-playable"]  # the default space comes first
     for a in manifest["assets"]:
         assert (path.parent / a["path"]).is_file()
 

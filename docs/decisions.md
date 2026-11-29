@@ -240,6 +240,13 @@
 - Light shafts trace only the panes (and test only the columns) of the room each sample is in (pl-3ci). Shafts sample the glass at a fixed mip level, which may sit in a branch; surfaces can't, so they still test every pane. The extra pane alone had cost a quarter of the frame budget at heavy shaft settings; with this the connected world is cheaper than before the hammam.
 - Not yet: the hammam's own acoustics (pl-tv7.6), steam, and the bath's other halls (the cold hall, the bent entrance that keeps the heat in).
 
+## 2026-11-28 — The first playable
+- A separate layout (`first-playable`) so the world itself is unchanged: the connected spaces with the hall's southernmost orosi arch split off its glass panel as its own pane. Its glass is the shards of the target design set in dark glass. Every candidate (4 symmetries × 4 contact angles, 10° apart) is pre-rendered with the shards in place, so a wrong choice shows where it fails to meet them. They are 100 px/m textures of one arch (~300 × 540 px), so 16 cost little; the hall keeps one panel texture with that arch left clear.
+- `core/sunlight.py`: the viewer's sun and its per-pixel light test (wall plane, opening outline, columns) in Python. The puzzle's test proves the panel is lit through the restored arch only on winter mornings (about 7:30–7:55 at the solstice), and not at the start time. The viewer runs the same test on the CPU each time the sun moves (`puzzle.ts`, `litThrough`).
+- The hidden panel shows only where that pane's light falls (`GlassLight.throughPane`), and only once the window is restored. In the beam it takes its own colours, like gilding, so it reads against the window's coloured patterns.
+- The arch was chosen by search: the middle-south arches' light on the west wall falls in the niche or behind columns; the southernmost lights the wall just south of the niche.
+- Not yet: a real astrolabe (the time and date sliders stand in), a real inscription (needs a source and a reviewer), the "way opens" doing anything beyond a message.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

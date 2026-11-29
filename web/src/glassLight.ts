@@ -451,6 +451,12 @@ export class GlassLight {
     });
   }
 
+  /** Sunlight arriving at P through pane `i` alone, before N·L and sun strength. */
+  throughPane(i: number, P: Node<'vec3'> = positionWorld): Node<'vec3'> {
+    const p = this.panes[i];
+    return p.through(this.sun, P, undefined, p.occluders ?? this.occluders);
+  }
+
   /** Index of the zone whose box holds plan point (x, z), or -1. */
   zoneAt(x: number, z: number): number {
     return this.zones.findIndex((q) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);

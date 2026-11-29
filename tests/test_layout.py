@@ -181,8 +181,13 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     glass_ids = {a["id"] for a in manifest["assets"] if a["kind"] == "glass"}
     drum = next(r for r in data["rooms"] if r["id"] == "dome")["dome"]["glass"]
     oculi = next(r for r in data["rooms"] if r["id"] == "hammam")["skylight"]["glass"]
-    # Every glass design is offered somewhere: the hall's orosi, the dome's drum, the hammam.
-    assert set(walls[1]["openings"][0]["glass"]) | set(drum) | set(oculi) == glass_ids
+    # Every glass design is offered somewhere: the hall's orosi, the dome's drum, the hammam,
+    # or the first playable (its own layout).
+    play_entry = next(a for a in manifest["assets"] if a["id"] == "first-playable")
+    play = json.loads((tmp_path / play_entry["path"]).read_text())["puzzle"]
+    puzzle = {c["asset"] for s in play["symmetries"] for c in s["candidates"]}
+    puzzle |= {"fp-shards", "fp-hall-glass"}
+    assert set(walls[1]["openings"][0]["glass"]) | set(drum) | set(oculi) | puzzle == glass_ids
     ring = data["walkable"][0]["outer"]
     assert ring[0] != ring[-1]  # rings are not closed; renderers close them
     assets = {a["id"] for a in manifest["assets"]}
