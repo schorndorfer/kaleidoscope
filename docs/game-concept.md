@@ -70,6 +70,11 @@ Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the 
 - **It can still be brute-forced** (4 symmetries × a drag through the angles), though it's slower and more embodied than a list. Whether that matters is for the play-test.
 - **Knowing the time matters twice now**: mornings to mend the glass, the half-hour after 7:30 at the solstice to find the panel.
 
+**First play-test** (the project's author, 29 Nov 2026):
+- On the first version, the player expected to drag the pieces of glass, and asked for the answer rather than reading the shards against a list.
+- On the kaleidoscope version, the player solved the window and liked the direction: carrying an instrument from the hammam and using it with the sun.
+- They needed help with the controls and with finding the kaleidoscope (where it lies, the E and K keys), so "the world itself and one hint line" isn't met yet: the space has to show where the kaleidoscope is and how to use it.
+
 ## Open questions
 - Can the astrolabe set any time and date, or only those you've learned or observed?
 - How much must players read or hear Persian, and how is that made welcoming to people with no background?
