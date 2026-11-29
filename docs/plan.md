@@ -78,6 +78,8 @@ Goal: turn the world into a game with a core loop, using Godot 4 (text-based sce
 ## Phase 3: Unreal (optional)
 Only if one of these becomes true: near-photoreal light is the selling point, VR is central, or a Windows PC with a strong GPU joins the setup. Likely scope: a high-fidelity or VR edition of finished content, not a rewrite of the game. Check Unreal's Apple Silicon feature table (Lumen, hardware ray tracing) at that point.
 
+**Light is the main character, so the first condition may already hold.** Before committing to Godot, run the fidelity spike in Next actions: it decides whether Riven-level light and materials are reachable on the web or Godot, or whether Unreal should move earlier. Most of the cost of high fidelity is art content (materials, wear, detail, set dressing), which is the same in any engine; what Unreal mainly saves is building bounced light ourselves.
+
 ---
 
 ## Risks
@@ -110,3 +112,7 @@ Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF
 1. The 1.4 spaces are all built and connected: vestibule, courtyard, muqarnas iwan, Glass Hall, dome chamber, and the hammam down a stair from the vestibule. Next: the game concept (pl-kss), the last exit-gate item.
 2. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
 3. Sound: early reflections and reverb that changes between spaces (the spike is done: Glass Hall reverb from its layout, 4.4 % of a core).
+4. Fidelity spike: how close can the Glass Hall get to *Riven*-level light and materials, and in which engine? Two versions of the same core-exported hall, compared side by side at the same sun times:
+   - **Web:** global illumination baked with Blender Cycles (scripted from Python) at about five sun times, blended as the hour changes; physically based plaster and tile materials generated in the core (glaze variation, grout, chipped edges, dirt where light reaches least); bloom, exposure adaptation and pool reflections.
+   - **Unreal 5 on the Mac:** the same GLB with Lumen and the same sun, a day or two of setup, no hand-made art.
+   - Record quality, frame cost and effort per version in `docs/performance.md` and a decision entry. The result settles the engine for Phase 2 and whether Phase 3 moves earlier.
