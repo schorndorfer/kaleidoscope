@@ -468,8 +468,7 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
             {"id": asset_id, "kind": "glass", "path": rel, "params": params, "panel": rect}
         )
 
-    add(fp.SHARDS, fp.with_shards(fp.dark(target), target),
-        {"tiling": "shards", "contact_angle": 0, "palette": fp.PALETTE})  # fmt: skip
+    add(fp.OPEN, fp.render_open(), {"tiling": "open", "contact_angle": 0, "palette": "clear"})
     for asset_id, design in fp.candidates().items():
         add(asset_id, fp.with_shards(render_glass(panel, design), target), asdict(design))
     main = fp.main_panel()
@@ -477,6 +476,12 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
         asdict(GLASS_PRESETS["hall-8fold-shiraz"]),
         rect={"x0": main.x0, "x1": main.x1, "y0": main.y0, "y1": main.y1})  # fmt: skip
     (out_dir / "textures").mkdir(parents=True, exist_ok=True)
+    rel = f"textures/{fp.FLOOR_SHARDS}.png"
+    fp.render_floor_shards().save(out_dir / rel, optimize=True)
+    x0, x1, z0, z1 = fp.floor_rect()
+    note = "the broken window's shards on the floor: image right is plan +x, down is plan +z"
+    assets.append({"id": fp.FLOOR_SHARDS, "kind": "texture", "path": rel,
+                   "rect": {"x0": x0, "x1": x1, "z0": z0, "z1": z1}, "note": note})  # fmt: skip
     rel = f"textures/{fp.INSCRIPTION}.png"
     fp.render_inscription().save(out_dir / rel, optimize=True)
     note = "the first playable's hidden panel, shown by the restored window's light"

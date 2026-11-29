@@ -254,6 +254,12 @@
 - The walker pauses while the eyepiece is up, so dragging turns the angle instead of the view.
 - Not yet: a cue that the shards are where to look; the astrolabe as a found instrument; the pickup is a proximity prompt, not a hand.
 
+## 2026-11-29 — The empty broken window
+- The player's change: the broken arch is open (the court seen through it), its shards on the floor at its foot. Its pane's glass is a clear texture over the arch's exact shape, never drawn, so unfiltered sunlight comes through exactly where the opening is (sRGB 188, which is linear 0.5, the share open sky gets). It stays a window opening, so it isn't walkable.
+- The shards are smaller (about half a metre across) and lie whole on the floor, each moved and turned (`SHARD_FLOOR`), in the strip just inside the arch where the sun through it falls on mornings: placed by mapping that strip with the light test for three seasons. One floor texture cuts them from the target design; a point on a floor shard maps back to where it was in the arch, and the kaleidoscope reads the pattern there.
+- "Sun on the shards" is now the light test itself, through the empty arch onto the shard aimed at (`shard_lit`), in the core and the viewer.
+- For checking in the dev server, the puzzle, camera and walker are on `window` (`__puzzle`, `__camera`, `__walker`); production builds leave them out.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

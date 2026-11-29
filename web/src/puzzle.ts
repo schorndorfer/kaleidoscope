@@ -6,9 +6,12 @@
 // falls on it, and the puzzle is solved when its light reaches the panel's centre. That
 // test is the same one the shaders run (and the core's, in core/sunlight.py).
 //
+// The broken arch stands empty (the court seen through it, plain sunlight coming in) with its
+// shards on the floor at its foot (pl-kss.5).
+//
 // Two ways to restore it. The kaleidoscope (pl-kss.3, the default): it lies on the rim of
-// the hammam's pool; take it (E), carry it up to the hall, and look through it (K) at the
-// broken window while the sun is on its shards. Scrolling turns its mirrors (the
+// the hammam's pool; take it (E), carry it up to the hall, and look through it (K) at a shard
+// while the sun through the empty arch falls on it. Scrolling turns its mirrors (the
 // symmetry), dragging turns its angle; the window comes back when both are right. Or, with
 // ?buttons, the first version's panel of choices (pl-kss.1), kept for comparison.
 import * as THREE from 'three/webgpu';
@@ -26,7 +29,11 @@ export interface PuzzleJSON {
   arch: XY[]; // the broken arch, in its wall's coordinates
   inscription: { asset: string; center: Vec3; normal: Vec3; u: Vec3; size: [number, number] };
   kaleidoscope?: { position: Vec3; reach: number; seeing_elevation: number };
-  shards?: XY[][]; // where the kaleidoscope can read the pattern, in the arch's coordinates
+  open?: string; // the empty arch's glass asset: clear, for the light; not drawn
+  floor?: { asset: string; rect: [number, number, number, number]; y: number }; // x0, x1, z0, z1
+  // The shards on the floor: outline (plan), and how each lies, to map a point on it back to
+  // where it was in the arch: window = window_centre + turn(−angle)·(point − floor_centre).
+  shards?: Array<{ ring: XY[]; floor: XY; angle: number; window: XY }>;
   hint: string;
   window_hint?: string; // said after looking at the broken window a while, empty-handed
   restored_hint?: string; // said once the window is whole
@@ -47,6 +54,8 @@ export interface PuzzleContext {
   kaleidoscope: boolean; // restore it with the kaleidoscope (else the panel of choices)
   pause: (paused: boolean) => void; // stop walking and looking while the eyepiece is up
   inZone: (x: number, z: number) => boolean; // a point in the broken window's room
+  paneMesh: THREE.Object3D; // the broken window's glass, drawn only once it's restored
+  floorTexture: THREE.Texture | null; // the shards on the floor
 }
 
 // The kaleidoscope's angle runs over this range as you drag (degrees per pixel below); the
@@ -83,6 +92,7 @@ export class Puzzle {
   private last = performance.now();
   private readonly lingering = uniform(0); // the found panel's glow, 0 → 1 after it's found
   private foundAt = 0;
+  private floorShards: THREE.Object3D | null = null;
 
   constructor(ctx: PuzzleContext) {
     this.ctx = ctx;
@@ -141,6 +151,26 @@ export class Puzzle {
     }
     document.body.append(this.panel);
     ctx.scene.add(this.inscriptionMesh());
+    // The arch is empty until restored: its glass isn't drawn, its shards lie on the floor.
+    ctx.paneMesh.visible = false;
+    if (ctx.puzzle.floor && ctx.floorTexture) {
+      this.floorShards = this.floorMesh(ctx.puzzle.floor, ctx.floorTexture);
+      ctx.scene.add(this.floorShards);
+    }
+  }
+
+  /** The shards lying on the floor: a quad with the shards cut out of the target design. */
+  private floorMesh(floor: NonNullable<PuzzleJSON['floor']>, tex: THREE.Texture): THREE.Mesh {
+    const [x0, x1, z0, z1] = floor.rect;
+    const map = texture(tex);
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5 });
+    mat.colorNode = this.ctx.light.lit(map.rgb);
+    mat.opacityNode = map.a;
+    // PlaneGeometry lies in x, y; turned −90° about x its +y becomes −z, so image up (v = 1)
+    // is plan z0 and image down is z1, as the core drew it.
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), mat);
+    mesh.position.set((x0 + x1) / 2, floor.y, (z0 + z1) / 2);
+    return mesh;
   }
 
   /** A brass tube lying on the hammam pool's rim, with a faint glint so it can be found in
@@ -227,30 +257,58 @@ export class Puzzle {
 
     // Looking at the broken window empty-handed: after a while, the space says where to go.
     const aim = this.aim(camera);
-    const sunOn = sun.dot(new THREE.Vector3(...this.ctx.plane.normal)) < -0.02 && strength >= 0.5;
-    if (!this.carried && aim.onArch) this.looked += dt;
+    const onShard = this.aimFloor(camera);
+    const sunOn = !!onShard && strength >= 0.5 && this.sunOn(onShard.x, onShard.z, sun);
+    if (!this.carried && (aim.onArch || onShard)) this.looked += dt;
     if (this.looked > LOOK_BEFORE_HINT_S) this.hinted = true;
 
     // The key that applies now, by the centre of the view.
     let prompt = '';
     if (this.near) prompt = 'Press E to take the kaleidoscope';
-    else if (this.carried && !this.eyepiece.open && aim.onArch && !this.restoredYet())
-      prompt = sunOn ? 'Press K to look through the kaleidoscope' : 'No sun on this window now';
+    else if (this.carried && !this.eyepiece.open && onShard)
+      prompt = sunOn ? 'Press K to look through the kaleidoscope' : 'No sun on the shards now';
     this.prompt.textContent = prompt;
     this.prompt.hidden = !prompt;
 
     if (this.eyepiece.open) this.eyepiece.draw(this.view(camera, sun, strength), SYMMETRIES[this.mirrors], this.angle);
   }
 
+  /** Sun through the empty arch on the floor at (x, z). */
+  private sunOn(x: number, z: number, sun: THREE.Vector3): boolean {
+    const p = new THREE.Vector3(x, this.ctx.puzzle.floor?.y ?? 0, z);
+    return litThrough(p, sun, this.ctx.plane, this.ctx.puzzle.arch, this.ctx.columns);
+  }
+
   private restoredYet(): boolean {
     return this.chosen === this.ctx.puzzle.target;
   }
 
+  /** Where the view's centre falls on the floor, if on one of the shards: the plan point,
+   * and where that point of the shard was in the arch (wall coordinates). */
+  private aimFloor(camera: THREE.Camera): { x: number; z: number; wx: number; wy: number } | null {
+    const { puzzle } = this.ctx;
+    if (!puzzle.floor || !puzzle.shards || this.restoredYet()) return null;
+    const eye = camera.position;
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    if (dir.y > -0.05 || !this.ctx.inZone(eye.x, eye.z)) return null;
+    const t = (puzzle.floor.y - eye.y) / dir.y;
+    if (t > 8) return null; // too far to make anything out
+    const x = eye.x + dir.x * t;
+    const z = eye.z + dir.z * t;
+    const shard = puzzle.shards.find((s) => inRing(s.ring, x, z));
+    if (!shard) return null;
+    const c = Math.cos(-shard.angle);
+    const sn = Math.sin(-shard.angle);
+    const dx = x - shard.floor[0];
+    const dz = z - shard.floor[1];
+    return { x, z, wx: shard.window[0] + c * dx - sn * dz, wy: shard.window[1] + sn * dx + c * dz };
+  }
+
   /** Where the view's centre falls on the broken window's wall, if the camera is in its room
-   * and facing it: wall coordinates, and whether that's on the broken arch / on a shard. */
-  private aim(camera: THREE.Camera): { x: number; y: number; onArch: boolean; onShard: boolean } {
+   * and facing it: wall coordinates, and whether that's on the broken arch. */
+  private aim(camera: THREE.Camera): { x: number; y: number; onArch: boolean } {
     const { plane, puzzle } = this.ctx;
-    const miss = { x: 0, y: 0, onArch: false, onShard: false };
+    const miss = { x: 0, y: 0, onArch: false };
     const o = new THREE.Vector3(...plane.origin);
     const n = new THREE.Vector3(...plane.normal);
     const dir = camera.getWorldDirection(new THREE.Vector3());
@@ -261,36 +319,34 @@ export class Puzzle {
     const x = q.dot(new THREE.Vector3(...plane.u));
     const y = q.dot(new THREE.Vector3(...plane.v));
     const onArch = inRing(puzzle.arch, x, y);
-    const onShard = onArch && (puzzle.shards ?? []).some((ring) => inRing(ring, x, y));
-    return { x, y, onArch, onShard };
+    return { x, y, onArch };
   }
 
-  /** What the eyepiece shows: the broken window's glass where the kaleidoscope points, if it
-   * points at it from inside the hall; lit only while the sun is on the glass. */
+  /** What the eyepiece shows: a shard on the floor where the kaleidoscope points, its pattern
+   * carried on by the mirrors (the candidate design round where that point was in the arch);
+   * lit only while the sun through the empty arch falls on it. */
   private view(camera: THREE.Camera, sun: THREE.Vector3, strength: number): import('./kaleidoscope').EyepieceView {
-    const { plane, panel, puzzle } = this.ctx;
+    const { panel, puzzle } = this.ctx;
     const none = (message: string) => ({ image: null, x: 0, y: 0, radius: 1, lit: false, message });
-    const n = new THREE.Vector3(...plane.normal);
-    const aim = this.aim(camera);
-    const { x, y } = aim;
-    if (!this.ctx.inZone(camera.position.x, camera.position.z) || camera.getWorldDirection(new THREE.Vector3()).dot(n) > -0.2)
-      return none('Nothing but a blur of colour. It wants glass to look at.');
-    if (!aim.onArch) return none('Whole glass, already in its pattern. Look for the broken window.');
-    const asset = this.done || this.chosen === puzzle.target ? puzzle.target : this.setting();
+    if (this.restoredYet()) return none('The window is whole again. Its glass is back in the arch.');
+    const shard = this.aimFloor(camera);
+    if (!shard) {
+      const aim = this.aim(camera);
+      if (aim.onArch) return none('Through the empty arch, only the court. Its shards lie at its foot.');
+      return none('Only stone and colour here. Aim at a shard of the broken window.');
+    }
+    const asset = this.setting();
     const image = this.image(asset) ?? null;
-    const lit = sun.dot(n) < -0.02 && strength >= 0.5;
+    const lit = strength >= 0.5 && this.sunOn(shard.x, shard.z, sun);
     if (!image) return { ...none('…'), lit };
     const ppm = image.naturalWidth / (panel.x1 - panel.x0);
-    const view = { image, x: (x - panel.x0) * ppm, y: (panel.y1 - y) * ppm, radius: VIEW_RADIUS_M * ppm, lit, message: '' };
-    if (!lit) return { ...view, message: 'The shards are dark. There is no sun on this window now.' };
-    if (!aim.onShard && !this.restoredYet()) {
-      // Dark glass gives the mirrors nothing to complete: aim at a shard.
-      return { ...view, lit: false, message: 'Only dark glass here. Aim at a shard.' };
-    }
-    if (asset === puzzle.target && this.chosen !== puzzle.target) {
+    const view = { image, x: (shard.wx - panel.x0) * ppm, y: (panel.y1 - shard.wy) * ppm, radius: VIEW_RADIUS_M * ppm, lit, message: '' };
+    if (!lit) return { ...view, message: 'No sun falls on this shard now.' };
+    if (asset === puzzle.target) {
       this.choose(puzzle.target); // the mirrors and the star agree: the window comes back
+      return { ...view, message: 'The pattern holds. The window is whole again.' };
     }
-    return { ...view, message: this.chosen === puzzle.target ? 'The pattern holds. The window is whole again.' : '' };
+    return view;
   }
 
   private chooseSymmetry(s: PuzzleJSON['symmetries'][number]): void {
@@ -312,8 +368,11 @@ export class Puzzle {
   private choose(asset: string): void {
     this.chosen = asset;
     this.ctx.showGlass(asset);
+    // Glass in the arch: drawn now; once it's the right glass, the shards are gone from the floor.
+    this.ctx.paneMesh.visible = true;
     const right = asset === this.ctx.puzzle.target;
     this.restored.value = right ? 1 : 0;
+    if (this.floorShards) this.floorShards.visible = !right;
     if (!this.done) this.message.textContent = right ? 'The window is whole again.' : '';
   }
 

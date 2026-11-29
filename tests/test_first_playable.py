@@ -5,7 +5,6 @@ from shapely.geometry import Point, Polygon
 from persian_light.core.layout import Column, WallPlane
 from persian_light.core.sunlight import SHIRAZ_LATITUDE, lit_through, sun_direction
 from persian_light.persia import first_playable as fp
-from persian_light.persia.glass import render_glass
 from persian_light.persia.nasir_al_mulk import nasir_al_mulk
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
@@ -50,7 +49,7 @@ def test_one_arch_is_split_off_the_halls_glass(base, play):
     (main,) = window_outlines(base)
     main_play, broken = window_outlines(play)
     assert len(main_play.outlines) == len(main.outlines) - 1 == 5  # door and broken arch out
-    assert broken.id == fp.PANE_ID and broken.glass == (fp.SHARDS,)
+    assert broken.id == fp.PANE_ID and broken.glass == (fp.OPEN,)  # empty: clear to the light
     arch = np.asarray(GLASS_HALL_PANEL.windows[fp.BROKEN].outline())
     assert np.allclose(np.asarray(broken.outlines[0]), arch, atol=1e-5)
     # The hole in the wall is the same: the court's view of it is unchanged.
@@ -77,19 +76,35 @@ def test_the_target_is_one_choice_among_distinct_ones():
         assert min(np.diff(angles)) >= 10  # far enough apart to tell by eye
 
 
-def test_the_shards_are_the_target_set_in_dark_glass():
+def test_the_empty_arch_is_clear_exactly_over_its_opening():
     panel = fp.broken_panel()
-    target = render_glass(panel, fp.TARGET)
-    shards = np.asarray(fp.with_shards(fp.dark(target), target))
-    t = np.asarray(target)
-    for shard in fp.shards():
-        c = shard.representative_point()
-        x, y = panel.to_px(np.array([[c.x, c.y]]))[0].astype(int)
-        assert np.array_equal(shards[y, x], t[y, x])
+    image = np.asarray(fp.render_open())
     win = GLASS_HALL_PANEL.windows[fp.BROKEN]
-    x, y = panel.to_px(np.array([[win.center_x, 0.3]]))[0].astype(int)  # low in the arch
-    assert not any(s.contains(Point(win.center_x, 0.3)) for s in fp.shards())
-    assert tuple(shards[y, x][:3]) == fp.DARK
+    inside = panel.to_px(np.array([[win.center_x, 2.0]]))[0].astype(int)
+    outside = panel.to_px(np.array([[panel.x0 + 0.05, 2.0]]))[0].astype(int)
+    assert tuple(image[inside[1], inside[0]]) == (*fp.CLEAR, 255)
+    assert image[outside[1], outside[0], 3] == 0
+
+
+def test_the_shards_lie_whole_on_the_floor_at_the_arch_s_foot(play):
+    hall = play.room("hall")
+    on_floor = fp.floor_shards()
+    assert len(on_floor) == len(fp.shards()) == len(fp.SHARD_FLOOR)
+    for i, (a, b) in enumerate(zip(fp.shards(), on_floor, strict=True)):
+        assert b.area == pytest.approx(a.area)  # moved and turned, not resized
+        assert hall.polygon.buffer(-0.05).contains(b)
+        assert all(not b.intersects(c) for c in on_floor[i + 1 :])  # none on top of another
+        (fx, fz), _ = fp.SHARD_FLOOR[i]
+        wx, wy = fp.floor_to_window(i, fx, fz)
+        assert Point(wx, wy).distance(a.centroid) < 1e-9
+    # The floor texture shows the target's glass at a shard's centre, nothing between shards.
+    image = np.asarray(fp.render_floor_shards(px_per_m=100))
+    x0, _, z0, _ = fp.floor_rect()
+    (fx, fz), _ = fp.SHARD_FLOOR[0]
+    assert image[int((fz - z0) * 100), int((fx - x0) * 100), 3] == 255
+    gap = (5.9, -12.25)
+    assert not any(b.contains(Point(gap)) for b in on_floor)
+    assert image[int((gap[1] - z0) * 100), int((gap[0] - x0) * 100), 3] == 0
 
 
 def test_the_puzzle_json_names_what_the_viewer_needs(play):
@@ -103,6 +118,9 @@ def test_the_puzzle_json_names_what_the_viewer_needs(play):
     views = {v.id: v for v in play.views}
     assert play.views[0].id == "broken"
     walkable = play.walkable()
+    assert data["open"] == fp.OPEN and data["floor"]["asset"] == fp.FLOOR_SHARDS
+    for shard in data["shards"]:  # each floor point maps back into the broken arch
+        assert Polygon(data["arch"]).contains(Point(shard["window"]))
     for vid in ("broken", "inscription"):
         assert walkable.contains(Point(views[vid].eye[0], views[vid].eye[2])), vid
 
@@ -122,23 +140,19 @@ def test_the_kaleidoscope_lies_on_the_hammam_pools_rim_within_reach(play):
     assert fp.puzzle_json(play)["kaleidoscope"]["position"] == [x, y, z]
 
 
-def test_the_kaleidoscope_sees_by_the_sun_on_the_east_glass_only_in_the_morning(play):
+def test_the_sun_through_the_empty_arch_falls_on_the_shards_on_mornings(play):
     for day in (355, 80, 172):
-        mornings = [
-            h for h in np.arange(5, 19, 0.25) if fp.sun_on_shards(play, sun_direction(h, day))
-        ]
-        assert mornings, day
-        assert max(mornings) < 12 and min(mornings) > 5  # after sunrise, before noon
-    # The inscription's moment is inside the time the kaleidoscope works.
-    assert fp.sun_on_shards(play, sun_direction(7.75, 355))
+        lit = [h for h in np.arange(5, 19, 0.25) if fp.sun_on_shards(play, sun_direction(h, day))]
+        assert lit, day
+        assert max(lit) < 12 and min(lit) > 5  # after sunrise, before noon
+    # On the solstice, from 8:00: the window can be mended, then the panel found at 7:30-7:55.
+    assert fp.sun_on_shards(play, sun_direction(8.5, 355))
+    assert not fp.sun_on_shards(play, sun_direction(15.0, 355))
 
 
 def test_the_viewer_knows_where_the_shards_are_and_what_the_space_says(play):
     data = fp.puzzle_json(play)
-    rings = [Polygon(r) for r in data["shards"]]
-    assert len(rings) == len(fp.shards())
-    for shard in fp.shards():  # each shard is inside one of the outlines the viewer tests
-        assert any(r.contains(shard.representative_point()) for r in rings)
-    arch = Polygon(GLASS_HALL_PANEL.windows[fp.BROKEN].outline())
-    assert sum(r.intersection(arch).area for r in rings) < 0.5 * arch.area  # mostly dark glass
+    rings = [Polygon(r["ring"]) for r in data["shards"]]
+    for ring, shard in zip(rings, fp.floor_shards(), strict=True):
+        assert ring.contains(shard)  # the aiming outline takes in the whole shard
     assert "baths" in data["window_hint"] and data["restored_hint"]

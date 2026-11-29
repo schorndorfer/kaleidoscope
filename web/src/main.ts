@@ -426,9 +426,21 @@ if (layout.puzzle) {
       kaleidoscope: !query.has('buttons'), // ?buttons: the first version's panel of choices
       pause: (on) => (walker.paused = on),
       inZone: (x, z) => glassLight.zoneAt(x, z) === zone,
+      paneMesh: glassLight.panes[index].mesh,
+      floorTexture: await (async () => {
+        const floor = spec.floor && (assetById.get(spec.floor.asset) as { path: string } | undefined);
+        if (!floor) return null;
+        const t = await loader.loadAsync(`/assets/${floor.path}`);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = renderer.getMaxAnisotropy();
+        return t;
+      })(),
     });
   }
 }
+
+// In the dev server, the puzzle and camera are reachable from the console, for checking.
+if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker });
 
 // The picker chooses the design for the first window; more windows get their own later.
 if (windows.length) {

@@ -1,18 +1,19 @@
 """The first playable: restore a broken window in the Glass Hall and find the hour its light
 was made for (see docs/game-concept.md).
 
-The southernmost orosi door has lost its glass: only shards remain, set in dark glass, and
-they show a 12-fold design unlike its neighbours'. The player restores it by choosing a
-symmetry and a contact angle; each choice is shown with the surviving shards in place, so a
-wrong one shows where it fails to meet them. Restored, the window's light reaches the west
+The southernmost orosi door has lost its glass: the arch stands empty, the court seen
+through it, plain sunlight coming in, and the shards lie on the floor at its foot. They show
+a 12-fold design unlike its neighbours'. The player restores it by choosing a symmetry and a
+contact angle; each choice is shown with a surviving shard in place, so a wrong one shows
+where it fails to meet it. Restored, the window's light reaches the west
 wall beside the niche only on winter mornings, for about half an hour after 7:30 at the
 solstice, and there it shows a hidden panel: the stand-in for an inscription.
 
 In the second version (pl-kss.3) the window is mended with a kaleidoscope that lies on the
-rim of the hammam's pool: carried up to the hall, it works only while the sun is on the
-broken window's shards. Through its eyepiece the shards are mirrored round; its symmetry
-sets the mirrors and its angle shapes the star, and the window comes back when both are
-right.
+rim of the hammam's pool: carried up to the hall, it works only while the sun, coming
+through the empty arch, falls on the shards at its foot. Through its eyepiece a shard is
+mirrored round; its symmetry sets the mirrors and its angle shapes the star, and the window
+comes back when both are right.
 
 The puzzle is its own layout (``first-playable``): the connected spaces with that one arch
 split off the hall's glass as a separate pane. The normal world is unchanged.
@@ -25,13 +26,15 @@ from dataclasses import replace
 from typing import Any
 
 import numpy as np
+import shapely
 from PIL import Image, ImageDraw
 from shapely.geometry import Point, Polygon
+from shapely.ops import unary_union
 
 from persian_light.core.layout import Layout, Room, Vec3, View, window_opening
 from persian_light.core.panels import GlassPanel
 from persian_light.core.sunlight import lit_through
-from persian_light.persia.glass import GlassDesign
+from persian_light.persia.glass import GlassDesign, render_glass
 from persian_light.persia.hammam import LEVEL as HAMMAM_LEVEL
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
@@ -40,7 +43,9 @@ BROKEN = 0  # the southernmost orosi door
 HALL_EAST, HALL_WEST = 1, 3
 PANE_ID = "hall-east-broken"
 MAIN_GLASS = "fp-hall-glass"  # the hall's glass with the broken arch left out
-SHARDS = "fp-shards"
+OPEN = "fp-open"  # the empty arch: clear, so plain sunlight comes through it
+FLOOR_SHARDS = "fp-floor-shards"  # the shards lying on the floor at its foot
+FLOOR_Y = 0.02  # just above the floor and the carpets
 INSCRIPTION = "fp-inscription"
 PALETTE = "Shiraz"
 TARGET = GlassDesign("3.12.12", 66, PALETTE)
@@ -50,7 +55,9 @@ TARGET = GlassDesign("3.12.12", 66, PALETTE)
 SYMMETRIES = {6: "6.6.6", 8: "4.8.8", 10: "girih", 12: "3.12.12"}
 ANGLES = {"6.6.6": (46, 56, 66, 76), "4.8.8": (46, 56, 66, 76),
           "3.12.12": (46, 56, 66, 76), "girih": (40, 50, 60, 70)}  # fmt: skip
-DARK = (34, 28, 24)  # the dark glass round the shards: it lets no light through to speak of
+# Open sky passes half the brightness of sun through clear glass in the viewer (SKY_SUN):
+# sRGB 188 is linear 0.5.
+CLEAR = (188, 188, 188)
 # Where the restored window's light shows the inscription: the west wall just south of the
 # niche (wall x runs along −z there), at chest height.
 INSCRIPTION_CENTRE: Vec3 = (-6.5, 1.1, -2.55)
@@ -89,18 +96,26 @@ def main_panel() -> GlassPanel:
     return replace(GLASS_HALL_PANEL, doors=(*GLASS_HALL_PANEL.doors, BROKEN))
 
 
+# Where each shard was in the arch (from its centre, its springing's height) and where it lies
+# now: on the floor at the arch's foot, turned, where the sun through the empty arch falls on
+# winter mornings (from about 8:15) and earlier the rest of the year.
+SHARD_SOURCES = [(-0.55, 4.3), (0.5, 3.6), (-0.4, 2.5), (0.55, 1.6), (-0.5, 0.8), (0.3, 2.9)]
+SHARD_FLOOR = [((6.15, -12.45), 0.6), ((5.75, -12.0), 2.1), ((6.18, -11.6), 4.0),
+               ((5.72, -11.15), 1.2), ((6.15, -10.8), 5.1), ((5.7, -12.75), 3.0)]  # fmt: skip
+
+
 def shards() -> list[Polygon]:
-    """The surviving pieces: irregular shards inside the arch, each big enough to hold a
-    star or two, seeded so they're the same every build."""
+    """The surviving pieces, where they were in the arch (wall coordinates): irregular
+    shards about half a metre across, each holding part of a star, seeded so they're the
+    same every build."""
     win = GLASS_HALL_PANEL.windows[BROKEN]
     inside = Polygon(win.outline()).buffer(-0.12)
     rng = np.random.default_rng(7)
     out: list[Polygon] = []
-    centres = [(-0.55, 4.3), (0.5, 3.6), (-0.4, 2.5), (0.55, 1.6), (-0.5, 0.8)]
-    for cx, cy in centres:
+    for cx, cy in SHARD_SOURCES:
         n = int(rng.integers(5, 8))
         angles = np.sort(rng.uniform(0, 2 * math.pi, n))
-        radii = rng.uniform(0.36, 0.58, n)
+        radii = rng.uniform(0.2, 0.32, n)
         ring = [
             (win.center_x + cx + r * math.cos(t), cy + r * math.sin(t))
             for t, r in zip(angles, radii, strict=True)
@@ -127,20 +142,75 @@ def with_shards(base: Image.Image, target: Image.Image) -> Image.Image:
     return out
 
 
-def dark(target: Image.Image) -> Image.Image:
-    """The arch filled with dark glass (its frame and transom kept), as before restoring."""
+def render_open() -> Image.Image:
+    """The empty arch, as light sees it: clear over the arch's whole shape (no frame), so plain
+    sunlight comes through it exactly where the opening is. The viewer doesn't draw it."""
     panel = broken_panel()
     win = GLASS_HALL_PANEL.windows[BROKEN]
-    glass = Polygon(win.outline()).buffer(-0.09)
-    transom = Polygon([(panel.x0, win.spring - 0.05), (panel.x1, win.spring - 0.05),
-                       (panel.x1, win.spring + 0.05), (panel.x0, win.spring + 0.05)])  # fmt: skip
-    pane = glass.difference(transom)
-    parts = list(getattr(pane, "geoms", [pane]))
-    out = target.copy()
-    out.paste(
-        Image.new("RGBA", target.size, (*DARK, 255)), (0, 0), _arch_mask(panel, parts, target.size)
-    )
+    image = Image.new("RGBA", panel.size_px, (*CLEAR, 0))
+    mask = _arch_mask(panel, [Polygon(win.outline())], panel.size_px)
+    image.paste(Image.new("RGBA", panel.size_px, (*CLEAR, 255)), (0, 0), mask)
+    return image
+
+
+def _turn(v: tuple[float, float], angle: float) -> tuple[float, float]:
+    c, s = math.cos(angle), math.sin(angle)
+    return (c * v[0] - s * v[1], s * v[0] + c * v[1])
+
+
+def floor_to_window(i: int, x: float, z: float) -> tuple[float, float]:
+    """A point on shard ``i`` lying on the floor (plan x, z) → where it was in the arch."""
+    (fx, fz), angle = SHARD_FLOOR[i]
+    c = shards()[i].centroid
+    dx, dy = _turn((x - fx, z - fz), -angle)
+    return (c.x + dx, c.y + dy)
+
+
+def floor_shards() -> list[Polygon]:
+    """The shards where they lie on the floor (plan x, z): each moved and turned whole."""
+    out = []
+    for shard, ((fx, fz), angle) in zip(shards(), SHARD_FLOOR, strict=True):
+        c = shard.centroid
+        ring = []
+        for x, y in shard.exterior.coords[:-1]:
+            dx, dz = _turn((x - c.x, y - c.y), angle)
+            ring.append((fx + dx, fz + dz))
+        out.append(Polygon(ring))
     return out
+
+
+def floor_rect() -> tuple[float, float, float, float]:
+    """The floor texture's rectangle (x0, x1, z0, z1), round all the shards with a margin."""
+    x0, z0, x1, z1 = unary_union(floor_shards()).bounds
+    pad = 0.05
+    return (x0 - pad, x1 + pad, z0 - pad, z1 + pad)
+
+
+def render_floor_shards(px_per_m: int = 200) -> Image.Image:
+    """The shards on the floor, cut from the target design: image right is plan +x, image
+    down is plan +z (as a floor quad laid in the viewer maps it)."""
+    panel = replace(broken_panel(), px_per_m=px_per_m)
+    target = np.asarray(render_glass(panel, TARGET))
+    x0, x1, z0, z1 = floor_rect()
+    w, h = round((x1 - x0) * px_per_m), round((z1 - z0) * px_per_m)
+    xs = x0 + (np.arange(w) + 0.5) / px_per_m
+    zs = z0 + (np.arange(h) + 0.5) / px_per_m
+    X, Z = np.meshgrid(xs, zs)
+    out = np.zeros((h, w, 4), dtype=np.uint8)
+    for i, poly in enumerate(floor_shards()):
+        inside = shapely.contains_xy(poly, X, Z)
+        (fx, fz), angle = SHARD_FLOOR[i]
+        c = shards()[i].centroid
+        cos, sin = math.cos(-angle), math.sin(-angle)
+        dx, dz = X[inside] - fx, Z[inside] - fz
+        wx = c.x + cos * dx - sin * dz
+        wy = c.y + sin * dx + cos * dz
+        px = panel.to_px(np.column_stack([wx, wy])).astype(int)
+        px[:, 0] = px[:, 0].clip(0, target.shape[1] - 1)
+        px[:, 1] = px[:, 1].clip(0, target.shape[0] - 1)
+        out[inside] = target[px[:, 1], px[:, 0]]
+        out[inside, 3] = 255
+    return Image.fromarray(out, "RGBA")
 
 
 def render_inscription(px_per_m: int = 300) -> Image.Image:
@@ -185,7 +255,7 @@ def first_playable(base: Layout) -> Layout:
     for o in hall.openings[HALL_EAST]:
         if o.kind == "window":
             east.append(window_opening(o.id, main_panel(), (MAIN_GLASS,)))
-            east.append(window_opening(PANE_ID, broken_panel(), (SHARDS,)))
+            east.append(window_opening(PANE_ID, broken_panel(), (OPEN,)))
         else:
             east.append(o)
     broken_hall: Room = replace(hall, openings={**hall.openings, HALL_EAST: tuple(east)})
@@ -194,8 +264,8 @@ def first_playable(base: Layout) -> Layout:
     start = View(
         "broken",
         "Broken window",
-        (-2.0, 1.6, win.center_x + 0.8),  # between the columns, clear of them
-        (6.5, 2.4, win.center_x),  # the east wall's x is world z
+        (0.8, 1.6, win.center_x + 0.6),  # between the column rows, the arch whole in view
+        (6.5, 0.9, win.center_x + 0.4),  # the empty arch, and the floor at its foot
     )
     inscription = View("inscription", "West wall", (-3.2, 1.6, -3.4), INSCRIPTION_CENTRE)
     return replace(
@@ -231,11 +301,20 @@ def kaleidoscope_position(layout: Layout) -> Vec3:
     return (x, pool.base + pool.rim_height + 0.04, rim_middle)
 
 
+def shard_lit(layout: Layout, sun: Vec3, x: float, z: float) -> bool:
+    """Does the sun, through the empty arch, fall on the floor at (x, z), high enough to see
+    by?"""
+    if math.degrees(math.asin(sun[1])) <= SEEING_ELEVATION:
+        return False
+    hall = layout.room("hall")
+    columns = [c for c in layout.all_columns() if hall.polygon.contains(Point(c.center))]
+    arch = [tuple(map(float, p)) for p in GLASS_HALL_PANEL.windows[BROKEN].outline()]
+    return lit_through((x, FLOOR_Y, z), sun, hall.wall_plane(HALL_EAST), arch, columns)
+
+
 def sun_on_shards(layout: Layout, sun: Vec3) -> bool:
-    """Is the sun on the broken window, high enough to see by? (The east glass: mornings.)"""
-    n = layout.room("hall").wall_plane(HALL_EAST).normal
-    facing = sun[0] * n[0] + sun[1] * n[1] + sun[2] * n[2]
-    return facing < -0.02 and math.degrees(math.asin(sun[1])) > SEEING_ELEVATION
+    """Is the sun through the empty arch on any of the shards at its foot? (Mornings.)"""
+    return any(shard_lit(layout, sun, fx, fz) for (fx, fz), _ in SHARD_FLOOR)
 
 
 def puzzle_json(layout: Layout) -> dict[str, Any]:
@@ -267,19 +346,28 @@ def puzzle_json(layout: Layout) -> dict[str, Any]:
             "reach": KALEIDOSCOPE_REACH,
             "seeing_elevation": SEEING_ELEVATION,
         },
-        # Where the kaleidoscope can read the pattern: each shard and a hand's width round it.
+        "open": OPEN,
+        # The shards on the floor: each outline (plan x, z, a hand's width round it, where the
+        # kaleidoscope can read it), and how it lies: a point there maps back into the arch as
+        # window = window_centre + turn(−angle)·(point − floor_centre).
+        "floor": {"asset": FLOOR_SHARDS, "rect": list(floor_rect()), "y": FLOOR_Y},
         "shards": [
-            [
-                [round(x, 4), round(y, 4)]
-                for x, y in shard.buffer(0.1).simplify(0.01).exterior.coords[:-1]
-            ]
-            for shard in shards()
+            {
+                "ring": [
+                    [round(x, 4), round(z, 4)]
+                    for x, z in poly.buffer(0.06).simplify(0.01).exterior.coords[:-1]
+                ],
+                "floor": list(SHARD_FLOOR[i][0]),
+                "angle": SHARD_FLOOR[i][1],
+                "window": [round(shards()[i].centroid.x, 4), round(shards()[i].centroid.y, 4)],
+            }
+            for i, poly in enumerate(floor_shards())
         ],
-        "hint": "One window is broken; its shards still hold its pattern.",
+        "hint": "One window is broken; its shards lie at its foot.",
         # Said by the space when it matters (pl-kss.4): after looking at the broken window a
         # while without the kaleidoscope, and once the window is whole again.
-        "window_hint": "The shards are too few to read by eye. Something to see their pattern"
-        " with was carried down to the baths.",
+        "window_hint": "The shards are too few to read the window's pattern by eye. Something"
+        " to see it with was carried down to the baths.",
         "restored_hint": "Its light is looking for something in the hall.",
         "solved": "The light finds what was hidden. The way opens.",
     }

@@ -84,6 +84,8 @@ Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the 
 - The eyepiece only completes the pattern while it points at a shard; on dark glass it says "Only dark glass here. Aim at a shard."
 - Once whole, the window says its light "is looking for something in the hall". When the light finds the panel, a soft bell sounds and the panel keeps a glow of its own after the beam has moved on, so it can be seen from across the hall.
 
+**The empty window** (pl-kss.5, the player's change, 29 Nov 2026): the broken arch now stands empty, with the court seen through it and plain sunlight coming in among the coloured beams, and its six shards lie on the floor at its foot. The kaleidoscope is aimed at a shard there, and works while the sun through the empty arch falls on it: from about 8:00 on the winter solstice, earlier the rest of the year. That puts the two times in a natural order on the solstice: mend the window from 8:00, then go back half an hour to find the panel. Restored, the glass is back in the arch and the floor is clear.
+
 ## Open questions
 - Can the astrolabe set any time and date, or only those you've learned or observed?
 - How much must players read or hear Persian, and how is that made welcoming to people with no background?
