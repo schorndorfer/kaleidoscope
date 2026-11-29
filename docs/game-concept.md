@@ -74,6 +74,8 @@ Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the 
 - On the first version, the player expected to drag the pieces of glass, and asked for the answer rather than reading the shards against a list.
 - On the kaleidoscope version, the player solved the window and liked the direction: carrying an instrument from the hammam and using it with the sun.
 - They needed help with the controls and with finding the kaleidoscope (where it lies, the E and K keys), so "the world itself and one hint line" isn't met yet: the space has to show where the kaleidoscope is and how to use it.
+- They didn't look for the inscription hour until told what the second part was, then set the time from the answer. The puzzle registered as solved, but they couldn't see what had been revealed: the cartouche (1.1 × 0.9 m, just right of the niche as you face it) is small from across the 13 m hall and sits among the other windows' coloured patches. The reveal needs to be bigger, brighter or marked (a lingering glow, a sound), and the space needs to draw the eye to that wall.
+- An aside for directions: in this world's axes, facing west puts south on your right (my own directions had it on the left).
 
 ## Open questions
 - Can the astrolabe set any time and date, or only those you've learned or observed?
