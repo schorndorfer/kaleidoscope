@@ -55,7 +55,7 @@ Goal: a small, connected, beautiful world in the browser, plus enough play-testi
 **Exit gate → Phase 2** when:
 - 3+ connected spaces run smoothly on the MacBook Pro
 - The core generates at least 3 pattern families and exports clean glTF
-- A one-page **game concept** exists, answering the questions below
+- A one-page **game concept** exists, answering the questions below — drafted in [`game-concept.md`](game-concept.md); confirm it by play-testing
 
 ## Phase 2: Godot game
 Goal: turn the world into a game with a core loop, using Godot 4 (text-based scenes, Python-like GDScript, SDFGI bounced light, good on Mac).
@@ -104,9 +104,9 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
 - 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 spiral columns, carpets). Core split into `core/` and `persia/` with per-world asset namespaces. Then the courtyard, dome chamber, muqarnas iwan and an underground hammam (rooms at their own level, stairs, oculi as one skylight), all connected.
 
-Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces ✅ (courtyard, Glass Hall, dome chamber, muqarnas iwan and the hammam below ground, plus the vestibule); game concept not started.
+Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces ✅ (courtyard, Glass Hall, dome chamber, muqarnas iwan and the hammam below ground, plus the vestibule); game concept drafted ([`game-concept.md`](game-concept.md)), to be confirmed by play-testing.
 
 ## Next actions
-1. The 1.4 spaces are all built and connected: vestibule, courtyard, muqarnas iwan, Glass Hall, dome chamber, and the hammam down a stair from the vestibule. Next: the game concept (pl-kss), the last exit-gate item.
-2. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
+1. The 1.4 spaces are all built and connected: vestibule, courtyard, muqarnas iwan, Glass Hall, dome chamber, and the hammam down a stair from the vestibule. The game concept (pl-kss) is drafted in [`game-concept.md`](game-concept.md).
+2. Test the game concept with a rough in-browser version of its Glass Hall "first playable": restore a broken glass panel, then find the winter-morning hour its light reaches the muqarnas niche and lights an inscription there. That shows early whether the two verbs (glass and astrolabe) are fun.
 3. Sound: early reflections and reverb that changes between spaces (the spike is done: Glass Hall reverb from its layout, 4.4 % of a core).
