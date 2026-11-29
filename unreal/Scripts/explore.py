@@ -6,10 +6,8 @@ import unreal
 
 glb = os.environ["PL_GLB"]
 level = "/Game/Spike/Space"
-# A fresh level each run (the import adds to whatever level is open).
-if unreal.EditorAssetLibrary.does_asset_exist(level):
-    unreal.EditorAssetLibrary.delete_asset(level)
-unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).new_level(level)
+# The commandlet starts in an empty, unsaved level: import into it, then save it over the
+# spike's level (Content is generated, so overwriting is the point).
 manager = unreal.InterchangeManager.get_interchange_manager_scripted()
 source = unreal.InterchangeManager.create_source_data(glb)
 params = unreal.ImportAssetParameters()
@@ -23,4 +21,10 @@ for a in actors:
     if "floor" in label and any(k in label for k in ("vestibule", "hall", "hammam", "court")):
         origin, extent = a.get_actor_bounds(False)
         print("PL", label, "origin", origin, "extent", extent)
-unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+# The imported meshes, materials and textures first: the level only refers to them.
+print(
+    "PL saved assets:",
+    unreal.EditorAssetLibrary.save_directory("/Game/Space", only_if_is_dirty=False),
+)
+world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+print("PL saved:", unreal.EditorLoadingAndSavingUtils.save_map(world, level))

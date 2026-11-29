@@ -37,7 +37,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from persian_light.core.dome import Dome
-from persian_light.core.layout import Layout, Opening, PlacedMesh, Room, View, mirrored
+from persian_light.core.layout import Layout, Opening, PlacedMesh, Room, Solid, View, mirrored
 from persian_light.persia.courtyard import (
     COURT_CX,
     COURT_LENGTH,
@@ -185,6 +185,7 @@ def nasir_al_mulk(
             *baths.objects,
         ),
         obstacles=_pishtaq_wings(),
+        solids=(_pishtaq(),),
         carpets=hall_layout.carpets,
         pools=(*court_layout.pools, *baths.pools),
         beds=court_layout.beds,
@@ -241,6 +242,13 @@ def _iwan_room(court_door: Opening) -> Room:
         },  # tile
         daylight=2.0,  # open to the bright court along one whole side, and shallow
     )
+
+
+def _pishtaq() -> Solid:
+    """The pishtaq's mass, for the shadow it casts: proud of the court's east wall, two bays
+    wide, up to its top (above the court's walls)."""
+    reach = IWAN.half + IWAN.frame
+    return Solid(COURT_X1 - IWAN.pishtaq_thickness, COURT_X1, 0.0, dims(IWAN).top, -reach, reach)
 
 
 def _pishtaq_wings() -> tuple[tuple[tuple[float, float], ...], ...]:

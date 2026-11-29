@@ -1,13 +1,16 @@
 """The first playable: restore a broken window in the Glass Hall and find the hour its light
 was made for (see docs/game-concept.md).
 
-The southernmost orosi door has lost its glass: the arch stands empty, the court seen
-through it, plain sunlight coming in, and the shards lie on the floor at its foot. They show
-a 12-fold design unlike its neighbours'. The player restores it by choosing a symmetry and a
-contact angle; each choice is shown with a surviving shard in place, so a wrong one shows
-where it fails to meet it. Restored, the window's light reaches the west
-wall beside the niche only on winter mornings, for about half an hour after 7:30 at the
-solstice, and there it shows a hidden panel: the stand-in for an inscription.
+One orosi door, the second south of the open one, has lost its glass: the arch stands empty,
+the court seen through it, plain sunlight coming in, and the shards lie on the floor at its
+foot. They show a 12-fold design unlike its neighbours'. The player restores it by choosing
+a symmetry and a contact angle; each choice is shown with a surviving shard in place, so a
+wrong one shows where it fails to meet it. Restored, the window's light reaches the west
+wall just north of the niche only on late-winter mornings (mid-January to mid-February,
+from about 7:25 to 8:00), and there it shows a hidden panel: the stand-in for an
+inscription. In deep winter the court's south wall and the dome chamber shade the hall's
+southern windows, so the window and the date were found by tracing the light past them
+(``Layout.massing``).
 
 In the second version (pl-kss.3) the window is mended with a kaleidoscope that lies on the
 rim of the hammam's pool: carried up to the hall, it works only while the sun, coming
@@ -39,7 +42,10 @@ from persian_light.persia.hammam import LEVEL as HAMMAM_LEVEL
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
 LAYOUT_ID = "first-playable"
-BROKEN = 0  # the southernmost orosi door
+BROKEN = 2  # the second orosi door south of the open one
+# The first playable starts on 1 February at 9:30: sun on the shards that morning from about
+# 7:30, and the panel lit at about 7:25-8:00.
+START_DAY, START_HOUR = 32, 9.5
 HALL_EAST, HALL_WEST = 1, 3
 PANE_ID = "hall-east-broken"
 MAIN_GLASS = "fp-hall-glass"  # the hall's glass with the broken arch left out
@@ -58,9 +64,9 @@ ANGLES = {"6.6.6": (46, 56, 66, 76), "4.8.8": (46, 56, 66, 76),
 # Open sky passes half the brightness of sun through clear glass in the viewer (SKY_SUN):
 # sRGB 188 is linear 0.5.
 CLEAR = (188, 188, 188)
-# Where the restored window's light shows the inscription: the west wall just south of the
-# niche (wall x runs along −z there), at chest height.
-INSCRIPTION_CENTRE: Vec3 = (-6.5, 1.1, -2.55)
+# Where the restored window's light shows the inscription: the west wall just north of the
+# niche (wall x runs along −z there), at hip height.
+INSCRIPTION_CENTRE: Vec3 = (-6.5, 1.0, 3.5)
 INSCRIPTION_SIZE = (1.1, 0.9)  # width along the wall, height
 
 
@@ -98,10 +104,14 @@ def main_panel() -> GlassPanel:
 
 # Where each shard was in the arch (from its centre, its springing's height) and where it lies
 # now: on the floor at the arch's foot, turned, where the sun through the empty arch falls on
-# winter mornings (from about 8:15) and earlier the rest of the year.
+# mornings.
 SHARD_SOURCES = [(-0.55, 4.3), (0.5, 3.6), (-0.4, 2.5), (0.55, 1.6), (-0.5, 0.8), (0.3, 2.9)]
-SHARD_FLOOR = [((6.15, -12.45), 0.6), ((5.75, -12.0), 2.1), ((6.18, -11.6), 4.0),
-               ((5.72, -11.15), 1.2), ((6.15, -10.8), 5.1), ((5.7, -12.75), 3.0)]  # fmt: skip
+_SHARD_LIE = [((6.15, -0.45), 0.6), ((5.75, 0.0), 2.1), ((6.18, 0.4), 4.0),
+              ((5.72, 0.85), 1.2), ((6.15, 1.2), 5.1), ((5.7, -0.75), 3.0)]  # fmt: skip
+# Plan x, and z from the broken window's middle (the east wall's x is world z).
+SHARD_FLOOR = [
+    ((x, GLASS_HALL_PANEL.windows[BROKEN].center_x + dz), angle) for (x, dz), angle in _SHARD_LIE
+]
 
 
 def shards() -> list[Polygon]:
@@ -277,14 +287,20 @@ def first_playable(base: Layout) -> Layout:
     )
 
 
-def inscription_lit(layout: Layout, sun: Vec3) -> bool:
-    """Does the restored window's light reach the inscription's centre?"""
+def _through_arch(layout: Layout, sun: Vec3, point: Vec3) -> bool:
+    """Does the sun reach ``point`` through the broken arch, past the hall's columns and the
+    buildings round the court?"""
     hall = layout.room("hall")
     columns = [c for c in layout.all_columns() if hall.polygon.contains(Point(c.center))]
-    win = GLASS_HALL_PANEL.windows[BROKEN]
-    arch = [tuple(map(float, p)) for p in win.outline()]
+    arch = [tuple(map(float, p)) for p in GLASS_HALL_PANEL.windows[BROKEN].outline()]
+    plane = hall.wall_plane(HALL_EAST)
+    return lit_through(point, sun, plane, arch, columns, layout.massing())
+
+
+def inscription_lit(layout: Layout, sun: Vec3) -> bool:
+    """Does the restored window's light reach the inscription's centre?"""
     x, y, z = INSCRIPTION_CENTRE
-    return lit_through((x + 0.02, y, z), sun, hall.wall_plane(HALL_EAST), arch, columns)
+    return _through_arch(layout, sun, (x + 0.02, y, z))
 
 
 # The sun must stand this high for the kaleidoscope to see by it: where the viewer's sun
@@ -306,10 +322,7 @@ def shard_lit(layout: Layout, sun: Vec3, x: float, z: float) -> bool:
     by?"""
     if math.degrees(math.asin(sun[1])) <= SEEING_ELEVATION:
         return False
-    hall = layout.room("hall")
-    columns = [c for c in layout.all_columns() if hall.polygon.contains(Point(c.center))]
-    arch = [tuple(map(float, p)) for p in GLASS_HALL_PANEL.windows[BROKEN].outline()]
-    return lit_through((x, FLOOR_Y, z), sun, hall.wall_plane(HALL_EAST), arch, columns)
+    return _through_arch(layout, sun, (x, FLOOR_Y, z))
 
 
 def sun_on_shards(layout: Layout, sun: Vec3) -> bool:
@@ -324,6 +337,7 @@ def puzzle_json(layout: Layout) -> dict[str, Any]:
     win = GLASS_HALL_PANEL.windows[BROKEN]
     return {
         "pane": PANE_ID,
+        "start": {"day": START_DAY, "hour": START_HOUR},
         "target": candidate_id(TARGET.tiling, TARGET.contact_angle),
         "symmetries": [
             {

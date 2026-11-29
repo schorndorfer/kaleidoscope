@@ -265,6 +265,11 @@
 - First finding, from the Cycles reference: at 9:30 on 21 Dec the court's south wall and the dome chamber shade most of the Glass Hall's east glass. The web viewer's light test lets nothing outside a room block the sun, so it draws coloured patches there that couldn't exist (pl-blr). Part of the gap to the fidelity we want is correctness, not lighting technique.
 - Blocked: Unreal needs Apple's Metal Toolchain (full Xcode) to compile its shaders.
 
+## 2026-11-29 — Buildings shade windows across a court
+- The light test stopped only at columns: sun outside a room went unobstructed, so the Glass Hall's southern glass caught winter-morning sun that the court's south wall and the dome chamber block (found by the Cycles reference, pl-ocm). Now the core exports each room's mass as boxes (`Layout.massing`): a roofed room's footprint up to its height; a dome chamber as a square up to the drum, the drum and the dome (three boxes); a court's walls as 0.3 m slabs outside it; and extra solids (the iwan's pishtaq). A ray toward the sun is blocked by a box only if it's still inside it after leaving the room through the pane, so the room's own box, and the court wall that is the room's window wall, never count.
+- Same test in the core (`core/sunlight.solid_blocks`), the shaders (`solidClear`, a slab test) and the puzzle's CPU check. Each pane gets the boxes that stand at least partly outside its wall; each frame the CPU switches on only those its room could reach, swept toward the sun (`sweepReaches`), so most are off at any hour.
+- The first playable had to move: through the southernmost window there's no sun at all from mid-November to the solstice. It now uses the second window south of the open door; the panel is on the west wall just north of the niche, lit mid-January to mid-February at about 7:25-8:00; and the playable opens on 1 February at 9:30, when the shards get sun from about 7:50, so both steps fit one morning.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

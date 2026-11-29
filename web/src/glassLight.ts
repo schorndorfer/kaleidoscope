@@ -74,6 +74,10 @@ interface ColumnRow {
   base: number;
 }
 
+/** A box of building mass [x0, x1, y0, y1, z0, z1] (metres): what a room looks like from
+ * outside, for the shadows buildings cast across a court onto another room's windows. */
+export type Solid = [number, number, number, number, number, number];
+
 /** The glass rectangle in wall coordinates (metres). */
 export interface PanelRect {
   x0: number;
@@ -117,6 +121,9 @@ class Pane {
   /** Rows of columns parallel to its wall (see ColumnRow), tested in place of the columns
    * they hold: two tests a row however long the row is. */
   rows: ColumnRow[] = [];
+  /** Buildings outside its wall that can shade it, each switched on only while the sun is
+   * where it could (see GlassLight.update). */
+  solids: Array<{ box: Solid; on: THREE.UniformNode<'float', number> }> = [];
   /** The room it opens into, as a plan box: its light falls only there. Rooms are lit
    * through their own openings, and nothing else stops a ray (walls don't cast shadows), so
    * without it the sun could reach a room through another room's window. Unset, anywhere. */
@@ -146,6 +153,9 @@ class Pane {
     let visible: Node<'float'> = float(1);
     for (const c of occluders) visible = visible.mul(columnClear(P, sun, toWall, c));
     for (const row of this.rows) visible = visible.mul(rowClear(P, sun, toWall, row));
+    for (const { box, on } of this.solids) {
+      visible = visible.mul(select(on.greaterThan(0.5), solidClear(P, sun, toWall, box), float(1)));
+    }
     const q = P.add(sun.mul(toWall)).sub(this.origin);
     const x = dot(q, this.u);
     const y = dot(q, this.v);
@@ -372,6 +382,8 @@ export class GlassLight {
   /** Doorways between roofed rooms: each passes some of the bounce of the room behind it
    * into the room its plane faces. */
   private readonly relays: Array<{ plane: WallPlane }>;
+  /** Building mass (Layout.massing in the core): the shadows cast from outside a room. */
+  private readonly massing: Solid[];
 
   /** Columns and zones are fixed when the shaders are built; they become shader constants.
    * `zones` give each room its own indirect light (see DaylightZone); `relays` are the
@@ -382,8 +394,10 @@ export class GlassLight {
     zones: DaylightZone[] = [],
     drums: DrumSpec[] = [],
     relays: Array<{ plane: WallPlane }> = [],
+    massing: Solid[] = [],
   ) {
     this.relays = relays;
+    this.massing = massing;
     this.panes = Array.from({ length: paneCount }, () => new Pane());
     this.drums = drums.map((d) => new Drum(d));
     this.occluders = occluders;
@@ -448,6 +462,10 @@ export class GlassLight {
       const { rows, rest } = axis ? columnRows(mine, axis) : { rows: [], rest: mine };
       pane.rows = rows;
       pane.occluders = rest;
+      // Buildings that stand at least partly outside the pane's wall can shade it.
+      pane.solids = this.massing
+        .filter((b) => corners(b).some(([x, y, z]) => (x - ox) * nx + (y - plane.origin[1]) * plane.normal[1] + (z - oz) * nz < -0.01))
+        .map((box) => ({ box, on: uniform(1) }));
     });
   }
 
@@ -580,7 +598,63 @@ export class GlassLight {
       if (!own[to].lit) targets[to].inward.add(new THREE.Vector3(nx, ny, nz).multiplyScalar(passed.length()));
     }
     for (const t of targets) if (t.inward.lengthSq() > 0) t.inward.normalize();
+
+    // Each building is tested only while the sun is where it could shade the pane: when the
+    // pane's room, swept toward the sun, reaches it.
+    for (const p of this.panes) {
+      const room = p.within;
+      for (const s of p.solids) {
+        s.on.value = !room || sweepReaches(room, sunDir, s.box) ? 1 : 0;
+      }
+    }
   }
+}
+
+/** The eight corners of a box. */
+function corners([x0, x1, y0, y1, z0, z1]: Solid): Array<[number, number, number]> {
+  const out: Array<[number, number, number]> = [];
+  for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) out.push([x, y, z]);
+  return out;
+}
+
+/** Can a ray from somewhere in `room` (a plan box; any height from below ground to well above
+ * the roofs) toward the sun reach box `b`? The two boxes' overlap along each axis, as the
+ * room slides along the sun's direction: an interval of distances per axis, all of which
+ * must meet beyond zero. */
+function sweepReaches(room: DaylightZone, sun: THREE.Vector3, b: Solid): boolean {
+  const r: Array<[number, number]> = [[room.x0, room.x1], [-5, 40], [room.z0, room.z1]];
+  const box: Array<[number, number]> = [[b[0], b[1]], [b[2], b[3]], [b[4], b[5]]];
+  const dir = [sun.x, sun.y, sun.z];
+  let lo = 0;
+  let hi = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const [r0, r1] = r[k];
+    const [b0, b1] = box[k];
+    if (Math.abs(dir[k]) < 1e-9) {
+      if (r1 < b0 || r0 > b1) return false;
+      continue;
+    }
+    const t1 = (b0 - r1) / dir[k];
+    const t2 = (b1 - r0) / dir[k];
+    lo = Math.max(lo, Math.min(t1, t2));
+    hi = Math.min(hi, Math.max(t1, t2));
+  }
+  return lo < hi;
+}
+
+/** 1 if the ray from P toward the sun is clear of box `b` beyond the pane (at distance
+ * `tWall`), else 0. The slab test: the ray is inside the box between `enter` and `leave`;
+ * it's blocked if it's still inside after leaving the room through the pane (so the room's
+ * own box, behind the pane, never counts). */
+function solidClear(P: Node<'vec3'>, L: Node<'vec3'>, tWall: Node<'float'>, b: Solid): Node<'float'> {
+  const inv = vec3(1).div(L.add(vec3(1e-7))); // a hair off zero, so no axis divides by it
+  const a = vec3(b[0], b[2], b[4]).sub(P).mul(inv);
+  const c = vec3(b[1], b[3], b[5]).sub(P).mul(inv);
+  const near = min(a, c);
+  const far = max(a, c);
+  const enter = max(max(near.x, near.y), near.z);
+  const leave = min(min(far.x, far.y), far.z);
+  return select(leave.greaterThan(max(enter, tWall.add(0.01))), float(0), float(1));
 }
 
 /** Columns grouped into evenly spaced rows on lines `axis` = constant (three or more alike

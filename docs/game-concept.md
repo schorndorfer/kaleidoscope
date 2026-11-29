@@ -86,6 +86,8 @@ Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the 
 
 **The empty window** (pl-kss.5, the player's change, 29 Nov 2026): the broken arch now stands empty, with the court seen through it and plain sunlight coming in among the coloured beams, and its six shards lie on the floor at its foot. The kaleidoscope is aimed at a shard there, and works while the sun through the empty arch falls on it: from about 8:00 on the winter solstice, earlier the rest of the year. That puts the two times in a natural order on the solstice: mend the window from 8:00, then go back half an hour to find the panel. Restored, the glass is back in the arch and the floor is clear.
 
+**Moved by the shadows** (pl-blr, 29 Nov 2026): once the buildings round the court cast their shadows, the southernmost window got no winter-morning sun at all. The broken window is now the second south of the open door, the panel is just north of the niche, and the playable opens on 1 February: the shards get sun from about 7:50, the panel at about 7:25-8:00. The real light picked the puzzle's date.
+
 ## Open questions
 - Can the astrolabe set any time and date, or only those you've learned or observed?
 - How much must players read or hear Persian, and how is that made welcoming to people with no background?

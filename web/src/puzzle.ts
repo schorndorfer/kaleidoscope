@@ -16,7 +16,7 @@
 // ?buttons, the first version's panel of choices (pl-kss.1), kept for comparison.
 import * as THREE from 'three/webgpu';
 import { dot, max, mix, sin, texture, time, uniform, vec3 } from 'three/tsl';
-import type { Column, GlassLight, PanelRect, WallPlane } from './glassLight';
+import type { Column, GlassLight, PanelRect, Solid, WallPlane } from './glassLight';
 import { Eyepiece, SYMMETRIES } from './kaleidoscope';
 
 type XY = [number, number];
@@ -24,6 +24,7 @@ type Vec3 = [number, number, number];
 
 export interface PuzzleJSON {
   pane: string; // the broken window's opening id
+  start?: { day: number; hour: number }; // where the clock starts
   target: string; // the candidate asset that restores it
   symmetries: Array<{ points: number; tiling: string; candidates: Array<{ angle: number; asset: string }> }>;
   arch: XY[]; // the broken arch, in its wall's coordinates
@@ -55,6 +56,7 @@ export interface PuzzleContext {
   pause: (paused: boolean) => void; // stop walking and looking while the eyepiece is up
   inZone: (x: number, z: number) => boolean; // a point in the broken window's room
   paneMesh: THREE.Object3D; // the broken window's glass, drawn only once it's restored
+  solids: Solid[]; // the buildings round the court, which can shade the window
   floorTexture: THREE.Texture | null; // the shards on the floor
 }
 
@@ -276,7 +278,7 @@ export class Puzzle {
   /** Sun through the empty arch on the floor at (x, z). */
   private sunOn(x: number, z: number, sun: THREE.Vector3): boolean {
     const p = new THREE.Vector3(x, this.ctx.puzzle.floor?.y ?? 0, z);
-    return litThrough(p, sun, this.ctx.plane, this.ctx.puzzle.arch, this.ctx.columns);
+    return litThrough(p, sun, this.ctx.plane, this.ctx.puzzle.arch, this.ctx.columns, this.ctx.solids);
   }
 
   private restoredYet(): boolean {
@@ -405,7 +407,7 @@ export class Puzzle {
     if (this.done || this.chosen !== this.ctx.puzzle.target || strength < 0.5) return;
     const { center, normal } = this.ctx.puzzle.inscription;
     const p = new THREE.Vector3(...center).addScaledVector(new THREE.Vector3(...normal), 0.02);
-    if (!litThrough(p, sun, this.ctx.plane, this.ctx.puzzle.arch, this.ctx.columns)) return;
+    if (!litThrough(p, sun, this.ctx.plane, this.ctx.puzzle.arch, this.ctx.columns, this.ctx.solids)) return;
     this.done = true;
     this.foundAt = performance.now();
     this.message.textContent = this.ctx.puzzle.solved;
@@ -416,8 +418,16 @@ export class Puzzle {
 }
 
 /** Does sunlight reach `p` through the opening `outline` (wall coordinates on `plane`),
- * clear of `columns`? The shaders' test (glassLight.ts), on the CPU. */
-export function litThrough(p: THREE.Vector3, sun: THREE.Vector3, plane: WallPlane, outline: XY[], columns: Column[]): boolean {
+ * clear of `columns` and, beyond the opening, of `solids`? The shaders' test
+ * (glassLight.ts), on the CPU. */
+export function litThrough(
+  p: THREE.Vector3,
+  sun: THREE.Vector3,
+  plane: WallPlane,
+  outline: XY[],
+  columns: Column[],
+  solids: Solid[] = [],
+): boolean {
   const o = new THREE.Vector3(...plane.origin);
   const n = new THREE.Vector3(...plane.normal);
   const facing = sun.dot(n);
@@ -427,7 +437,24 @@ export function litThrough(p: THREE.Vector3, sun: THREE.Vector3, plane: WallPlan
   const x = q.dot(new THREE.Vector3(...plane.u));
   const y = q.dot(new THREE.Vector3(...plane.v));
   if (!inRing(outline, x, y)) return false;
-  return !columns.some((c) => blocks(p, sun, tWall, c));
+  if (columns.some((c) => blocks(p, sun, tWall, c))) return false;
+  return !solids.some((b) => solidBlocks(p, sun, tWall, b));
+}
+
+/** The ray still inside box `b` after leaving through the opening (the slab test). */
+function solidBlocks(p: THREE.Vector3, s: THREE.Vector3, tWall: number, b: Solid): boolean {
+  const lo = [b[0] - p.x, b[2] - p.y, b[4] - p.z];
+  const hi = [b[1] - p.x, b[3] - p.y, b[5] - p.z];
+  const d = [s.x, s.y, s.z].map((v) => (Math.abs(v) < 1e-9 ? 1e-9 : v));
+  let enter = -Infinity;
+  let leave = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const t1 = lo[k] / d[k];
+    const t2 = hi[k] / d[k];
+    enter = Math.max(enter, Math.min(t1, t2));
+    leave = Math.min(leave, Math.max(t1, t2));
+  }
+  return leave > Math.max(enter, tWall + 0.01);
 }
 
 function inRing(ring: XY[], x: number, y: number): boolean {

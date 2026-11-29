@@ -3,8 +3,8 @@
 The same low-precision sun as the viewer's (``web/src/sun.ts``) and the same exact test
 its shaders run per pixel (``web/src/glassLight.ts``): follow the ray from the point toward
 the sun to the opening's wall plane, check it lands inside the opening, and check no column
-stands in the way. Walls themselves don't cast shadows, so a point only counts when it is
-in the room the opening lights. Puzzles use this to prove they can be solved.
+stands in the way and, beyond the opening, no building (``Layout.massing``: a court's walls,
+a dome chamber across it). Puzzles use this to prove they can be solved.
 
 World axes: metres, y up, north = +z, east = +x.
 """
@@ -17,7 +17,7 @@ from collections.abc import Iterable, Sequence
 import numpy as np
 from shapely.geometry import Point, Polygon
 
-from persian_light.core.layout import Column, Vec3, WallPlane
+from persian_light.core.layout import Column, Solid, Vec3, WallPlane
 
 SHIRAZ_LATITUDE = 29.6
 
@@ -45,9 +45,11 @@ def lit_through(
     plane: WallPlane,
     outline: Sequence[tuple[float, float]],
     columns: Iterable[Column] = (),
+    solids: Iterable[Solid] = (),
 ) -> bool:
     """Does sunlight reach ``point`` through the opening ``outline`` (wall coordinates on
-    ``plane``) without passing through any of ``columns``?"""
+    ``plane``) without passing through any of ``columns``, or, once outside, any of
+    ``solids``?"""
     p, s = np.asarray(point, float), np.asarray(sun, float)
     o, n = np.asarray(plane.origin, float), np.asarray(plane.normal, float)
     facing = s @ n
@@ -57,7 +59,22 @@ def lit_through(
     hit = p + t_wall * s
     if not Polygon(outline).covers(Point(plane.to_wall(tuple(hit)))):
         return False
-    return not any(_blocks(p, s, t_wall, c) for c in columns)
+    if any(_blocks(p, s, t_wall, c) for c in columns):
+        return False
+    return not any(solid_blocks(p, s, t_wall, b) for b in solids)
+
+
+def solid_blocks(p: np.ndarray, s: np.ndarray, t_wall: float, b: Solid) -> bool:
+    """Is the ray from ``p`` along ``s`` still inside box ``b`` after it has left the room
+    through the opening at distance ``t_wall``? (The room's own box, and a court wall that is
+    the room's own window wall, lie behind the opening and don't count.) The slab test."""
+    lo = np.array([b.x0, b.y0, b.z0]) - p
+    hi = np.array([b.x1, b.y1, b.z1]) - p
+    d = np.where(np.abs(s) < 1e-9, 1e-9, s)
+    t1, t2 = lo / d, hi / d
+    enter = np.max(np.minimum(t1, t2))
+    leave = np.min(np.maximum(t1, t2))
+    return bool(leave > max(enter, t_wall + 0.01))
 
 
 def _blocks(p: np.ndarray, s: np.ndarray, t_max: float, c: Column) -> bool:

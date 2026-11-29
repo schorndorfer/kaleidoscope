@@ -368,6 +368,23 @@ class GardenBed:
 
 
 @dataclass(frozen=True)
+class Solid:
+    """A box of building mass (plan x and z, height y, metres): what the rooms look like from
+    outside, for shadows cast across a court onto another room's windows."""
+
+    x0: float
+    x1: float
+    y0: float
+    y1: float
+    z0: float
+    z1: float
+
+
+# How thick a court's walls are taken to be, outward from the court, for its shadows.
+COURT_WALL_THICKNESS = 0.3
+
+
+@dataclass(frozen=True)
 class SoundSource:
     """Where a sound comes from in a space (e.g. a fountain, a channel, a reciter)."""
 
@@ -397,6 +414,7 @@ class Layout:
     beds: tuple[GardenBed, ...] = ()
     sounds: tuple[SoundSource, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
+    solids: tuple[Solid, ...] = ()  # building mass beyond the rooms' own (an iwan's pishtaq)
 
     def room(self, room_id: str) -> Room:
         return next(r for r in self.rooms if r.id == room_id)
@@ -438,6 +456,40 @@ class Layout:
         if isinstance(area, Polygon):
             area = MultiPolygon([area])
         return MultiPolygon([orient(p) for p in area.geoms if not p.is_empty])
+
+    def massing(self) -> list[Solid]:
+        """Every room as solid mass seen from outside, for the shadows buildings cast across a
+        court: a roofed room is its footprint's box up to its height (a dome chamber is a
+        stack of three: the square up to the drum, the drum, the dome); an open court is its
+        walls, slabs standing outside it; and the layout's extra ``solids``."""
+        out: list[Solid] = []
+        for room in self.rooms:
+            x0, z0, x1, z1 = room.polygon.bounds
+            base = room.level
+            if room.open_to_sky:
+                t = COURT_WALL_THICKNESS
+                top = base + room.height
+                out += [
+                    Solid(x0 - t, x0, base, top, z0 - t, z1 + t),
+                    Solid(x1, x1 + t, base, top, z0 - t, z1 + t),
+                    Solid(x0, x1, base, top, z0 - t, z0),
+                    Solid(x0, x1, base, top, z1, z1 + t),
+                ]
+            elif room.dome is not None:
+                d = room.dome
+                cx, cz = d.center
+                for half, y0, y1 in (
+                    (d.half, 0.0, d.drum_foot),
+                    (d.half * 0.886, d.drum_foot, d.drum_top),  # the drum's circle, as a square
+                    (d.half * 0.6, d.drum_top, d.crown),  # the dome, a smaller square
+                ):
+                    out.append(
+                        Solid(cx - half, cx + half, base + y0, base + y1, cz - half, cz + half)
+                    )
+            else:
+                top = room.stair.rise + room.stair.headroom if room.stair else room.height
+                out.append(Solid(x0, x1, base, base + top, z0, z1))
+        return out + list(self.solids)
 
     def floor_at(self, x: float, z: float) -> float:
         """Height of the walking surface at plan point (x, z): its room's floor (or stair),
@@ -514,6 +566,9 @@ class Layout:
             ],
             "sounds": [
                 {"id": s.id, "position": list(s.position), "kind": s.kind} for s in self.sounds
+            ],
+            "massing": [
+                [round(v, 4) for v in (b.x0, b.x1, b.y0, b.y1, b.z0, b.z1)] for b in self.massing()
             ],
             "walkable": [
                 {"outer": _ring(p.exterior.coords), "holes": [_ring(h.coords) for h in p.interiors]}

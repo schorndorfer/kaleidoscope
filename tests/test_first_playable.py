@@ -59,11 +59,27 @@ def test_one_arch_is_split_off_the_halls_glass(base, play):
 
 def test_the_restored_window_lights_the_inscription_only_on_winter_mornings(play):
     hours = np.arange(6.5, 17.5, 1 / 30)
-    lit = [h for h in hours if fp.inscription_lit(play, sun_direction(h, 355))]
-    assert lit, "the puzzle can't be solved on the solstice"
-    assert min(lit) > 7.3 and max(lit) < 8.3  # a half-hour or so after the light comes up
-    assert not fp.inscription_lit(play, sun_direction(9.5, 355))  # not at the start time
+    day = fp.START_DAY  # 1 February
+    lit = [h for h in hours if fp.inscription_lit(play, sun_direction(h, day))]
+    assert lit, "the puzzle can't be solved on its start date"
+    assert min(lit) > 7.2 and max(lit) < 8.1  # half an hour or so, early in the morning
+    assert not fp.inscription_lit(play, sun_direction(fp.START_HOUR, day))  # not at the start
     assert not any(fp.inscription_lit(play, sun_direction(h, 172)) for h in hours[::3])  # summer
+
+
+def test_the_buildings_round_the_court_shade_the_halls_southern_glass(play):
+    # 9:30 on 21 Dec: follow the sun's ray in through the southernmost window's middle to the
+    # floor. Without the buildings that spot is lit; the court's south wall and the dome
+    # chamber, across the court, put it in shadow (the Cycles reference showed this).
+    hall = play.room("hall")
+    east = hall.wall_plane(1)
+    win = GLASS_HALL_PANEL.windows[0]
+    arch = [tuple(map(float, q)) for q in win.outline()]
+    sun = np.array(sun_direction(9.5, 355))
+    through = np.array(east.to_world(win.center_x, 2.5))
+    floor = through - sun * ((through[1] - 0.02) / sun[1])
+    assert lit_through(tuple(floor), tuple(sun), east, arch)
+    assert not lit_through(tuple(floor), tuple(sun), east, arch, (), play.massing())
 
 
 def test_the_target_is_one_choice_among_distinct_ones():
@@ -102,7 +118,7 @@ def test_the_shards_lie_whole_on_the_floor_at_the_arch_s_foot(play):
     x0, _, z0, _ = fp.floor_rect()
     (fx, fz), _ = fp.SHARD_FLOOR[0]
     assert image[int((fz - z0) * 100), int((fx - x0) * 100), 3] == 255
-    gap = (5.9, -12.25)
+    gap = (5.9, GLASS_HALL_PANEL.windows[fp.BROKEN].center_x - 0.25)
     assert not any(b.contains(Point(gap)) for b in on_floor)
     assert image[int((gap[1] - z0) * 100), int((gap[0] - x0) * 100), 3] == 0
 
@@ -145,8 +161,9 @@ def test_the_sun_through_the_empty_arch_falls_on_the_shards_on_mornings(play):
         lit = [h for h in np.arange(5, 19, 0.25) if fp.sun_on_shards(play, sun_direction(h, day))]
         assert lit, day
         assert max(lit) < 12 and min(lit) > 5  # after sunrise, before noon
-    # On the solstice, from 8:00: the window can be mended, then the panel found at 7:30-7:55.
-    assert fp.sun_on_shards(play, sun_direction(8.5, 355))
+    # On the start date the shards get sun from about 7:50, the panel at about 7:25-8:00: mend
+    # the window, then find the panel the same morning.
+    assert fp.sun_on_shards(play, sun_direction(8.5, fp.START_DAY))
     assert not fp.sun_on_shards(play, sun_direction(15.0, 355))
 
 

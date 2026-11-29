@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Column, DaylightZone, GlassLight, PanelRect, WallPlane } from './glassLight';
+import type { Column, DaylightZone, GlassLight, PanelRect, Solid, WallPlane } from './glassLight';
 import type { PuzzleJSON } from './puzzle';
 import type { Walkable } from './walker';
 
@@ -106,6 +106,7 @@ export interface LayoutJSON {
   };
   walkable: Walkable[];
   views: ViewJSON[];
+  massing?: Solid[]; // building mass, for shadows cast from outside a room
   puzzle?: PuzzleJSON; // the first playable (puzzle.ts)
 }
 

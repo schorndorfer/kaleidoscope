@@ -4,3 +4,6 @@ DerivedDataCache/
 Intermediate/
 Saved/
 Content/
+
+# Written by the editor on its own; not part of the spike.
+Config/DefaultInput.ini

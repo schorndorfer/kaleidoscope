@@ -150,8 +150,9 @@ const query = new URLSearchParams(location.search);
 const clock = {
   // 9:30 on 21 Dec: the hall's glass faces east, and like Nasir al-Mulk's winter hall it
   // performs in the morning, when the low sun reaches deep inside.
-  hour: Number(query.get('t') ?? 9.5),
-  day: Number(query.get('day') ?? 355),
+  // A layout may name its own start (the first playable opens on 1 February).
+  hour: Number(query.get('t') ?? layout.puzzle?.start?.hour ?? 9.5),
+  day: Number(query.get('day') ?? layout.puzzle?.start?.day ?? 355),
   playing: false,
 };
 const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
@@ -170,6 +171,7 @@ const glassLight = new GlassLight(
   zones,
   domes.map((d) => ({ center: d.center, radius: d.radius, y0: d.drum.y0, y1: d.drum.y1 })),
   innerDoors(layout),
+  layout.massing ?? [],
 );
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 doors.forEach((d, i) => glassLight.panes[windows.length + skies.length + i].setClear(d.rect, d.plane));
@@ -427,6 +429,7 @@ if (layout.puzzle) {
       pause: (on) => (walker.paused = on),
       inZone: (x, z) => glassLight.zoneAt(x, z) === zone,
       paneMesh: glassLight.panes[index].mesh,
+      solids: layout.massing ?? [],
       floorTexture: await (async () => {
         const floor = spec.floor && (assetById.get(spec.floor.asset) as { path: string } | undefined);
         if (!floor) return null;

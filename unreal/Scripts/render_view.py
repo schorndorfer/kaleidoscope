@@ -44,6 +44,15 @@ def to_unreal(p):
     return AXES(*p)
 
 
+def optional(obj, name, value):
+    """Set a property that only refines the look; if this engine version names it
+    differently, say so and carry on rather than lose the render."""
+    try:
+        obj.set_editor_property(name, value)
+    except Exception as e:
+        print("PL skipped", name, e)
+
+
 def look_rotation(direction):
     """The rotator whose forward (+X) points along ``direction``."""
     d = direction
@@ -76,8 +85,8 @@ def main():
     sun.set_actor_rotation(look_rotation(forward), False)
     light = sun.get_component_by_class(unreal.DirectionalLightComponent)
     light.set_intensity(float(os.environ.get("PL_LUX", 75000)))
-    light.set_editor_property("atmosphere_sun_light", True)
-    light.set_editor_property("source_angle", 0.53)
+    optional(light, "atmosphere_sun_light", True)
+    optional(light, "light_source_angle", 0.53)  # the sun's disc, degrees
     spawn(unreal.SkyAtmosphere)
     sky = spawn(unreal.SkyLight)
     sky_light = sky.get_component_by_class(unreal.SkyLightComponent)
@@ -90,7 +99,7 @@ def main():
     settings.set_editor_property("override_auto_exposure_method", True)
     settings.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL)
     settings.set_editor_property("override_auto_exposure_bias", True)
-    settings.set_editor_property("auto_exposure_bias", float(os.environ.get("PL_EV", 10)))
+    settings.set_editor_property("auto_exposure_bias", float(os.environ.get("PL_EV", 0)))
     volume.set_editor_property("settings", settings)
 
     eye, target = to_unreal(view["eye"]), to_unreal(view["target"])
@@ -103,13 +112,24 @@ def main():
     cam.set_editor_property("aspect_ratio", w / h)
     cam.set_editor_property("constrain_aspect_ratio", True)
 
-    unreal.AutomationLibrary.take_high_res_screenshot(w, h, out, camera)
-    state = {"frames": 0}
+    # Unreal draws a placeholder (the world grid) on anything whose material is still
+    # compiling, and the imported materials compile after the editor opens: wait before the
+    # screenshot. PL_WAIT seconds (0, the default, once the shader cache is warm; with
+    # -ExecutePythonScript the editor closes a few frames after the script returns, so a
+    # longer wait needs the editor kept open).
+    wait = float(os.environ.get("PL_WAIT", 0))
+    state = {"elapsed": 0.0, "shot": wait <= 0}
+    if wait <= 0:  # the shader cache is warm: shoot now, before the editor closes itself
+        unreal.AutomationLibrary.take_high_res_screenshot(w, h, out, camera)
 
-    def tick(_dt):
-        state["frames"] += 1
-        if os.path.exists(out) or state["frames"] > 3000:
-            print("PL wrote" if os.path.exists(out) else "PL gave up", out)
+    def tick(dt):
+        state["elapsed"] += dt
+        if not state["shot"] and state["elapsed"] >= wait:
+            unreal.AutomationLibrary.take_high_res_screenshot(w, h, out, camera)
+            state["shot"] = True
+        done = state["shot"] and os.path.exists(out)
+        if done or state["elapsed"] > wait + 120:
+            print("PL wrote" if done else "PL gave up", out, "after", round(state["elapsed"]), "s")
             unreal.unregister_slate_post_tick_callback(handle)
             unreal.SystemLibrary.quit_editor()
 
