@@ -61,7 +61,9 @@ def look_rotation(direction):
     return unreal.Rotator(roll=0.0, pitch=pitch, yaw=yaw)
 
 
-def main():
+def setup_scene():
+    """Load the space level and add the sun, sky, fixed exposure and the view's camera, from
+    the PL_* environment variables. Returns (camera actor, output path, width, height)."""
     with open(os.environ["PL_LAYOUT"]) as f:
         layout = json.load(f)
     view = next(v for v in layout["views"] if v["id"] == os.environ.get("PL_VIEW", "glass"))
@@ -72,11 +74,17 @@ def main():
     level = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     level.load_level("/Game/Spike/Space")
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    # What this script added last time (saved into the level by render_mrq.py) goes first.
+    for old in actors.get_all_level_actors():
+        if old.get_actor_label().startswith("PL_"):
+            actors.destroy_actor(old)
 
     def spawn(cls, location=None, rotation=None):
         location = location if location is not None else unreal.Vector(0, 0, 0)
         rotation = rotation if rotation is not None else unreal.Rotator(0, 0, 0)
-        return actors.spawn_actor_from_class(cls, location, rotation)
+        actor = actors.spawn_actor_from_class(cls, location, rotation)
+        actor.set_actor_label("PL_" + cls.__name__)
+        return actor
 
     toward = sun_direction(hour, day)
     sun = spawn(unreal.DirectionalLight)
@@ -111,6 +119,12 @@ def main():
     )
     cam.set_editor_property("aspect_ratio", w / h)
     cam.set_editor_property("constrain_aspect_ratio", True)
+    return camera, out, w, h
+
+
+def main():
+    """A quick editor screenshot (no wait for shaders: see Scripts/render_mrq.py for that)."""
+    camera, out, w, h = setup_scene()
 
     # Unreal draws a placeholder (the world grid) on anything whose material is still
     # compiling, and the imported materials compile after the editor opens: wait before the
@@ -136,4 +150,5 @@ def main():
     handle = unreal.register_slate_post_tick_callback(tick)
 
 
-main()
+if __name__ == "__main__":
+    main()
