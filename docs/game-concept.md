@@ -77,6 +77,13 @@ Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the 
 - They didn't look for the inscription hour until told what the second part was, then set the time from the answer. The puzzle registered as solved, but they couldn't see what had been revealed: the cartouche (1.1 × 0.9 m, just right of the niche as you face it) is small from across the 13 m hall and sits among the other windows' coloured patches. The reveal needs to be bigger, brighter or marked (a lingering glow, a sound), and the space needs to draw the eye to that wall.
 - An aside for directions: in this world's axes, facing west puts south on your right (my own directions had it on the left).
 
+**After the play-test** (pl-kss.4, built 29 Nov 2026; not yet played fresh):
+- The kaleidoscope glints slowly, so it shows across the dark hammam.
+- Look at the broken window a few seconds empty-handed and the space says where to go: "The shards are too few to read by eye. Something to see their pattern with was carried down to the baths."
+- The key that applies appears by the centre of the view, at the moment it applies: E by the kaleidoscope; K facing the broken window (or "No sun on this window now").
+- The eyepiece only completes the pattern while it points at a shard; on dark glass it says "Only dark glass here. Aim at a shard."
+- Once whole, the window says its light "is looking for something in the hall". When the light finds the panel, a soft bell sounds and the panel keeps a glow of its own after the beam has moved on, so it can be seen from across the hall.
+
 ## Open questions
 - Can the astrolabe set any time and date, or only those you've learned or observed?
 - How much must players read or hear Persian, and how is that made welcoming to people with no background?

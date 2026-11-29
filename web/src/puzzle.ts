@@ -12,7 +12,7 @@
 // symmetry), dragging turns its angle; the window comes back when both are right. Or, with
 // ?buttons, the first version's panel of choices (pl-kss.1), kept for comparison.
 import * as THREE from 'three/webgpu';
-import { dot, mix, texture, uniform, vec3 } from 'three/tsl';
+import { dot, max, mix, sin, texture, time, uniform, vec3 } from 'three/tsl';
 import type { Column, GlassLight, PanelRect, WallPlane } from './glassLight';
 import { Eyepiece, SYMMETRIES } from './kaleidoscope';
 
@@ -26,7 +26,10 @@ export interface PuzzleJSON {
   arch: XY[]; // the broken arch, in its wall's coordinates
   inscription: { asset: string; center: Vec3; normal: Vec3; u: Vec3; size: [number, number] };
   kaleidoscope?: { position: Vec3; reach: number; seeing_elevation: number };
+  shards?: XY[][]; // where the kaleidoscope can read the pattern, in the arch's coordinates
   hint: string;
+  window_hint?: string; // said after looking at the broken window a while, empty-handed
+  restored_hint?: string; // said once the window is whole
   solved: string;
 }
 
@@ -52,6 +55,8 @@ export interface PuzzleContext {
 const ANGLE_RANGE: [number, number] = [36, 86];
 const DEGREES_PER_PIXEL = 0.08;
 const VIEW_RADIUS_M = 0.55; // how much glass the eyepiece takes in
+const LOOK_BEFORE_HINT_S = 3; // seconds facing the broken window before the space hints
+const LINGER_S = 2.5; // the found panel's glow comes up over this long, then stays
 
 export class Puzzle {
   private readonly ctx: PuzzleContext;
@@ -71,6 +76,13 @@ export class Puzzle {
   private angle = 50;
   private readonly images = new Map<string, HTMLImageElement>();
   private near = false;
+  // Teaching in the space (pl-kss.4).
+  private readonly prompt: HTMLElement;
+  private looked = 0; // seconds spent facing the broken window without the kaleidoscope
+  private hinted = false;
+  private last = performance.now();
+  private readonly lingering = uniform(0); // the found panel's glow, 0 → 1 after it's found
+  private foundAt = 0;
 
   constructor(ctx: PuzzleContext) {
     this.ctx = ctx;
@@ -85,6 +97,11 @@ export class Puzzle {
     this.action.hidden = true;
     this.action.addEventListener('click', () => this.act());
     const useKaleidoscope = ctx.kaleidoscope && !!ctx.puzzle.kaleidoscope;
+    // A prompt by the centre of the view, for the key that applies right now.
+    this.prompt = document.createElement('p');
+    this.prompt.id = 'prompt';
+    this.prompt.hidden = true;
+    document.body.append(this.prompt);
     const symmetries = document.createElement('div');
     symmetries.className = 'choices';
     symmetries.setAttribute('role', 'group');
@@ -132,7 +149,9 @@ export class Puzzle {
     const { light, puzzle } = this.ctx;
     const brass = new THREE.Color('#b08a3e');
     const mat = new THREE.MeshBasicNodeMaterial();
-    mat.colorNode = light.lit(brass).add(vec3(brass.r, brass.g, brass.b).mul(0.12));
+    // A slow glint, so it can be seen across the dark hammam.
+    const glint = sin(time.mul(2.2)).mul(0.5).add(0.5).pow(4).mul(0.9).add(0.15);
+    mat.colorNode = light.lit(brass).add(vec3(brass.r, brass.g, brass.b).mul(glint));
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.34, 24).rotateZ(Math.PI / 2), mat);
     tube.position.set(...puzzle.kaleidoscope!.position);
     tube.rotation.y = 0.4;
@@ -184,8 +203,13 @@ export class Puzzle {
     return best.asset;
   }
 
-  /** Call every frame: taking the kaleidoscope when near it, and the eyepiece's view. */
+  /** Call every frame: taking the kaleidoscope when near it, the eyepiece's view, and the
+   * space's prompts and hints. */
   frame(camera: THREE.Camera, sun: THREE.Vector3, strength: number): void {
+    const now = performance.now();
+    const dt = Math.min((now - this.last) / 1000, 0.1);
+    this.last = now;
+    if (this.done) this.lingering.value = Math.min((now - this.foundAt) / 1000 / LINGER_S, 1);
     const k = this.ctx.puzzle.kaleidoscope;
     if (!this.eyepiece || !k) return;
     const p = camera.position;
@@ -198,7 +222,47 @@ export class Puzzle {
         : 'Look through the kaleidoscope (K)'
       : 'Take the kaleidoscope (E)';
     this.status.textContent = this.carried ? 'You carry a kaleidoscope.' : this.near ? 'A kaleidoscope lies on the rim of the pool.' : '';
+    if (this.hinted && !this.carried && !this.near) this.status.textContent = this.ctx.puzzle.window_hint ?? '';
+    if (this.restoredYet() && !this.done) this.status.textContent = this.ctx.puzzle.restored_hint ?? '';
+
+    // Looking at the broken window empty-handed: after a while, the space says where to go.
+    const aim = this.aim(camera);
+    const sunOn = sun.dot(new THREE.Vector3(...this.ctx.plane.normal)) < -0.02 && strength >= 0.5;
+    if (!this.carried && aim.onArch) this.looked += dt;
+    if (this.looked > LOOK_BEFORE_HINT_S) this.hinted = true;
+
+    // The key that applies now, by the centre of the view.
+    let prompt = '';
+    if (this.near) prompt = 'Press E to take the kaleidoscope';
+    else if (this.carried && !this.eyepiece.open && aim.onArch && !this.restoredYet())
+      prompt = sunOn ? 'Press K to look through the kaleidoscope' : 'No sun on this window now';
+    this.prompt.textContent = prompt;
+    this.prompt.hidden = !prompt;
+
     if (this.eyepiece.open) this.eyepiece.draw(this.view(camera, sun, strength), SYMMETRIES[this.mirrors], this.angle);
+  }
+
+  private restoredYet(): boolean {
+    return this.chosen === this.ctx.puzzle.target;
+  }
+
+  /** Where the view's centre falls on the broken window's wall, if the camera is in its room
+   * and facing it: wall coordinates, and whether that's on the broken arch / on a shard. */
+  private aim(camera: THREE.Camera): { x: number; y: number; onArch: boolean; onShard: boolean } {
+    const { plane, puzzle } = this.ctx;
+    const miss = { x: 0, y: 0, onArch: false, onShard: false };
+    const o = new THREE.Vector3(...plane.origin);
+    const n = new THREE.Vector3(...plane.normal);
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const towards = dir.dot(n);
+    const eye = camera.position;
+    if (!this.ctx.inZone(eye.x, eye.z) || towards > -0.2) return miss;
+    const q = eye.clone().addScaledVector(dir, o.clone().sub(eye).dot(n) / towards).sub(o);
+    const x = q.dot(new THREE.Vector3(...plane.u));
+    const y = q.dot(new THREE.Vector3(...plane.v));
+    const onArch = inRing(puzzle.arch, x, y);
+    const onShard = onArch && (puzzle.shards ?? []).some((ring) => inRing(ring, x, y));
+    return { x, y, onArch, onShard };
   }
 
   /** What the eyepiece shows: the broken window's glass where the kaleidoscope points, if it
@@ -206,17 +270,12 @@ export class Puzzle {
   private view(camera: THREE.Camera, sun: THREE.Vector3, strength: number): import('./kaleidoscope').EyepieceView {
     const { plane, panel, puzzle } = this.ctx;
     const none = (message: string) => ({ image: null, x: 0, y: 0, radius: 1, lit: false, message });
-    const o = new THREE.Vector3(...plane.origin);
     const n = new THREE.Vector3(...plane.normal);
-    const dir = camera.getWorldDirection(new THREE.Vector3());
-    const towards = dir.dot(n);
-    const eye = camera.position;
-    if (!this.ctx.inZone(eye.x, eye.z) || towards > -0.2) return none('Nothing but a blur of colour. It wants glass to look at.');
-    const t = o.clone().sub(eye).dot(n) / towards;
-    const q = eye.clone().addScaledVector(dir, t).sub(o);
-    const x = q.dot(new THREE.Vector3(...plane.u));
-    const y = q.dot(new THREE.Vector3(...plane.v));
-    if (!inRing(puzzle.arch, x, y)) return none('Whole glass, already in its pattern. Look for the broken window.');
+    const aim = this.aim(camera);
+    const { x, y } = aim;
+    if (!this.ctx.inZone(camera.position.x, camera.position.z) || camera.getWorldDirection(new THREE.Vector3()).dot(n) > -0.2)
+      return none('Nothing but a blur of colour. It wants glass to look at.');
+    if (!aim.onArch) return none('Whole glass, already in its pattern. Look for the broken window.');
     const asset = this.done || this.chosen === puzzle.target ? puzzle.target : this.setting();
     const image = this.image(asset) ?? null;
     const lit = sun.dot(n) < -0.02 && strength >= 0.5;
@@ -224,6 +283,10 @@ export class Puzzle {
     const ppm = image.naturalWidth / (panel.x1 - panel.x0);
     const view = { image, x: (x - panel.x0) * ppm, y: (panel.y1 - y) * ppm, radius: VIEW_RADIUS_M * ppm, lit, message: '' };
     if (!lit) return { ...view, message: 'The shards are dark. There is no sun on this window now.' };
+    if (!aim.onShard && !this.restoredYet()) {
+      // Dark glass gives the mirrors nothing to complete: aim at a shard.
+      return { ...view, lit: false, message: 'Only dark glass here. Aim at a shard.' };
+    }
     if (asset === puzzle.target && this.chosen !== puzzle.target) {
       this.choose(puzzle.target); // the mirrors and the star agree: the window comes back
     }
@@ -264,8 +327,11 @@ export class Puzzle {
     const through = light.throughPane(paneIndex);
     const glow = dot(through, vec3(0.3, 0.59, 0.11)).mul(light.strength).mul(6).clamp(0, 1);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-    mat.colorNode = mix(light.lit(tex.rgb), tex.rgb.mul(1.6), glow);
-    mat.opacityNode = tex.a.mul(glow).mul(this.restored);
+    // Once found it keeps a glow of its own (lingering), so it can be seen after the beam has
+    // moved on, and from across the hall.
+    const shine = max(glow.mul(this.restored), this.lingering.mul(0.8));
+    mat.colorNode = mix(light.lit(tex.rgb), tex.rgb.mul(1.8), shine);
+    mat.opacityNode = tex.a.mul(shine);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]), mat);
     const n = new THREE.Vector3(...normal);
     const uu = new THREE.Vector3(...u);
@@ -282,8 +348,10 @@ export class Puzzle {
     const p = new THREE.Vector3(...center).addScaledVector(new THREE.Vector3(...normal), 0.02);
     if (!litThrough(p, sun, this.ctx.plane, this.ctx.puzzle.arch, this.ctx.columns)) return;
     this.done = true;
+    this.foundAt = performance.now();
     this.message.textContent = this.ctx.puzzle.solved;
     this.panel.classList.add('solved');
+    chime();
     console.info('first playable solved', { chosen: this.chosen, sun: sun.toArray() });
   }
 }
@@ -330,4 +398,26 @@ function blocks(p: THREE.Vector3, s: THREE.Vector3, tMax: number, c: Column): bo
   const y1 = p.y + s.y * leave;
   const base = c.base ?? 0;
   return Math.min(y0, y1) < base + c.height && Math.max(y0, y1) > base;
+}
+
+/** A soft bell when the light finds the panel: a few decaying partials (Web Audio; the
+ * player has clicked or pressed keys by then, so the browser lets it play). */
+function chime(): void {
+  try {
+    const audio = new AudioContext();
+    const t0 = audio.currentTime;
+    for (const [f, gain, decay] of [[392, 0.18, 3.5], [784, 0.1, 2.5], [1176, 0.05, 1.8], [1568, 0.03, 1.2]]) {
+      const osc = audio.createOscillator();
+      const env = audio.createGain();
+      osc.frequency.value = f;
+      env.gain.setValueAtTime(gain, t0);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+      osc.connect(env).connect(audio.destination);
+      osc.start(t0);
+      osc.stop(t0 + decay);
+    }
+    setTimeout(() => audio.close(), 4000);
+  } catch {
+    // No audio: the panel's glow and the message still mark the moment.
+  }
 }

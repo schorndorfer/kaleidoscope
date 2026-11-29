@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from shapely.geometry import Point
+from shapely.geometry import Point, Polygon
 
 from persian_light.core.layout import Column, WallPlane
 from persian_light.core.sunlight import SHIRAZ_LATITUDE, lit_through, sun_direction
@@ -131,3 +131,14 @@ def test_the_kaleidoscope_sees_by_the_sun_on_the_east_glass_only_in_the_morning(
         assert max(mornings) < 12 and min(mornings) > 5  # after sunrise, before noon
     # The inscription's moment is inside the time the kaleidoscope works.
     assert fp.sun_on_shards(play, sun_direction(7.75, 355))
+
+
+def test_the_viewer_knows_where_the_shards_are_and_what_the_space_says(play):
+    data = fp.puzzle_json(play)
+    rings = [Polygon(r) for r in data["shards"]]
+    assert len(rings) == len(fp.shards())
+    for shard in fp.shards():  # each shard is inside one of the outlines the viewer tests
+        assert any(r.contains(shard.representative_point()) for r in rings)
+    arch = Polygon(GLASS_HALL_PANEL.windows[fp.BROKEN].outline())
+    assert sum(r.intersection(arch).area for r in rings) < 0.5 * arch.area  # mostly dark glass
+    assert "baths" in data["window_hint"] and data["restored_hint"]

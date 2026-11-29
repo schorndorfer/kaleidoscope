@@ -267,6 +267,19 @@ def puzzle_json(layout: Layout) -> dict[str, Any]:
             "reach": KALEIDOSCOPE_REACH,
             "seeing_elevation": SEEING_ELEVATION,
         },
+        # Where the kaleidoscope can read the pattern: each shard and a hand's width round it.
+        "shards": [
+            [
+                [round(x, 4), round(y, 4)]
+                for x, y in shard.buffer(0.1).simplify(0.01).exterior.coords[:-1]
+            ]
+            for shard in shards()
+        ],
         "hint": "One window is broken; its shards still hold its pattern.",
+        # Said by the space when it matters (pl-kss.4): after looking at the broken window a
+        # while without the kaleidoscope, and once the window is whole again.
+        "window_hint": "The shards are too few to read by eye. Something to see their pattern"
+        " with was carried down to the baths.",
+        "restored_hint": "Its light is looking for something in the hall.",
         "solved": "The light finds what was hidden. The way opens.",
     }
