@@ -14,6 +14,7 @@ import * as THREE from 'three/webgpu';
 import {
   If,
   atan,
+  clamp,
   dot,
   float,
   frontFacing,
@@ -21,6 +22,7 @@ import {
   min,
   normalWorld,
   positionWorld,
+  floor,
   select,
   texture,
   uniform,
@@ -55,6 +57,21 @@ export interface Column {
   height: number;
   base?: number; // the floor it stands on, m (0 if unset)
   asset?: string | null; // a generated mesh to draw instead of a plain cylinder
+}
+
+/** Columns standing evenly spaced on a line parallel to a pane's wall (a row of a hall's
+ * bays): the line is `axis` = `at`, the columns at `first + i·step` along the other plan
+ * axis, i < `count`. A ray to the glass crosses the line once, so only the columns nearest
+ * that crossing can stop it. */
+interface ColumnRow {
+  axis: 'x' | 'z';
+  at: number;
+  first: number;
+  step: number;
+  count: number;
+  radius: number;
+  height: number;
+  base: number;
 }
 
 /** The glass rectangle in wall coordinates (metres). */
@@ -97,6 +114,9 @@ class Pane {
   /** Columns that can shade this pane's light: those in the room it opens into. Unset, all
    * of them. Fixed when the shaders are built (each one is a test per pixel). */
   occluders?: Column[];
+  /** Rows of columns parallel to its wall (see ColumnRow), tested in place of the columns
+   * they hold: two tests a row however long the row is. */
+  rows: ColumnRow[] = [];
   /** The room it opens into, as a plan box: its light falls only there. Rooms are lit
    * through their own openings, and nothing else stops a ray (walls don't cast shadows), so
    * without it the sun could reach a room through another room's window. Unset, anywhere. */
@@ -125,12 +145,15 @@ class Pane {
     const toWall = dot(this.origin.sub(P), this.n).div(dot(sun, this.n));
     let visible: Node<'float'> = float(1);
     for (const c of occluders) visible = visible.mul(columnClear(P, sun, toWall, c));
+    for (const row of this.rows) visible = visible.mul(rowClear(P, sun, toWall, row));
     const q = P.add(sun.mul(toWall)).sub(this.origin);
     const x = dot(q, this.u);
     const y = dot(q, this.v);
     const r = this.rect;
     const uv = vec2(x.sub(r.x).div(r.y.sub(r.x)), y.sub(r.z).div(r.w.sub(r.z)));
     // Sample unconditionally, then mask: WGSL forbids filtered sampling inside an `if`.
+    // (Branching on the hit in the shafts was tried: no faster, as in a glass-walled hall
+    // nearly every ray reaches the panel.)
     const lookup = this.glass.sample(uv.clamp(0, 1));
     const g = mipLevel === undefined ? lookup : lookup.level(float(mipLevel));
     let hit = dot(sun, this.n)
@@ -417,8 +440,14 @@ export class GlassLight {
       const [nx, , nz] = plane.normal;
       const zone = zoneOf(ox + 0.5 * nx, oz + 0.5 * nz);
       if (zone < 0) return; // outside every room: anywhere, and all the columns
-      this.panes[i].within = this.zones[zone];
-      this.panes[i].occluders = this.occluders.filter((c) => zoneOf(c.center[0], c.center[1]) === zone);
+      const pane = this.panes[i];
+      pane.within = this.zones[zone];
+      const mine = this.occluders.filter((c) => zoneOf(c.center[0], c.center[1]) === zone);
+      // In a wall facing along x or z, columns in rows parallel to it are tested by row.
+      const axis = Math.abs(nx) > 0.999 ? 'x' : Math.abs(nz) > 0.999 ? 'z' : null;
+      const { rows, rest } = axis ? columnRows(mine, axis) : { rows: [], rest: mine };
+      pane.rows = rows;
+      pane.occluders = rest;
     });
   }
 
@@ -548,13 +577,61 @@ export class GlassLight {
   }
 }
 
+/** Columns grouped into evenly spaced rows on lines `axis` = constant (three or more alike
+ * to a row); the rest stay single. */
+function columnRows(columns: Column[], axis: 'x' | 'z'): { rows: ColumnRow[]; rest: Column[] } {
+  const a = axis === 'x' ? 0 : 1;
+  const lines = new Map<string, Column[]>();
+  for (const c of columns) {
+    const key = [c.center[a].toFixed(4), c.radius, c.height, c.base ?? 0].join('|');
+    lines.set(key, [...(lines.get(key) ?? []), c]);
+  }
+  const rows: ColumnRow[] = [];
+  const rest: Column[] = [];
+  for (const line of lines.values()) {
+    const along = line.map((c) => c.center[1 - a]).sort((p, q) => p - q);
+    const step = along.length > 1 ? along[1] - along[0] : 0;
+    const even = along.length >= 3 && step > 0 && along.every((v, i) => Math.abs(v - along[0] - i * step) < 1e-4);
+    if (!even) {
+      rest.push(...line);
+      continue;
+    }
+    const c = line[0];
+    rows.push({ axis, at: c.center[a], first: along[0], step, count: along.length, radius: c.radius, height: c.height, base: c.base ?? 0 });
+  }
+  return { rows, rest };
+}
+
+/** 1 if the ray from P toward the sun passes row `row` clear, else 0: it crosses the row's
+ * line once, and only the two columns either side of the crossing are tested. That is exact
+ * unless the ray runs so close to the line that r / sin θ exceeds a step (under 4.3° for the
+ * Glass Hall): the last minutes before the sun leaves the glass. */
+function rowClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, row: ColumnRow): Node<'float'> {
+  const [pa, pb, la, lb] = row.axis === 'x' ? [P.x, P.z, L.x, L.z] : [P.z, P.x, L.z, L.x];
+  const safe = select(la.abs().lessThan(1e-4), float(1e-4), la); // the glass needs la ≠ 0 anyway
+  const cross = pb.add(lb.mul(float(row.at).sub(pa).div(safe)));
+  const below = floor(cross.sub(row.first).div(row.step));
+  let visible: Node<'float'> = float(1);
+  for (const k of [0, 1]) {
+    const along = clamp(below.add(k), 0, row.count - 1).mul(row.step).add(row.first);
+    const [cx, cz] = row.axis === 'x' ? [float(row.at), along] : [along, float(row.at)];
+    visible = visible.mul(columnClear(P, L, tMax, { center: [cx, cz], radius: row.radius, height: row.height, base: row.base }));
+  }
+  return visible;
+}
+
 /**
  * 1 if the ray from P toward the sun reaches the glass (at distance `tMax`) without
  * passing through column `c`, else 0. Seen from above, the column is a circle: solve
  * |P.xz + t·L.xz − centre|² = r² for the two crossings t1 ≤ t2, then check that part of
  * the ray inside the circle lies between the glass and P and within the column's height.
  */
-function columnClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, c: Column): Node<'float'> {
+function columnClear(
+  P: Node<'vec3'>,
+  L: Node<'vec3'>,
+  tMax: Node<'float'>,
+  c: { center: [number | Node<'float'>, number | Node<'float'>]; radius: number; height: number; base?: number },
+): Node<'float'> {
   const dx = P.x.sub(c.center[0]);
   const dz = P.z.sub(c.center[1]);
   const a = max(L.x.mul(L.x).add(L.z.mul(L.z)), 1e-6);

@@ -4,14 +4,15 @@ Persian bathhouses were built down into the ground, which kept their heat in win
 their cool in summer, and they were entered by a stair and a door kept small for the same
 reason. Their roofs rise only a little above the street, and the vaults are pierced with
 small glazed openings: inside, the only daylight is what falls through them, a few bright
-shapes moving slowly over the plaster, the columns and the water through the day. The
-water came from a qanat, the underground channel that brings water from the foothills.
+shapes moving slowly over the plaster, the columns and the water through the day.
 
 This one is after the hot hall of the Vakil bath in Shiraz: a square hall of 3 × 3 vaulted
 bays on four spiral-fluted stone columns, its plaster vaults each pierced at the crown by
-an eight-pointed star of pale glass. The qanat's water enters through the north wall in a
-stone channel down the central aisle, and fills a pool under the middle oculus.
-Dimensions are estimates.
+an eight-pointed star of pale glass (larger and fewer than a real bath's, so each makes a
+legible star of light). Water enters through the north wall in a stone channel down the
+central aisle, as if from a qanat (the underground channel that brings water from the
+foothills), and fills a pool under the middle oculus: our invention, not the Vakil bath's.
+Dimensions are estimates; docs/references.md has what is sourced and what is ours.
 
 It hangs off the vestibule: a straight flight goes down 3 m from a low door in the
 vestibule's east wall, to a door in the hammam's west wall.
