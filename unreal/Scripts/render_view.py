@@ -119,6 +119,8 @@ def setup_scene():
     )
     cam.set_editor_property("aspect_ratio", w / h)
     cam.set_editor_property("constrain_aspect_ratio", True)
+    # In a game launch (to measure frame rate) this camera is the player's view.
+    optional(camera, "auto_activate_for_player", unreal.AutoReceiveInput.PLAYER0)
     return camera, out, w, h
 
 
