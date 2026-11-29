@@ -25,7 +25,7 @@ def test_build_assets_writes_manifest(tmp_path):
         "bed",
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
-    assert layouts == ["glass-hall", "courtyard"]  # the first is the viewer's default
+    assert layouts == ["nasir-al-mulk"]  # the connected spaces
     for a in manifest["assets"]:
         assert (path.parent / a["path"]).is_file()
 

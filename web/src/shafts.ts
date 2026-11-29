@@ -68,7 +68,7 @@ export class LightShafts {
       const sum = vec3(0).toVar();
       Loop(steps, ({ i }) => {
         const p = camPos.add(dir.mul(float(i).add(jitter).mul(step)));
-        sum.addAssign(light.throughAll(p, MIP_LEVEL));
+        sum.addAssign(light.throughAll(p, MIP_LEVEL, false)); // no haze from open sky
       });
       return sum.mul(step).mul(this.density).mul(light.strength);
     })();

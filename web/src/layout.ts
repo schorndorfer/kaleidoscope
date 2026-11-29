@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Column, GlassLight, PanelRect, WallPlane } from './glassLight';
+import type { Column, DaylightZone, GlassLight, PanelRect, WallPlane } from './glassLight';
 import type { Walkable } from './walker';
 
 type XY = [number, number];
@@ -14,11 +14,12 @@ type Vec3 = [number, number, number];
 
 export interface OpeningJSON {
   id: string;
-  kind: 'window' | 'door' | 'niche';
+  kind: 'window' | 'door' | 'niche' | 'opening'; // opening: another room's window, seen from outside
   outlines: XY[][];
   glass?: string[]; // windows: glass asset ids, the first is the default
   panel?: PanelRect; // windows
   to?: string; // doors
+  sunlit?: boolean; // doors out to the sky: sunlight comes through them
   depth?: number; // niches
 }
 
@@ -28,6 +29,8 @@ export interface WallJSON {
   outline: XY[]; // the wall's shape in its own coordinates; arched on vaulted rooms
   plane: WallPlane;
   openings: OpeningJSON[];
+  textured: boolean; // false: plain, even if the room has a wall texture
+  mesh: { vertices: XY[]; triangles: Array<[number, number, number]> }; // openings cut out
 }
 
 export interface RoomJSON {
@@ -36,6 +39,18 @@ export interface RoomJSON {
   height: number;
   walls: WallJSON[];
   polished_floor?: boolean;
+  ceiling: 'vaults' | 'open' | 'flat' | 'dome';
+  // A dome on pendentives (its mesh is a placed object); the drum's windows are one glass
+  // texture wrapped round it.
+  dome?: {
+    center: XY;
+    radius: number;
+    spring: number;
+    drum: { y0: number; y1: number };
+    crown: number;
+    glass: string[];
+  };
+  daylight: number; // indirect light relative to a glass-walled hall (1)
   wall_texture?: string | null; // a wall-texture asset id
   sky?: { plane: WallPlane; panel: PanelRect }; // open to the sky: its top, as a window
 }
@@ -90,6 +105,33 @@ export interface PlacedWindow {
   plane: WallPlane;
 }
 
+/** Each room's footprint and daylight, for the light model and the exposure. */
+export function daylightZones(layout: LayoutJSON): DaylightZone[] {
+  return layout.rooms.map((r) => {
+    const xs = r.floor.map(([x]) => x);
+    const zs = r.floor.map(([, z]) => z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), daylight: r.daylight };
+  });
+}
+
+/** Doors from a roofed room out to the sky, with the rectangle of each doorway: the
+ * light model treats them as clear panes. */
+export function sunlitDoors(layout: LayoutJSON): Array<{ rect: PanelRect; plane: WallPlane }> {
+  return layout.rooms.flatMap((r) =>
+    r.walls.flatMap((w) =>
+      w.openings
+        .filter((o) => o.kind === 'door' && o.sunlit)
+        .map((o) => {
+          const pts = o.outlines.flat();
+          const xs = pts.map(([x]) => x);
+          const ys = pts.map(([, y]) => y);
+          const rect = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+          return { rect, plane: w.plane };
+        }),
+    ),
+  );
+}
+
 export function windowsOf(layout: LayoutJSON): PlacedWindow[] {
   return layout.rooms.flatMap((r) =>
     r.walls.flatMap((w) =>
@@ -126,6 +168,7 @@ export function buildRooms(
   const floorMat = light.material(FLOOR);
   const pavingMat = light.material(PAVING);
   const plainWall = light.material(WALL);
+  const ceilingMat = light.material(WALL);
   for (const room of layout.rooms) {
     const floor = room.polished_floor && polishedFloor ? polishedFloor : room.sky ? pavingMat : floorMat;
     const look = room.wall_texture ? wallTextures.get(room.wall_texture) : undefined;
@@ -135,8 +178,15 @@ export function buildRooms(
       ? light.material(texture(look.texture, uv().div(vec2(...look.period))).rgb)
       : plainWall;
     group.add(floorMesh(room.floor, floor));
+    if (room.ceiling === 'flat') {
+      // Shape in (x, z), turned +90° about x: (x, z, 0) → (x, 0, z), its face now down.
+      const shape = new THREE.Shape(room.floor.map(([x, z]) => new THREE.Vector2(x, z)));
+      const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), ceilingMat);
+      ceiling.position.y = room.height;
+      group.add(ceiling);
+    }
     for (const wall of room.walls) {
-      group.add(wallMesh(wall, wallMat));
+      group.add(wallMesh(wall, wall.textured ? wallMat : plainWall));
       for (const o of wall.openings) {
         if (o.kind === 'niche') group.add(nicheFloor(wall.plane, o, floor));
       }
@@ -216,15 +266,27 @@ function floorMesh(points: XY[], mat: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
-/** The wall's outline in its own coordinates, with every opening as a hole. */
+/** The wall in its own coordinates, cut and triangulated by the core (see core/layout.py:
+ * doorways reaching the floor and arched tops left cracks when triangulated here). */
 function wallMesh(wall: WallJSON, mat: THREE.Material): THREE.Mesh {
-  const shape = new THREE.Shape(wall.outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  for (const o of wall.openings) {
-    for (const ring of o.outlines) {
-      shape.holes.push(new THREE.Path(ring.map(([x, y]) => new THREE.Vector2(x, y))));
-    }
+  const { vertices, triangles } = wall.mesh;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flatMap(([x, y]) => [x, y, 0]), 3));
+  // UVs in metres along and up the wall, from the wall's end, so a repeating texture (an
+  // arcade bay) begins with the wall.
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(vertices.flatMap(([x, y]) => [x + wall.length / 2, y]), 2));
+  // Face +z, which placeOnWall turns into the room: wind each triangle counter-clockwise.
+  const index: number[] = [];
+  for (const [a, b, c] of triangles) {
+    const [ax, ay] = vertices[a];
+    const [bx, by] = vertices[b];
+    const [cx, cy] = vertices[c];
+    const ccw = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0;
+    index.push(...(ccw ? [a, b, c] : [a, c, b]));
   }
-  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), mat);
+  geometry.setIndex(index);
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(vertices.flatMap(() => [0, 0, 1]), 3));
+  const mesh = new THREE.Mesh(geometry, mat);
   placeOnWall(mesh, wall.plane);
   return mesh;
 }

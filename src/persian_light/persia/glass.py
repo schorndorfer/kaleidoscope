@@ -130,8 +130,9 @@ def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> N
     mask = Image.new("L", (W, H), 0)
     md = ImageDraw.Draw(mask)
     outlines = [panel.to_px(win.outline()) * ss for win in panel.windows]
-    for o in outlines:
-        _poly(md, o, fill=255)
+    for i, o in enumerate(outlines):
+        if i not in panel.doors:  # an open doorway keeps its frame but has no glass
+            _poly(md, o, fill=255)
     img.putalpha(ImageChops.multiply(img.getchannel("A"), mask))
 
     # Wooden frame and transom at the springline.

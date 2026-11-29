@@ -12,8 +12,10 @@
 // bounced around the room, tinted by the average colour of the glass.
 import * as THREE from 'three/webgpu';
 import {
+  atan,
   dot,
   float,
+  frontFacing,
   max,
   min,
   normalWorld,
@@ -32,6 +34,17 @@ export interface WallPlane {
   u: [number, number, number];
   v: [number, number, number];
   normal: [number, number, number]; // u × v, pointing into the room
+}
+
+/** A room's footprint (an axis-aligned box in plan) and how much daylight reaches it
+ * besides direct sun, relative to a glass-walled hall (1): its indirect light is scaled by
+ * this, and the viewer's exposure adapts to it. */
+export interface DaylightZone {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  daylight: number;
 }
 
 /** A round column standing on the floor: a vertical cylinder from y = 0 to `height`. */
@@ -71,11 +84,16 @@ class Pane {
   /** An open top to the sky (a courtyard), not glass: it lets in plain sunlight and has no
    * visible pane. */
   sky = false;
+  /** Columns that can shade this pane's light: those in the room it opens into. Unset, all
+   * of them. Fixed when the shaders are built (each one is a test per pixel). */
+  occluders?: Column[];
   private readonly glow = uniform(1);
 
   constructor() {
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5 });
-    mat.colorNode = this.glass.rgb.mul(this.glow);
+    // Two-sided: from outside (a courtyard) the glass is seen too, dark against the
+    // daylight rather than glowing, since the sun is on your side of it.
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+    mat.colorNode = select(frontFacing, this.glass.rgb.mul(this.glow), this.glass.rgb.mul(0.3));
     mat.opacityNode = this.glass.a;
     // The glass texture is unlit; tone mapping still applies.
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
@@ -101,13 +119,24 @@ class Pane {
     // Sample unconditionally, then mask: WGSL forbids filtered sampling inside an `if`.
     const lookup = this.glass.sample(uv.clamp(0, 1));
     const g = mipLevel === undefined ? lookup : lookup.level(float(mipLevel));
-    const hit = dot(sun, this.n)
+    let hit = dot(sun, this.n)
       .lessThan(-0.02) // sun is outside, in front of the glass
       .and(dot(P.sub(this.origin), this.n).greaterThan(-0.01)) // P is inside the room
       .and(uv.x.greaterThanEqual(0))
       .and(uv.x.lessThanEqual(1))
       .and(uv.y.greaterThanEqual(0))
       .and(uv.y.lessThanEqual(1));
+    if (this.sky) {
+      // An open top lights only its own court: P must stand under it. (A window's wall
+      // already bounds its room; a sky plane at wall height doesn't.) A wall shared with
+      // the next room lies on the opening's very edge, so test a point a little into the
+      // room the surface faces.
+      const p = intoRoom(P).sub(this.origin);
+      const px = dot(p, this.u);
+      const py = dot(p, this.v);
+      hit = hit.and(px.greaterThanEqual(r.x)).and(px.lessThanEqual(r.y));
+      hit = hit.and(py.greaterThanEqual(r.z)).and(py.lessThanEqual(r.w));
+    }
     return select(hit, g.rgb.mul(g.a).mul(visible), vec3(0));
   }
 
@@ -135,7 +164,14 @@ class Pane {
     this.mesh.scale.set(rect.x1 - rect.x0, rect.y1 - rect.y0, 1);
   }
 
-  /** Make this pane an open top to the sky: clear "glass" over `rect`. The brightness
+  /** Make this pane a clear opening (no glass) over `rect`: an open doorway to the sky. */
+  setClear(rect: PanelRect, plane: WallPlane): void {
+    this.setSky(rect, plane);
+    this.sky = false; // a doorway is bounded by its wall, like a window
+  }
+
+  /** Make this pane an open top to the sky: clear "glass" over `rect`. Call before any
+   * material is built: it changes the shader. The brightness
    * scale for direct light (DIRECT) was set for sun through stained glass, which lets
    * through about half; open sky passes `SKY_SUN` of it, so a sunlit court isn't burnt
    * out under the same tone mapping. */
@@ -162,6 +198,112 @@ class Pane {
   }
 }
 
+/** A dome's drum: a vertical cylinder whose ring of windows is one glass texture wrapped
+ * round it (x round from +x toward +z, y up from the drum's foot; see core/dome.py). */
+export interface DrumSpec {
+  center: [number, number]; // plan [x, z]
+  radius: number;
+  y0: number; // the drum's foot and top, m
+  y1: number;
+}
+
+/** The ring of windows as one pane. A ray from inside the drum toward the sun leaves the
+ * cylinder at exactly one point; its angle round and its height index the glass texture,
+ * so all the windows cost one lookup. */
+class Drum {
+  readonly glass = texture(new THREE.Texture());
+  readonly average = new THREE.Color(0, 0, 0);
+  coverage = 0;
+  readonly mesh: THREE.Mesh;
+  private readonly glow = uniform(1);
+  readonly spec: DrumSpec;
+
+  constructor(spec: DrumSpec) {
+    this.spec = spec;
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+    mat.colorNode = this.glass.rgb.mul(this.glow);
+    mat.opacityNode = this.glass.a;
+    this.mesh = new THREE.Mesh(ringGeometry(spec, 128), mat);
+  }
+
+  /** The area of the drum's wall, m² (times `coverage`: the windows). */
+  get area(): number {
+    return 2 * Math.PI * this.spec.radius * (this.spec.y1 - this.spec.y0);
+  }
+
+  set(tex: THREE.Texture): void {
+    this.glass.value = tex;
+    const [average, coverage] = averageColor(tex);
+    this.average.copy(average);
+    this.coverage = coverage;
+  }
+
+  through(sun: Node<'vec3'>, P: Node<'vec3'>, mipLevel?: number): Node<'vec3'> {
+    const { center, radius: R, y0, y1 } = this.spec;
+    const dx = P.x.sub(center[0]);
+    const dz = P.z.sub(center[1]);
+    const inside = intoRoom(P); // for the chamber test below: walls lie on its edge
+    const a = max(sun.x.mul(sun.x).add(sun.z.mul(sun.z)), 1e-6);
+    const halfB = dx.mul(sun.x).add(dz.mul(sun.z));
+    const k = dx.mul(dx).add(dz.mul(dz)).sub(R * R);
+    const disc = halfB.mul(halfB).sub(a.mul(k));
+    const t = halfB.negate().add(disc.max(0).sqrt()).div(a); // the far crossing: the exit
+    const ex = dx.add(sun.x.mul(t));
+    const ez = dz.add(sun.z.mul(t));
+    const h = P.y.add(sun.y.mul(t));
+    const angle = atan(ez, ex); // −π…π, from +x toward +z
+    const u = angle.div(2 * Math.PI).fract();
+    const v = h.sub(y0).div(y1 - y0);
+    const lookup = this.glass.sample(vec2(u, v.clamp(0, 1)));
+    const g = mipLevel === undefined ? lookup : lookup.level(float(mipLevel));
+    const hit = disc
+      .greaterThan(0)
+      .and(t.greaterThan(0))
+      .and(v.greaterThanEqual(0))
+      .and(v.lessThanEqual(1))
+      // Only inside the chamber below: its square plan (half-width R) holds the drum.
+      .and(inside.x.sub(center[0]).abs().lessThanEqual(R))
+      .and(inside.z.sub(center[1]).abs().lessThanEqual(R));
+    return select(hit, g.rgb.mul(g.a), vec3(0));
+  }
+
+  setGlow(strength: number): void {
+    this.glow.value = 0.3 + 1.3 * strength; // some window always faces the sun
+  }
+}
+
+/** For tests of which room a surface point is in: a point 5 cm along the surface's normal,
+ * into the room it faces. Walls between rooms lie exactly on rooms' edges, where such
+ * tests would flip along triangle edges. Light shafts sample the air, not surfaces, so
+ * there it's P itself. */
+function intoRoom(P: Node<'vec3'>): Node<'vec3'> {
+  return P === positionWorld ? P.add(normalWorld.mul(0.05)) : P;
+}
+
+/** An open-ended cylinder for the drum's glass, with UVs in the drum's convention. */
+function ringGeometry({ center, radius, y0, y1 }: DrumSpec, segments: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const r = radius - 0.03; // just inside the drum's wall
+  for (let i = 0; i <= segments; i++) {
+    const t = (i / segments) * 2 * Math.PI;
+    const x = center[0] + r * Math.cos(t);
+    const z = center[1] + r * Math.sin(t);
+    pos.push(x, y0, z, x, y1, z);
+    uv.push(i / segments, 0, i / segments, 1);
+    if (i < segments) {
+      const a = 2 * i;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
 export class GlassLight {
   /** Unit vector toward the sun. */
   readonly sun = uniform(new THREE.Vector3(0, 1, 0));
@@ -169,27 +311,67 @@ export class GlassLight {
   readonly strength = uniform(1);
   /** Flat indirect light: sky plus bounce, before the per-normal weighting. */
   readonly sky = uniform(new THREE.Vector3(0.2, 0.2, 0.2)); // linear RGB
+  /** Bounce and the direction light enters, outside every zone (a single-room space). */
   readonly bounce = uniform(new THREE.Vector3(0, 0, 0));
-  /** Average direction light travels as it enters through the glass (into the room). */
   readonly inward = uniform(new THREE.Vector3(0, 0, 1));
   readonly panes: Pane[];
+  readonly drums: Drum[];
   private readonly occluders: Column[];
-  /** Outdoors the open sky lights everything far more than it does through windows. */
-  private readonly skyScale: number;
+  /** Each room's own bounce and entering direction: light bounced in one room stays there. */
+  private readonly zones: Array<
+    DaylightZone & {
+      bounce: THREE.UniformNode<'vec3', THREE.Vector3>;
+      inward: THREE.UniformNode<'vec3', THREE.Vector3>;
+    }
+  >;
 
-  /** Columns are fixed when the shaders are built; their sizes become shader constants.
-   * `outdoor` is for spaces open to the sky (courtyards). */
-  constructor(paneCount: number, occluders: Column[] = [], outdoor = false) {
+  /** Columns and zones are fixed when the shaders are built; they become shader constants.
+   * `zones` give each room its own indirect light (see DaylightZone). */
+  constructor(paneCount: number, occluders: Column[] = [], zones: DaylightZone[] = [], drums: DrumSpec[] = []) {
     this.panes = Array.from({ length: paneCount }, () => new Pane());
+    this.drums = drums.map((d) => new Drum(d));
     this.occluders = occluders;
-    this.skyScale = outdoor ? 2.5 : 1;
+    this.zones = zones.map((z) => ({
+      ...z,
+      bounce: uniform(new THREE.Vector3()),
+      inward: uniform(new THREE.Vector3(0, 0, 1)),
+    }));
   }
 
-  /** Sunlight arriving at point P through any pane, before N·L and sun strength. */
-  throughAll(P: Node<'vec3'> = positionWorld, mipLevel?: number): Node<'vec3'> {
+  /** Sunlight arriving at point P through any pane, before N·L and sun strength.
+   * `sky: false` leaves out open tops (for the light shafts: under an open sky all the
+   * air is sunlit, and the beams would be a uniform haze). */
+  throughAll(P: Node<'vec3'> = positionWorld, mipLevel?: number, sky = true): Node<'vec3'> {
     let sum: Node<'vec3'> = vec3(0);
-    for (const p of this.panes) sum = sum.add(p.through(this.sun, P, mipLevel, this.occluders));
+    for (const p of this.panes) {
+      if (sky || !p.sky) sum = sum.add(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders));
+    }
+    for (const d of this.drums) sum = sum.add(d.through(this.sun, P, mipLevel));
     return sum;
+  }
+
+  /** Give each pane only the columns in the room it opens into: `planes[i]` is pane i's
+   * plane (known before its glass loads). Call before any material is built. */
+  assignOccluders(planes: WallPlane[]): void {
+    const zoneOf = (x: number, z: number) => this.zoneAt(x, z);
+    planes.forEach((plane, i) => {
+      const [ox, , oz] = plane.origin;
+      const [nx, , nz] = plane.normal;
+      const zone = zoneOf(ox + 0.5 * nx, oz + 0.5 * nz);
+      if (zone < 0) return; // outside every room: keep them all
+      this.panes[i].occluders = this.occluders.filter((c) => zoneOf(c.center[0], c.center[1]) === zone);
+    });
+  }
+
+  /** Index of the zone whose box holds plan point (x, z), or -1. */
+  zoneAt(x: number, z: number): number {
+    return this.zones.findIndex((q) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);
+  }
+
+  /** The daylight factor of the zone the camera (or any point) is in: 1 outside them. */
+  daylightAt(x: number, z: number): number {
+    const i = this.zoneAt(x, z);
+    return i < 0 ? 1 : this.zones[i].daylight;
   }
 
   /** Coloured direct sunlight arriving through all panes at this fragment, times N·L. */
@@ -200,12 +382,27 @@ export class GlassLight {
   }
 
   /** Indirect light. It enters through the glass, so surfaces facing the windows get more;
-   * bounce comes mostly off the sunlit floor, so ceilings get more of that. */
-  indirect(): Node<'vec3'> {
+   * bounce comes mostly off the sunlit floor, so ceilings get more of that. Each room
+   * (zone) has its own bounce, entering direction and daylight factor. */
+  indirect(surface: Node<'vec3'> = positionWorld): Node<'vec3'> {
+    const P = intoRoom(surface); // walls between rooms lie on the zones' edges
+    let bounce: Node<'vec3'> = this.bounce;
+    let inward: Node<'vec3'> = this.inward;
+    let daylight: Node<'float'> = float(1);
+    for (const z of this.zones) {
+      const inside = P.x
+        .greaterThanEqual(z.x0)
+        .and(P.x.lessThanEqual(z.x1))
+        .and(P.z.greaterThanEqual(z.z0))
+        .and(P.z.lessThanEqual(z.z1));
+      bounce = select(inside, z.bounce, bounce);
+      inward = select(inside, z.inward, inward);
+      daylight = select(inside, float(z.daylight), daylight);
+    }
     // 1 facing the glass, 0.4 for the window wall itself (dim, as in real rooms).
-    const towardGlass = dot(normalWorld, this.inward).mul(-0.3).add(0.7);
+    const towardGlass = dot(normalWorld, inward).mul(-0.3).add(0.7);
     const fromBelow = normalWorld.y.mul(-0.25).add(0.75); // floor 0.5, walls 0.75, ceiling 1
-    return this.sky.add(this.bounce.mul(fromBelow)).mul(towardGlass);
+    return this.sky.add(bounce.mul(fromBelow)).mul(towardGlass).mul(daylight);
   }
 
   /** The colour of a diffuse surface: `albedo` (a colour, or a node such as vertex
@@ -229,25 +426,44 @@ export class GlassLight {
   update(sunDir: THREE.Vector3, strength: number, daylight: number): void {
     this.sun.value.copy(sunDir);
     this.strength.value = strength;
-    const s = (0.03 + 0.15 * daylight) * this.skyScale;
+    const s = 0.03 + 0.15 * daylight;
     this.sky.value.set(s * 0.9, s * 0.95, s * 1.1);
-    // Bounce grows with how much sun the glass lets in, tinted by the glass colour.
-    this.bounce.value.set(0, 0, 0);
-    this.inward.value.set(0, 0, 0);
+    // Bounce grows with how much sun the glass lets in, tinted by the glass colour. It goes
+    // to the room the pane opens into: the zone just inside it.
+    const targets = [{ bounce: this.bounce.value, inward: this.inward.value }, ...this.zones.map((z) => ({ bounce: z.bounce.value, inward: z.inward.value }))];
+    for (const t of targets) {
+      t.bounce.set(0, 0, 0);
+      t.inward.set(0, 0, 0);
+    }
+    const inside = new THREE.Vector3();
     for (const p of this.panes) {
-      this.inward.value.add(p.n.value);
       p.setGlow(sunDir, strength);
+      inside.copy(p.origin.value).addScaledVector(p.n.value, 0.5);
+      const t = targets[this.zoneAt(inside.x, inside.z) + 1];
+      t.inward.add(p.n.value);
       const facing = Math.max(-sunDir.dot(p.n.value), 0);
       // Through glass, bounce grows with how much glass there is. Under an open sky the
       // sunlit paving and walls bounce a fixed share back, however big the court.
       const k = p.sky ? 0.3 * strength * facing : 0.035 * strength * facing * p.coverage * p.area;
       // Half glass colour, half neutral: the light also bounces off pale stone.
       const grey = (p.average.r + p.average.g + p.average.b) / 3;
-      this.bounce.value.x += (p.average.r + grey) * 0.5 * k;
-      this.bounce.value.y += (p.average.g + grey) * 0.5 * k;
-      this.bounce.value.z += (p.average.b + grey) * 0.5 * k;
+      t.bounce.x += (p.average.r + grey) * 0.5 * k;
+      t.bounce.y += (p.average.g + grey) * 0.5 * k;
+      t.bounce.z += (p.average.b + grey) * 0.5 * k;
     }
-    if (this.inward.value.lengthSq() > 0) this.inward.value.normalize();
+    // A drum's light comes in from high all round: its bounce is a share of the sun the
+    // windows let in, entering downward.
+    for (const d of this.drums) {
+      d.setGlow(strength);
+      const t = targets[this.zoneAt(d.spec.center[0], d.spec.center[1]) + 1];
+      t.inward.y -= 1;
+      const k = 0.035 * strength * Math.max(sunDir.y, 0) * 0.5 * d.coverage * d.area;
+      const grey = (d.average.r + d.average.g + d.average.b) / 3;
+      t.bounce.x += (d.average.r + grey) * 0.5 * k;
+      t.bounce.y += (d.average.g + grey) * 0.5 * k;
+      t.bounce.z += (d.average.b + grey) * 0.5 * k;
+    }
+    for (const t of targets) if (t.inward.lengthSq() > 0) t.inward.normalize();
   }
 }
 

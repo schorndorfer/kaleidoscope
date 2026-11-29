@@ -33,7 +33,7 @@ from persian_light.persia.tiles import TileDesign, render_tile
 # The courtyard's plan: east of the Glass Hall, sharing its glass wall.
 COURT_X0 = 6.5
 FACADE_BAY = 3.6  # one arcade bay of the façades, metres
-COURT_WIDTH = 6 * FACADE_BAY  # 21.6 m, east–west
+COURT_WIDTH = 7 * FACADE_BAY  # 25.2 m, east–west: an odd count puts a bay on the axis
 COURT_LENGTH = 10 * FACADE_BAY  # 36 m, north–south
 COURT_HEIGHT = 7.0
 COURT_X1 = COURT_X0 + COURT_WIDTH
@@ -77,6 +77,7 @@ def courtyard() -> Layout:
         materials={"floor": "stone", "walls": "stone", "ceiling": "plaster", "columns": "stone"},
         open_to_sky=True,
         wall_texture=COURT_FACADE_ASSET,
+        daylight=2.5,  # open sky all round
     )
     cx = COURT_CX
     return Layout(

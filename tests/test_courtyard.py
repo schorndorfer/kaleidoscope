@@ -53,8 +53,9 @@ def test_every_wall_is_a_whole_number_of_facade_bays(court):
     room = court.room("court")
     for i in range(len(room.walls())):
         bays = room.wall_length(i) / FACADE_BAY
-        assert bays == pytest.approx(round(bays))
-        assert round(bays) % 2 == 0  # so a bay boundary sits at the wall's middle (u = 0)
+        assert bays == pytest.approx(round(bays))  # bays meet the corners (UVs start there)
+    # Across the court an odd number, so a bay (and its arch) is centred on the pool's axis.
+    assert round(room.wall_length(0) / FACADE_BAY) % 2 == 1
 
 
 def test_chahar_bag_beds_lie_in_the_four_quarters_clear_of_the_pool(court):

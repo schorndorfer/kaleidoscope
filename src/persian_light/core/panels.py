@@ -33,6 +33,7 @@ class GlassPanel:
     y1: float
     windows: tuple[Window, ...]
     px_per_m: int = 100
+    doors: tuple[int, ...] = ()  # indices of windows that are open doorways: no glass
 
     @property
     def size_px(self) -> tuple[int, int]:

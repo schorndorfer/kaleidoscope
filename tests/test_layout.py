@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -103,7 +104,8 @@ def test_opening_outline_is_a_simple_polygon_of_the_right_area():
 
 def test_window_opening_carries_its_glass(hall):
     window = hall.room("hall").openings[1][0]
-    assert window.kind == "window" and window.panel == GLASS_HALL_PANEL
+    # On its own the hall has nowhere to open onto, so all seven orosi are glazed.
+    assert window.kind == "window" and window.panel == replace(GLASS_HALL_PANEL, doors=())
     assert window.glass == ("glass-a", "glass-b")
     assert len(window.outlines) == len(GLASS_HALL_PANEL.windows)
     for ring, arch in zip(window.outlines, GLASS_HALL_PANEL.windows, strict=True):
@@ -171,11 +173,14 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     entry = next(a for a in manifest["assets"] if a["kind"] == "layout")
     data = json.loads((tmp_path / entry["path"]).read_text())
     assert data["format"] == "persian-light-layout/1"
-    walls = data["rooms"][0]["walls"]
-    assert [len(w["openings"]) for w in walls] == [0, 1, 0, 1]
+    walls = next(r for r in data["rooms"] if r["id"] == "hall")["walls"]
+    # The east wall: the glass, and the open orosi door onto the court.
+    assert [len(w["openings"]) for w in walls] == [0, 2, 0, 1]
     assert all(len(w["outline"]) > 4 for w in walls)  # arched tops
     glass_ids = {a["id"] for a in manifest["assets"] if a["kind"] == "glass"}
-    assert set(walls[1]["openings"][0]["glass"]) == glass_ids
+    drum = next(r for r in data["rooms"] if r["id"] == "dome")["dome"]["glass"]
+    # Every glass design is offered somewhere: the hall's orosi or the dome's drum.
+    assert set(walls[1]["openings"][0]["glass"]) | set(drum) == glass_ids
     ring = data["walkable"][0]["outer"]
     assert ring[0] != ring[-1]  # rings are not closed; renderers close them
     assets = {a["id"] for a in manifest["assets"]}

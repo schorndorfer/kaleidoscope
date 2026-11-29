@@ -9,6 +9,7 @@ Dimensions are estimates (about 28 × 13 m); the sources we found don't give the
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -23,6 +24,7 @@ from persian_light.core.layout import (
     Vec3,
     View,
     WallPlane,
+    panel_doors,
     window_opening,
 )
 from persian_light.persia.muqarnas import MuqarnasSpec, build_mesh, opening_outline
@@ -86,7 +88,9 @@ def hall_carpets(grid: BayGrid, assets: tuple[str, str, str]) -> tuple[Carpet, .
 
 
 def glass_hall(
-    glass_ids: tuple[str, ...], carpet_ids: tuple[str, str, str] | None = None
+    glass_ids: tuple[str, ...],
+    carpet_ids: tuple[str, str, str] | None = None,
+    door_to: str | None = None,
 ) -> Layout:
     """The Glass Hall, after the western (winter) shabestan of Nasir al-Mulk in Shiraz.
 
@@ -94,7 +98,12 @@ def glass_hall(
     seven orosi doors of stained glass, so the light performs in the morning, sweeping
     across the floor as the sun climbs. The muqarnas niche is set into the west wall,
     facing the glass, where a mihrab would be.
+
+    With ``door_to``, the middle orosi door stands open into that room (the courtyard);
+    without, all seven are glazed.
     """
+    panel = GLASS_HALL_PANEL if door_to else replace(GLASS_HALL_PANEL, doors=())
+    doors = panel_doors("hall-east-door", panel, door_to) if door_to else ()
     floor = ((-6.5, -14.0), (6.5, -14.0), (6.5, 14.0), (-6.5, 14.0))
     east, west = 1, 3  # walls run south, east, north, west around the outline
     spec = HALL_NICHE
@@ -110,7 +119,7 @@ def glass_hall(
         materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "marble"},
         polished_floor=True,
         openings={
-            east: (window_opening("hall-east-glass", GLASS_HALL_PANEL, glass_ids),),
+            east: (window_opening("hall-east-glass", panel, glass_ids), *doors),
             west: (
                 _niche_opening(
                     "hall-west-niche", spec, plain.wall_plane(west), niche_at, niche_turn

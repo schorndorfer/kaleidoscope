@@ -27,16 +27,19 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import numpy as np
+import shapely
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from persian_light.core.bays import BayGrid, arch_rise
+from persian_light.core.dome import Dome
 from persian_light.core.panels import GlassPanel
 
 Vec3 = tuple[float, float, float]
 Plan = tuple[float, float]
-OpeningKind = Literal["window", "door", "niche"]
+# "opening": a plain hole that shows another room's window from outside; it lets no light in.
+OpeningKind = Literal["window", "door", "niche", "opening"]
 
 # How close you may walk to a wall, in metres.
 WALK_MARGIN = 0.4
@@ -102,6 +105,21 @@ class Room:
     open_to_sky: bool = False  # a courtyard: no roof, sunlight through the open top
     polished_floor: bool = False  # the floor reflects the room
     wall_texture: str | None = None  # a texture asset for the walls, repeating in metres
+    plain_walls: tuple[int, ...] = ()  # walls (by index) left without the wall texture
+    dome: Dome | None = None  # a dome on pendentives (square rooms); walls end in arches
+    dome_glass: tuple[str, ...] = ()  # glass asset ids for the drum's windows
+    # How much daylight reaches the room besides direct sun, relative to a hall lit by a
+    # wall of glass (1): a dark vestibule is well below it, an open court well above.
+    daylight: float = 1.0
+
+    @property
+    def ceiling(self) -> str:
+        """What closes the room above: "vaults" (bays), "open" (sky) or "flat"."""
+        if self.bays is not None:
+            return "vaults"
+        if self.dome is not None:
+            return "dome"
+        return "open" if self.open_to_sky else "flat"
 
     def __post_init__(self) -> None:
         if not Polygon(self.floor).exterior.is_ccw:
@@ -142,6 +160,16 @@ class Room:
         pointed arch of each bay along the wall, up to where the vaults meet it.
         """
         half = self.wall_length(index) / 2
+        if self.dome is not None:
+            # Up to the springing, then the pendentive sphere's semicircle over the wall,
+            # raised a little: the wall and the pendentives are sampled at different points,
+            # and the overlap (hidden behind the pendentive) closes the slit between them.
+            n, lap = 4 * samples, 0.1
+            top = [
+                (half * math.cos(t), self.dome.wall_arch(half * math.cos(t)) + lap)
+                for t in np.linspace(0, math.pi, n + 1)
+            ]
+            return ((-half, 0.0), (half, 0.0), *[(round(x, 6), round(y, 6)) for x, y in top])
         if self.bays is None:
             return ((-half, 0.0), (half, 0.0), (half, self.height), (-half, self.height))
         plane = self.wall_plane(index)
@@ -300,6 +328,19 @@ class Layout:
             area = MultiPolygon([area])
         return MultiPolygon([orient(p) for p in area.geoms if not p.is_empty])
 
+    def _sunlit_doors(self, room: Room) -> set[str]:
+        """Doors from a roofed ``room`` out to a room open to the sky: sunlight comes in
+        through them. (An open room's own doors need nothing: its sky lights it.)"""
+        if room.open_to_sky:
+            return set()
+        open_rooms = {r.id for r in self.rooms if r.open_to_sky}
+        return {
+            o.id
+            for openings in room.openings.values()
+            for o in openings
+            if o.kind == "door" and o.to in open_rooms
+        }
+
     def to_json(self) -> dict[str, Any]:
         return {
             "format": "persian-light-layout/1",
@@ -307,7 +348,7 @@ class Layout:
             "name": self.name,
             "units": "m",
             "axes": "y up, north = +z; plan points are [x, z]",
-            "rooms": [_room_json(r) for r in self.rooms],
+            "rooms": [_room_json(r, self._sunlit_doors(r)) for r in self.rooms],
             "objects": [
                 {
                     "kind": "mesh",
@@ -388,7 +429,7 @@ def _niche_floor(plane: WallPlane, niche: Opening, margin: float) -> Polygon:
     return disc.intersection(behind)
 
 
-def _room_json(room: Room) -> dict[str, Any]:
+def _room_json(room: Room, sunlit_doors: frozenset[str] | set[str] = frozenset()) -> dict[str, Any]:
     walls = []
     for i, _ in enumerate(room.walls()):
         plane = room.wall_plane(i)
@@ -403,7 +444,11 @@ def _room_json(room: Room) -> dict[str, Any]:
                     "v": list(plane.v),
                     "normal": list(plane.normal),
                 },
-                "openings": [_opening_json(o) for o in room.openings.get(i, ())],
+                "openings": [
+                    _opening_json(o, o.id in sunlit_doors) for o in room.openings.get(i, ())
+                ],
+                "textured": i not in room.plain_walls,
+                "mesh": _wall_mesh(room, i),
             }
         )
     out: dict[str, Any] = {
@@ -413,7 +458,11 @@ def _room_json(room: Room) -> dict[str, Any]:
         "walls": walls,
         "polished_floor": room.polished_floor,
         "wall_texture": room.wall_texture,
+        "ceiling": room.ceiling,
+        "daylight": room.daylight,
     }
+    if room.dome is not None:
+        out["dome"] = room.dome.to_json(room.dome_glass)
     if room.open_to_sky:
         plane, (x0, x1, y0, y1) = room.sky()
         out["sky"] = {
@@ -428,7 +477,31 @@ def _room_json(room: Room) -> dict[str, Any]:
     return out
 
 
-def _opening_json(o: Opening) -> dict[str, Any]:
+def _wall_mesh(room: Room, index: int) -> dict[str, Any]:
+    """The wall with its openings cut out, triangulated, in wall coordinates.
+
+    Renderers could cut and triangulate it themselves, but a doorway reaches the floor (its
+    hole touches the wall's edge) and walls end in arches, and general-purpose triangulators
+    left cracks in such shapes. So the core cuts it with shapely and triangulates it with
+    constrained Delaunay triangulation, as the space glTF does; renderers just draw it.
+    """
+    shape = Polygon(room.wall_outline(index))
+    holes = [o.polygon for o in room.openings.get(index, ())]
+    if holes:
+        shape = shape.difference(unary_union(holes))
+    vertices: dict[tuple[float, float], int] = {}
+    triangles = []
+    for tri in shapely.constrained_delaunay_triangles(shape).geoms:
+        ids = []
+        for x, y in list(tri.exterior.coords)[:3]:
+            key = (round(x, 5), round(y, 5))
+            ids.append(vertices.setdefault(key, len(vertices)))
+        if len(set(ids)) == 3:  # rounding can collapse a sliver to a line
+            triangles.append(ids)
+    return {"vertices": [list(v) for v in vertices], "triangles": triangles}
+
+
+def _opening_json(o: Opening, sunlit: bool = False) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": o.id,
         "kind": o.kind,
@@ -441,16 +514,32 @@ def _opening_json(o: Opening) -> dict[str, Any]:
         out["panel"] = {"x0": p.x0, "x1": p.x1, "y0": p.y0, "y1": p.y1}
     if o.kind == "door":
         out["to"] = o.to
+        out["sunlit"] = sunlit  # opens to the sky: renderers let sunlight through
     if o.kind == "niche":
         out["depth"] = o.depth
     return out
 
 
+def _window_ring(window) -> tuple[tuple[float, float], ...]:
+    return tuple((round(float(x), 6), round(float(y), 6)) for x, y in window.outline())
+
+
 def window_opening(id: str, panel: GlassPanel, glass: tuple[str, ...]) -> Opening:
-    # One hole per arch. The glass texture covers the whole panel rectangle but is
-    # transparent outside the arches, where the wall stays solid.
-    outlines = tuple(
-        tuple((round(float(x), 6), round(float(y), 6)) for x, y in w.outline())
-        for w in panel.windows
-    )
+    # One hole per glazed arch. The glass texture covers the whole panel rectangle but is
+    # transparent outside the arches, where the wall stays solid, and in open doorways.
+    outlines = tuple(_window_ring(w) for i, w in enumerate(panel.windows) if i not in panel.doors)
     return Opening(id, "window", outlines, glass=glass, panel=panel)
+
+
+def panel_doors(id: str, panel: GlassPanel, to: str) -> tuple[Opening, ...]:
+    """The panel's open doorways, as doors into room ``to``."""
+    return tuple(
+        Opening(f"{id}-{i}", "door", (_window_ring(panel.windows[i]),), to=to) for i in panel.doors
+    )
+
+
+def mirrored(opening: Opening, kind: OpeningKind, id: str, to: str | None = None) -> Opening:
+    """The same hole seen from the room on the other side of the wall: that wall's ``u``
+    runs the other way, so x is mirrored."""
+    outlines = tuple(tuple((-x, y) for x, y in ring[::-1]) for ring in opening.outlines)
+    return Opening(id, kind, outlines, to=to)

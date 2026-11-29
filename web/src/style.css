@@ -3,7 +3,7 @@ html, body { margin: 0; height: 100%; background: #05080f; color: #efe9dc; font:
 #status { position: fixed; left: 16px; bottom: 12px; margin: 0; padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.5); }
 #space, #glass { position: fixed; top: 12px; left: 16px; font: inherit; padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); color: inherit; border: 1px solid rgba(255, 255, 255, 0.2); }
 #space:not([hidden]) ~ #glass { top: 54px; } /* the glass picker sits under the space picker */
-#views { position: fixed; top: 12px; right: 16px; display: flex; gap: 6px; }
+#views { position: fixed; top: 12px; right: 16px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100vw - 260px); }
 #views button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.6); color: inherit; cursor: pointer; }
 #views button[aria-pressed='true'] { background: #1d8fa3; border-color: #1d8fa3; }
 #sun-controls { position: fixed; right: 16px; bottom: 12px; width: min(300px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 10px 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); }

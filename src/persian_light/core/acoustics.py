@@ -93,12 +93,13 @@ def reverb_times(volume: float, surfaces: dict[str, float]) -> tuple[tuple, tupl
     return tuple(sabine), tuple(eyring)
 
 
-def room_acoustics(layout: Layout, samples: int = 16) -> Acoustics:
+def room_acoustics(layout: Layout, samples: int = 16, rooms: set[str] | None = None) -> Acoustics:
     """Volume and surfaces of every room in a layout, by material, and their reverberation.
 
     Rooms are roofed by their vaults where they have a bay grid, by a flat ceiling at wall
     height otherwise; a courtyard's open top absorbs everything. A courtyard isn't a closed
     room, so its reverberation is only a rough guide (sound escapes upward fastest).
+    ``rooms`` limits it to those rooms: one reverb per space, in a layout of several.
     """
     surfaces: dict[str, float] = {}
 
@@ -106,8 +107,11 @@ def room_acoustics(layout: Layout, samples: int = 16) -> Acoustics:
         surfaces[material] = surfaces.get(material, 0.0) + max(area, 0.0)
 
     volume = 0.0
-    columns = layout.all_columns()
-    for room in layout.rooms:
+    chosen = [r for r in layout.rooms if rooms is None or r.id in rooms]
+    columns = [
+        c for c in layout.all_columns() if any(r.polygon.contains(Point(c.center)) for r in chosen)
+    ]
+    for room in chosen:
         m = room.materials
         floor = room.polygon.area
         carpets = sum(
@@ -125,13 +129,15 @@ def room_acoustics(layout: Layout, samples: int = 16) -> Acoustics:
             for o in room.openings.get(i, ()):
                 hole = o.polygon.area
                 wall -= hole
-                if o.kind == "window":
+                if o.kind in ("window", "opening"):  # an opening is another room's glass
                     add("glass", hole)
                 elif o.kind == "niche":
                     add(m["walls"], hole * NICHE_SURFACE_FACTOR)
             add(m["walls"], wall)
         if room.bays is not None:
             ceiling, mean_height = _vault_area_and_mean_height(room.bays, samples)
+        elif room.dome is not None:
+            ceiling, mean_height = _dome_area_and_mean_height(room.dome, floor)
         else:
             ceiling, mean_height = floor, room.height
         add("open" if room.open_to_sky else m["ceiling"], ceiling)
@@ -141,6 +147,16 @@ def room_acoustics(layout: Layout, samples: int = 16) -> Acoustics:
         volume -= math.pi * c.radius**2 * c.height
     sabine, eyring = reverb_times(volume, surfaces)
     return Acoustics(volume, surfaces, sabine, eyring)
+
+
+def _dome_area_and_mean_height(dome, floor: float) -> tuple[float, float]:
+    """Roughly: the pendentives (taken as the floor outside the circle, steepened), the
+    drum's wall, and the dome (an ellipsoidal cap); and the room's volume over its floor."""
+    a, h, rise = dome.half, dome.drum_height, dome.dome_rise
+    circle = math.pi * a * a
+    area = (floor - circle) * 1.6 + 2 * math.pi * a * h + circle * (1 + (rise / a) ** 1.6)
+    volume = floor * dome.spring + floor * a * 0.75 + circle * h + 2 / 3 * circle * rise
+    return area, volume / floor
 
 
 def _vault_area_and_mean_height(grid, n: int) -> tuple[float, float]:

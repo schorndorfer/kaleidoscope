@@ -9,7 +9,17 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { type Column, GlassLight } from './glassLight';
 import { ReflectiveSurface } from './floor';
-import { buildGarden, buildRooms, FLOOR, type LayoutJSON, WATER, type WallTexture, windowsOf } from './layout';
+import {
+  buildGarden,
+  buildRooms,
+  daylightZones,
+  FLOOR,
+  type LayoutJSON,
+  sunlitDoors,
+  WATER,
+  type WallTexture,
+  windowsOf,
+} from './layout';
 import { LightShafts } from './shafts';
 import { measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
@@ -142,13 +152,23 @@ const clock = {
 };
 const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
 
-// Light comes in through every window and, in a courtyard, through the open top: the sky
-// is one more pane, clear and invisible, after the windows.
+// Light comes in through every window, through a courtyard's open top, and through open
+// doorways from the court into roofed rooms: those are panes too, clear and invisible,
+// after the windows. Each room has its own indirect light (daylight zones).
 const windows = windowsOf(layout);
 const skies = layout.rooms.flatMap((r) => (r.sky ? [r.sky] : []));
-const outdoor = skies.length > 0;
-const glassLight = new GlassLight(windows.length + skies.length, layout.columns, outdoor);
+const doors = sunlitDoors(layout);
+const zones = daylightZones(layout);
+const domes = layout.rooms.flatMap((r) => (r.dome ? [r.dome] : []));
+const glassLight = new GlassLight(
+  windows.length + skies.length + doors.length,
+  layout.columns,
+  zones,
+  domes.map((d) => ({ center: d.center, radius: d.radius, y0: d.drum.y0, y1: d.drum.y1 })),
+);
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
+doors.forEach((d, i) => glassLight.panes[windows.length + skies.length + i].setClear(d.rect, d.plane));
+glassLight.assignOccluders([...windows.map((w) => w.plane), ...skies.map((s) => s.plane), ...doors.map((d) => d.plane)]);
 
 // Polished floors and pools reflect the space, unless ?noreflect (to compare cost).
 // ?reflectscale=1 renders reflections at full resolution; ?polish=0.1 makes floors shinier.
@@ -204,6 +224,19 @@ await Promise.all(
 scene.add(buildRooms(layout, glassLight, floor?.material, wallTextures));
 scene.add(buildGarden(layout, glassLight, water?.material ?? glassLight.material(WATER), bedTextures));
 for (const pane of glassLight.panes.slice(0, windows.length)) scene.add(pane.mesh);
+// Each dome's drum gets its first glass design.
+domes.forEach((d, i) => {
+  const asset = assetById.get(d.glass[0]) as GlassAsset | undefined;
+  if (!asset) return;
+  loader.load(`/assets/${asset.path}`, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping; // it wraps round the drum
+    tex.anisotropy = renderer.getMaxAnisotropy();
+    glassLight.drums[i].set(tex);
+    updateSun();
+  });
+  scene.add(glassLight.drums[i].mesh);
+});
 
 const sky = new SkyMesh();
 sky.scale.setScalar(1000);
@@ -402,8 +435,8 @@ addEventListener('keydown', (e) => {
   if (e.key === '`') stats.visible = !stats.visible;
 });
 
-// Shafts are on unless ?noshafts, or outdoors, where all the air is in sunlight and the
-// beams would be a uniform haze; switching them off skips the pass entirely.
+// Shafts are on unless ?noshafts; switching them off skips the pass entirely. They come
+// only through glass and doorways, not open sky, where all the air is sunlit.
 // ?shaftscale=1 renders them at full resolution, for comparison; ?shaftsteps=1500 makes
 // them heavy enough to drop frames, which measures their real cost (docs/performance.md).
 const shafts = new LightShafts(
@@ -414,7 +447,22 @@ const shafts = new LightShafts(
   Number(query.get('shaftscale') ?? 0.5),
   query.has('shaftsteps') ? Number(query.get('shaftsteps')) : undefined,
 );
-shaftsInput.checked = !query.has('noshafts') && !outdoor;
+shaftsInput.checked = !query.has('noshafts');
+
+// Eyes adapt: exposure eases toward the level of the room you're in (from its daylight),
+// quickly when it gets brighter, slowly when it gets darker. Stepping from the dim
+// vestibule into the court dazzles for a moment, then settles. ?noadapt holds it at 1.
+const adapt = !query.has('noadapt');
+function targetExposure(): number {
+  return 1 / Math.sqrt(glassLight.daylightAt(camera.position.x, camera.position.z));
+}
+if (adapt) renderer.toneMappingExposure = targetExposure();
+function adaptExposure(dt: number): void {
+  const target = targetExposure();
+  const current = renderer.toneMappingExposure;
+  const tau = target < current ? 0.8 : 3.0; // seconds: to bright, to dark
+  renderer.toneMappingExposure = target + (current - target) * Math.exp(-dt / tau);
+}
 
 renderer.setAnimationLoop((now) => {
   stats.begin(now);
@@ -426,6 +474,7 @@ renderer.setAnimationLoop((now) => {
     updateSun();
   }
   walker.update(dt);
+  if (adapt) adaptExposure(dt);
   sound?.update(camera);
   // No sun, no shafts: skip the pass at night.
   if (shaftsInput.checked && glassLight.strength.value > 0) shafts.render();

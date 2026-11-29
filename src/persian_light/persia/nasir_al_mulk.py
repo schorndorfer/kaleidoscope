@@ -1,0 +1,137 @@
+"""The connected spaces: vestibule, courtyard and Glass Hall, walked in that order.
+
+Persian buildings rarely open straight onto their courts. You enter through a *dehliz*, a
+small, low, dim vestibule, and step from it into the court's light; the contrast makes the
+court feel larger and brighter than it is (compression, then release). Here the vestibule
+sits north of the courtyard on its long axis, so the first thing you see from its doorway
+is the pool running away from you. Its doorway faces south: in winter the low sun comes
+straight through it and lays one bright patch on the vestibule floor.
+
+From the court, the middle orosi door of the Glass Hall stands open: you cross from
+sunlight into coloured light. The court's west wall is the hall's glass wall seen from
+outside, so it carries the hall's openings (mirrored, since that wall runs the other
+way) and no arcade.
+
+Opposite the vestibule, south of the court on the same axis, is a dome chamber: a
+square room whose dome stands on pendentives and a drum of sixteen stained-glass windows,
+so its light comes from high up and moves round the walls (and, when the sun is high
+enough, across the floor) through the day.
+
+Each space keeps its own light level (``Room.daylight``), so the viewer can adapt its
+exposure as you walk from one to the next, as eyes do.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from persian_light.core.dome import Dome
+from persian_light.core.layout import Layout, Opening, PlacedMesh, Room, View, mirrored
+from persian_light.persia.courtyard import COURT_CX, COURT_LENGTH, courtyard
+from persian_light.persia.dome import drum_windows
+from persian_light.persia.glass_hall import glass_hall
+from persian_light.persia.windows import ArchWindow
+
+VESTIBULE_WIDTH = 6.0  # east–west
+VESTIBULE_DEPTH = 6.0  # north–south
+VESTIBULE_HEIGHT = 4.2
+# The doorway into the court: the court façade's lower arch (see courtyard.FacadeDesign),
+# opened up, so the painted recess becomes a real door.
+VESTIBULE_DOOR = ArchWindow(center_x=0.0, bottom=0.0, width=2.14, spring=2.7)
+
+COURT_SOUTH, COURT_WEST, COURT_NORTH = 0, 3, 2  # the court's walls: south, east, north, west
+HALL_EAST = 1
+VESTIBULE_SOUTH = 0
+DOME_NORTH = 2
+
+# The dome chamber: 10 m square, south of the court on its axis. Walls spring their arches
+# at 4 m; pendentives carry the drum from 9 m, windows round it, the dome to 16.4 m.
+DOME_HALF = 5.0
+DOME = Dome(
+    center=(COURT_CX, -COURT_LENGTH / 2 - DOME_HALF),
+    half=DOME_HALF,
+    spring=4.0,
+    drum_height=2.4,
+    windows=drum_windows(DOME_HALF),
+)
+DOME_ASSET = "dome-chamber"
+
+
+def _arch(window: ArchWindow) -> tuple[tuple[float, float], ...]:
+    return tuple((round(float(x), 6), round(float(y), 6)) for x, y in window.outline())
+
+
+def nasir_al_mulk(
+    glass_ids: tuple[str, ...],
+    carpet_ids: tuple[str, str, str] | None = None,
+    dome_glass: tuple[str, ...] = (),
+) -> Layout:
+    hall_layout = glass_hall(glass_ids, carpet_ids, door_to="court")
+    court_layout = courtyard()
+    hall = hall_layout.room("hall")
+    court = court_layout.room("court")
+
+    # The court's west wall shows the hall's glass from outside, and the open orosi door.
+    west: list[Opening] = []
+    for o in hall.openings[HALL_EAST]:
+        if o.kind == "window":
+            west.append(mirrored(o, "opening", "court-west-glass"))
+        elif o.kind == "door":
+            west.append(mirrored(o, "door", "court-west-door", to="hall"))
+
+    north = Opening("court-north-door", "door", (_arch(VESTIBULE_DOOR),), to="vestibule")
+    south = Opening("court-south-door", "door", (_arch(VESTIBULE_DOOR),), to="dome")
+    court = replace(
+        court,
+        openings={COURT_WEST: tuple(west), COURT_NORTH: (north,), COURT_SOUTH: (south,)},
+        plain_walls=(COURT_WEST,),  # brick round the orosi, as at Nasir al-Mulk
+    )
+
+    z0 = COURT_LENGTH / 2
+    x0, x1 = COURT_CX - VESTIBULE_WIDTH / 2, COURT_CX + VESTIBULE_WIDTH / 2
+    vestibule = Room(
+        "vestibule",
+        ((x0, z0), (x1, z0), (x1, z0 + VESTIBULE_DEPTH), (x0, z0 + VESTIBULE_DEPTH)),
+        VESTIBULE_HEIGHT,
+        openings={VESTIBULE_SOUTH: (mirrored(north, "door", "vestibule-door", to="court"),)},
+        daylight=0.15,  # light only from the doorway
+    )
+
+    dx, dz = DOME.center
+    dome = Room(
+        "dome",
+        (
+            (dx - DOME_HALF, dz - DOME_HALF),
+            (dx + DOME_HALF, dz - DOME_HALF),
+            (dx + DOME_HALF, dz + DOME_HALF),
+            (dx - DOME_HALF, dz + DOME_HALF),
+        ),
+        DOME.crown,
+        openings={DOME_NORTH: (mirrored(south, "door", "dome-door", to="court"),)},
+        dome=DOME,
+        dome_glass=dome_glass,
+        daylight=0.8,  # high windows all round, and a door to the court
+    )
+
+    zv = z0 + VESTIBULE_DEPTH - 1.2
+    return Layout(
+        id="nasir-al-mulk",
+        name="Nasir al-Mulk",
+        rooms=(vestibule, court, hall, dome),
+        objects=(*hall_layout.objects, PlacedMesh(DOME_ASSET, (0.0, 0.0, 0.0))),
+        carpets=hall_layout.carpets,
+        pools=court_layout.pools,
+        beds=court_layout.beds,
+        sounds=hall_layout.sounds,
+        views=(
+            # The first view is where you start: in the dim vestibule, facing the court.
+            View("vestibule", "Vestibule", (COURT_CX, 1.6, zv), (COURT_CX, 1.3, z0 - 10.0)),
+            View("pool", "Pool", (COURT_CX, 1.6, z0 - 2.0), (COURT_CX, 1.0, -8.0)),
+            *(v for v in court_layout.views if v.id == "garden"),
+            View("orosi", "Orosi", (12.0, 1.6, 0.0), (6.5, 2.6, -3.0)),
+            *(v for v in hall_layout.views if v.id in ("glass", "muqarnas", "vaults")),
+            # From the south-east corner, toward where the morning light lands.
+            View("chamber", "Chamber", (dx + 3.6, 1.6, dz - 3.6), (dx - 3.0, 4.5, dz + 3.0)),
+            View("dome", "Dome", (dx + 3.4, 1.6, dz + 3.4), (dx - 1.0, 8.5, dz - 1.0)),
+        ),
+    )

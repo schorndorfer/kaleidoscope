@@ -26,6 +26,7 @@ from persian_light.persia.courtyard import (
     courtyard,
     render_facade,
 )
+from persian_light.persia.dome import build_dome, dome_tiles
 from persian_light.persia.garden import BedDesign, render_bed
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
 from persian_light.persia.glass import GlassDesign, render_glass
@@ -34,10 +35,11 @@ from persian_light.persia.glass_hall import (
     HALL_COLUMN_ASSET,
     HALL_NICHE,
     HALL_VAULTS_ASSET,
-    glass_hall,
     hall_carpet_size,
 )
+from persian_light.persia.iwan import IwanSpec, build_iwan, dims, iwan_tiles
 from persian_light.persia.muqarnas import build_mesh
+from persian_light.persia.nasir_al_mulk import DOME, DOME_ASSET, nasir_al_mulk
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.persia.tiles import render_tile
@@ -53,6 +55,13 @@ GLASS_PRESETS: dict[str, GlassDesign] = {
     "hall-girih-isfahan": GlassDesign("girih", 54, "Isfahan", star_radius_px=36),
     "hall-girih-kashan": GlassDesign("girih", 54, "Kashan", star_radius_px=30),
 }
+
+# Glass for the dome's drum: sixteen windows round it, one texture wrapped round the ring.
+DOME_GLASS_PRESETS: dict[str, GlassDesign] = {
+    "drum-12fold-isfahan": GlassDesign("3.12.12", 62, "Isfahan", star_radius_px=26),
+    "drum-8fold-kashan": GlassDesign("4.8.8", 62, "Kashan", star_radius_px=24),
+}
+DRUM_PX_PER_M = 150
 
 SVG_BOUNDS = (0.0, 0.0, 12.0, 8.0)
 
@@ -72,6 +81,20 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "params": asdict(design),
                 "panel": {"x0": panel.x0, "x1": panel.x1, "y0": panel.y0, "y1": panel.y1},
                 "windows": [asdict(w) for w in panel.windows],
+            }
+        )
+    drum = DOME.panel(px_per_m=DRUM_PX_PER_M)
+    for name, design in DOME_GLASS_PRESETS.items():
+        rel = f"glass/{name}.png"
+        render_glass(drum, design).save(out_dir / rel, optimize=True)
+        assets.append(
+            {
+                "id": name,
+                "kind": "glass",
+                "path": rel,
+                "params": asdict(design),
+                "panel": {"x0": drum.x0, "x1": drum.x1, "y0": drum.y0, "y1": drum.y1},
+                "note": "the dome's drum unrolled: x round it, y up from its foot",
             }
         )
     return assets
@@ -150,6 +173,52 @@ def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
             "path": "muqarnas/niche-plan.svg",
             "params": params,
         },
+    ]
+
+
+@cache
+def _dome_textures() -> dict[str, Image.Image]:
+    return {"dome": render_tile(dome_tiles(DOME))}
+
+
+# The iwan round the hall's muqarnas hood, for the iwan space (pl-psu.9) and other engines.
+IWAN = IwanSpec(HALL_NICHE)
+IWAN_ASSET = "muqarnas-iwan"
+
+
+def _build_iwan(out_dir: Path) -> list[dict[str, Any]]:
+    mesh = build_iwan(IWAN)
+    rel = f"iwan/{IWAN_ASSET}.glb"
+    write_glb(mesh, out_dir / rel, {p: render_tile(d) for p, d in iwan_tiles(IWAN).items()})
+    d = dims(IWAN)
+    return [
+        {
+            "id": IWAN_ASSET,
+            "kind": "mesh",
+            "path": rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "params": {**asdict(IWAN), "arch_spring": d.spring, "apex": d.apex, "top": d.top},
+            "note": "tympanum, vault, pishtaq and shell round muqarnas-niche: place it as the "
+            "niche is (opening toward -z unturned); the façade is at depth + thickness",
+        }
+    ]
+
+
+def _build_dome(out_dir: Path) -> list[dict[str, Any]]:
+    mesh = build_dome(DOME)
+    rel = f"dome/{DOME_ASSET}.glb"
+    write_glb(mesh, out_dir / rel, _dome_textures())
+    return [
+        {
+            "id": DOME_ASSET,
+            "kind": "mesh",
+            "path": rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "params": {"half": DOME.half, "spring": DOME.spring, "crown": DOME.crown},
+            "note": "pendentives, drum and dome in world coordinates: place at the origin",
+        }
     ]
 
 
@@ -243,14 +312,49 @@ IR_SAMPLE_RATE = 48000
 
 
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
-    return _build_glass_hall(out_dir) + _build_courtyard(out_dir)
+    """The connected spaces as one layout (vestibule, courtyard, Glass Hall), its acoustics,
+    and the same as one glTF file for other engines and tools."""
+    layout = nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS))
+    # One reverb for now: the hall's, where the voice is (pl-tv7.6 gives each space its own).
+    data, entries = _write_layout(out_dir, layout, acoustics_rooms={"hall"})
+    meshes = {
+        "muqarnas-niche": build_mesh(HALL_NICHE),
+        HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
+        HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
+        DOME_ASSET: build_dome(DOME),
+    }
+    textures = {
+        p.stem: Image.open(p)
+        for folder in ("glass", "carpets", "courtyard")
+        for p in (out_dir / folder).glob("*.png")
+    }
+    space_rel = f"spaces/{layout.id}.glb"
+    scene = space_scene(
+        layout,
+        meshes,
+        textures,
+        extras=data,
+        part_textures={HALL_VAULTS_ASSET: _vault_textures(), DOME_ASSET: _dome_textures()},
+    )
+    write_space_glb(out_dir / space_rel, scene)
+    return [
+        {
+            "id": f"{layout.id}-space",
+            "kind": "space",
+            "path": space_rel,
+            "note": "the whole space as one glTF: metres, y up, north = +z; layout in extras",
+        },
+        *entries,
+    ]
 
 
-def _write_layout(out_dir: Path, layout: Layout) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def _write_layout(
+    out_dir: Path, layout: Layout, acoustics_rooms: set[str] | None = None
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Write a layout's JSON with its acoustics and the impulse response for its reverb.
     Returns the JSON and the manifest entries."""
     (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
-    acoustics = room_acoustics(layout)
+    acoustics = room_acoustics(layout, rooms=acoustics_rooms)
     ir_id = f"{layout.id}-ir"
     ir_rel = f"acoustics/{ir_id}.wav"
     write_wav(out_dir / ir_rel, impulse_response(acoustics, IR_SAMPLE_RATE), IR_SAMPLE_RATE)
@@ -269,60 +373,6 @@ def _write_layout(out_dir: Path, layout: Layout) -> tuple[dict[str, Any], list[d
     ]
 
 
-def _build_courtyard(out_dir: Path) -> list[dict[str, Any]]:
-    layout = courtyard()
-    data, entries = _write_layout(out_dir, layout)
-    textures = {p.stem: Image.open(p) for p in (out_dir / "courtyard").glob("*.png")}
-    space_rel = f"spaces/{layout.id}.glb"
-    write_space_glb(out_dir / space_rel, space_scene(layout, {}, textures, extras=data))
-    return [
-        {
-            "id": f"{layout.id}-space",
-            "kind": "space",
-            "path": space_rel,
-            "note": "the whole space as one glTF: metres, y up, north = +z; layout in extras",
-        },
-        *entries,
-    ]
-
-
-def _build_glass_hall(out_dir: Path) -> list[dict[str, Any]]:
-    """The Glass Hall's layout, acoustics and whole-space glTF."""
-    layout = glass_hall(tuple(GLASS_PRESETS), CARPET_IDS)
-    data, entries = _write_layout(out_dir, layout)
-
-    # The same space as one glTF file for other engines and tools, built from the meshes and
-    # textures written above.
-    meshes = {
-        "muqarnas-niche": build_mesh(HALL_NICHE),
-        HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
-        HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
-    }
-    textures = {
-        p.stem: Image.open(p)
-        for folder in ("glass", "carpets")
-        for p in (out_dir / folder).glob("*.png")
-    }
-    space_rel = f"spaces/{layout.id}.glb"
-    scene = space_scene(
-        layout,
-        meshes,
-        textures,
-        extras=data,
-        part_textures={HALL_VAULTS_ASSET: _vault_textures()},
-    )
-    write_space_glb(out_dir / space_rel, scene)
-    return [
-        {
-            "id": f"{layout.id}-space",
-            "kind": "space",
-            "path": space_rel,
-            "note": "the whole space as one glTF: metres, y up, north = +z; layout in extras",
-        },
-        *entries,
-    ]
-
-
 def build_assets(out_dir: Path) -> list[dict[str, Any]]:
     """Write this world's assets into ``out_dir`` and return their manifest entries."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -332,6 +382,8 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_girih_svgs(out_dir)
         + _build_muqarnas(out_dir)
         + _build_vaults(out_dir)
+        + _build_dome(out_dir)
+        + _build_iwan(out_dir)
         + _build_columns(out_dir)
         + _build_carpets(out_dir)
         + _build_courtyard_textures(out_dir)

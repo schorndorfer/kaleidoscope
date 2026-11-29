@@ -172,6 +172,13 @@ def _add_room(scene: trimesh.Scene, room: Room) -> None:
     floor = _flat(floor_poly, y=0.0)
     floor.visual = _plain(room.materials["floor"])
     scene.add_geometry(floor, node_name=f"{room.id}/floor", geom_name=f"{room.id}/floor")
+    if room.ceiling == "flat":  # vaults come as a placed mesh; open rooms have none
+        v2, f = _triangles(room.polygon)
+        v = np.column_stack([v2[:, 0], np.full(len(v2), room.height), v2[:, 1]])
+        ceiling = _facing(v, f, (0, -1, 0))
+        ceiling.visual = _plain(room.materials["ceiling"])
+        name = f"{room.id}/ceiling"
+        scene.add_geometry(ceiling, node_name=name, geom_name=name)
 
     for i in range(len(room.walls())):
         plane = room.wall_plane(i)
