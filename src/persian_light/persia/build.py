@@ -37,9 +37,9 @@ from persian_light.persia.glass_hall import (
     HALL_VAULTS_ASSET,
     hall_carpet_size,
 )
-from persian_light.persia.iwan import IwanSpec, build_iwan, dims, iwan_tiles
+from persian_light.persia.iwan import build_iwan, dims, iwan_tiles
 from persian_light.persia.muqarnas import build_mesh
-from persian_light.persia.nasir_al_mulk import DOME, DOME_ASSET, nasir_al_mulk
+from persian_light.persia.nasir_al_mulk import DOME, DOME_ASSET, IWAN, IWAN_ASSET, nasir_al_mulk
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.persia.tiles import render_tile
@@ -181,15 +181,10 @@ def _dome_textures() -> dict[str, Image.Image]:
     return {"dome": render_tile(dome_tiles(DOME))}
 
 
-# The iwan round the hall's muqarnas hood, for the iwan space (pl-psu.9) and other engines.
-IWAN = IwanSpec(HALL_NICHE)
-IWAN_ASSET = "muqarnas-iwan"
-
-
 def _build_iwan(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_iwan(IWAN)
     rel = f"iwan/{IWAN_ASSET}.glb"
-    write_glb(mesh, out_dir / rel, {p: render_tile(d) for p, d in iwan_tiles(IWAN).items()})
+    write_glb(mesh, out_dir / rel, _iwan_textures())
     d = dims(IWAN)
     return [
         {
@@ -200,9 +195,15 @@ def _build_iwan(out_dir: Path) -> list[dict[str, Any]]:
             "faces": len(mesh.faces),
             "params": {**asdict(IWAN), "arch_spring": d.spring, "apex": d.apex, "top": d.top},
             "note": "tympanum, vault, pishtaq and shell round muqarnas-niche: place it as the "
-            "niche is (opening toward -z unturned); the façade is at depth + thickness",
+            "niche is (opening toward -z unturned); the façade is at depth + thickness; "
+            "placed in the nasir-al-mulk layout on the court's east wall",
         }
     ]
+
+
+@cache
+def _iwan_textures() -> dict[str, Image.Image]:
+    return {p: render_tile(d) for p, d in iwan_tiles(IWAN).items()}
 
 
 def _build_dome(out_dir: Path) -> list[dict[str, Any]]:
@@ -312,7 +313,7 @@ IR_SAMPLE_RATE = 48000
 
 
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
-    """The connected spaces as one layout (vestibule, courtyard, Glass Hall), its acoustics,
+    """The connected spaces as one layout (vestibule, court, iwan, hall, dome), its acoustics,
     and the same as one glTF file for other engines and tools."""
     layout = nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS))
     # One reverb for now: the hall's, where the voice is (pl-tv7.6 gives each space its own).
@@ -322,6 +323,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
         HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
         DOME_ASSET: build_dome(DOME),
+        IWAN_ASSET: build_iwan(IWAN),
     }
     textures = {
         p.stem: Image.open(p)
@@ -334,7 +336,11 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         meshes,
         textures,
         extras=data,
-        part_textures={HALL_VAULTS_ASSET: _vault_textures(), DOME_ASSET: _dome_textures()},
+        part_textures={
+            HALL_VAULTS_ASSET: _vault_textures(),
+            DOME_ASSET: _dome_textures(),
+            IWAN_ASSET: _iwan_textures(),
+        },
     )
     write_space_glb(out_dir / space_rel, scene)
     return [

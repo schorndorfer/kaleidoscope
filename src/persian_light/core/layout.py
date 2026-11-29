@@ -108,13 +108,19 @@ class Room:
     plain_walls: tuple[int, ...] = ()  # walls (by index) left without the wall texture
     dome: Dome | None = None  # a dome on pendentives (square rooms); walls end in arches
     dome_glass: tuple[str, ...] = ()  # glass asset ids for the drum's windows
+    # Its walls and roof are a placed mesh (an iwan's vault and pishtaq): renderers draw only
+    # its floor. The walls still hold its doors and niches.
+    shell: bool = False
     # How much daylight reaches the room besides direct sun, relative to a hall lit by a
     # wall of glass (1): a dark vestibule is well below it, an open court well above.
     daylight: float = 1.0
 
     @property
     def ceiling(self) -> str:
-        """What closes the room above: "vaults" (bays), "open" (sky) or "flat"."""
+        """What closes the room above: "vaults" (bays), "dome", "shell" (a placed mesh is
+        its walls and roof), "open" (sky) or "flat"."""
+        if self.shell:
+            return "shell"
         if self.bays is not None:
             return "vaults"
         if self.dome is not None:

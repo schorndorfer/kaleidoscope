@@ -31,7 +31,7 @@ from persian_light.persia.muqarnas import MuqarnasSpec, build_mesh, opening_outl
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
 
-def _niche_opening(
+def niche_opening(
     id: str, spec: MuqarnasSpec, plane: WallPlane, centre: Vec3, rotation_y: float = 0.0
 ) -> Opening:
     # Unrotated, the muqarnas mesh opens toward world -z with its plan x along world x (see
@@ -121,7 +121,7 @@ def glass_hall(
         openings={
             east: (window_opening("hall-east-glass", panel, glass_ids), *doors),
             west: (
-                _niche_opening(
+                niche_opening(
                     "hall-west-niche", spec, plain.wall_plane(west), niche_at, niche_turn
                 ),
             ),

@@ -67,6 +67,8 @@ export interface PanelRect {
 const DIRECT = 4;
 // The share of that an open sky lets through (see Pane.setSky).
 const SKY_SUN = 0.5;
+// How much of a sunlit court's bounce comes through an open doorway into a roofed room.
+const COURT_FILL = 0.5;
 
 /** One textured window pane: its uniforms can be updated when the glass changes. */
 class Pane {
@@ -84,6 +86,9 @@ class Pane {
   /** An open top to the sky (a courtyard), not glass: it lets in plain sunlight and has no
    * visible pane. */
   sky = false;
+  /** An open doorway out to a sunlit court: besides the sun straight through it, the
+   * court's sunlit paving and walls light the room through it. */
+  doorway = false;
   /** Columns that can shade this pane's light: those in the room it opens into. Unset, all
    * of them. Fixed when the shaders are built (each one is a test per pixel). */
   occluders?: Column[];
@@ -168,6 +173,7 @@ class Pane {
   setClear(rect: PanelRect, plane: WallPlane): void {
     this.setSky(rect, plane);
     this.sky = false; // a doorway is bounded by its wall, like a window
+    this.doorway = true;
   }
 
   /** Make this pane an open top to the sky: clear "glass" over `rect`. Call before any
@@ -445,6 +451,14 @@ export class GlassLight {
       // Through glass, bounce grows with how much glass there is. Under an open sky the
       // sunlit paving and walls bounce a fixed share back, however big the court.
       const k = p.sky ? 0.3 * strength * facing : 0.035 * strength * facing * p.coverage * p.area;
+      // A doorway also passes light off the sunlit court, whichever way the sun is: a share
+      // of the court's own bounce (which grows with the sun's height), warm off the paving.
+      if (p.doorway) {
+        const court = COURT_FILL * 0.3 * strength * Math.max(sunDir.y, 0);
+        t.bounce.x += court;
+        t.bounce.y += court * 0.94;
+        t.bounce.z += court * 0.84;
+      }
       // Half glass colour, half neutral: the light also bounces off pale stone.
       const grey = (p.average.r + p.average.g + p.average.b) / 3;
       t.bounce.x += (p.average.r + grey) * 0.5 * k;

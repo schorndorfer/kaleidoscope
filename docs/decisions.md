@@ -218,9 +218,17 @@
 ## 2026-11-28 — The iwan round the muqarnas hood
 - `persia/iwan.py` builds what the hood needs to stand in a space: a tympanum (the tiled face between the hood's stepped opening and the iwan's arch, at the opening's plane), a pointed barrel vault on plaster jambs running forward `depth` (3 m), the pishtaq (a tall tiled frame, 1.2 m either side of the arch, rising 1.8 m above its apex and so above the roof) with the arch cut through its thickness as a cobalt reveal, and a plain brick block behind and over the whole, so it can be seen from outside.
 - The arch has the hood's span, and its springing height comes from the hood's opening outline: the lowest that clears every step by 15 cm (3.72 m for the hall's hood, apex 6.40 m). Tested against three hood specs.
-- Same coordinates and placement as the hood (plan, opening toward +y); a separate asset (`iwan/muqarnas-iwan.glb`, validated), not yet placed in a layout: that is the iwan space, pl-psu.9. Tiled parts reuse the tile designs (rose vault and tympanum, rose-arch pishtaq, cobalt reveal tiled continuously down the jambs).
+- Same coordinates and placement as the hood (plan, opening toward +y); a separate asset (`iwan/muqarnas-iwan.glb`, validated), placed by the iwan space below. Tiled parts reuse the tile designs (rose vault and tympanum, rose-arch pishtaq, cobalt reveal tiled continuously down the jambs).
 - Checked by placing it in the court temporarily; not kept.
 - Not yet: an alfiz (cobalt frame) and inscription band on the pishtaq; muqarnas brackets at the springing.
+
+## 2026-11-28 — The iwan space
+- The iwan stands on the court's east wall, on its cross axis, opening west: across the pool from the hall's open orosi, so the morning belongs to the hall and the afternoon sun goes deep into the iwan. Its pishtaq is widened to two façade bays (frame 1.6 m), so the arcade bays either side stay whole, stands its 0.5 m proud of the arcades, and rises 1.2 m above them; the vault and hood sit behind the court wall, the block's roof level with it.
+- The iwan is a room (`Room.shell`): a floor from the court wall to the hood's mouth with its own light (daylight 2.0, between hall and court), a door (the arch, cut through the court wall) and the hood as a niche at the back, so walking, the niche floor, the sunlit door and the daylight zone all come from the existing machinery. Its walls and roof are the iwan mesh; renderers and the space glTF draw only its floor. The pishtaq's wings are layout obstacles.
+- Light: the sun comes in through the arch as through any doorway to the sky. New for every doorway out to a sunlit court: it also passes a share (half) of the court's bounce, whichever way the sun is, so a west-facing iwan isn't dark all morning (`Pane.doorway`, `COURT_FILL`). Daylight zones now take in a room's niches; until now the hall's niche, outside the hall's box, had no bounce at all.
+- The hood mesh is placed twice (hall, iwan); the space glTF stores it once, with a second node `muqarnas-niche#2`.
+- Cost: no measurable change (frames still first drop at 80–100 full-resolution shaft steps).
+- Not yet: doorways light through their bounding rectangle, not their arch (pl-w3c); the pishtaq casts no shadow on the paving (only the court's walls do, through the sky plane's edges); its alfiz and inscription band.
 
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)

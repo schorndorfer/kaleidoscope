@@ -8,9 +8,12 @@ from shapely.geometry import Point, Polygon
 from persian_light.core.acoustics import room_acoustics
 from persian_light.core.gltf import with_vertex_color_material
 from persian_light.core.space_gltf import space_scene
+from persian_light.persia.courtyard import COURT_HEIGHT, COURT_LENGTH, COURT_X1, FACADE_BAY
 from persian_light.persia.glass import GlassDesign, render_glass
 from persian_light.persia.glass_hall import glass_hall
-from persian_light.persia.nasir_al_mulk import nasir_al_mulk
+from persian_light.persia.iwan import build_iwan, dims
+from persian_light.persia.muqarnas import build_mesh, opening_outline
+from persian_light.persia.nasir_al_mulk import IWAN, IWAN_AT, IWAN_TURN, nasir_al_mulk
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
 CARPETS = ("c1", "c2", "c3")
@@ -42,7 +45,7 @@ def test_every_door_has_a_door_back_in_the_same_place(complex_):
                 if o.kind == "door":
                     ring = np.array(_world_ring(room, index, o.outlines[0]))
                     doors.append((room.id, o.to, ring))
-    assert len(doors) == 6  # three doorways, each seen from both sides
+    assert len(doors) == 8  # four doorways, each seen from both sides
     for here, there, ring in doors:
         back = [r for room, to, r in doors if room == there and to == here]
         assert len(back) == 1, (here, there)
@@ -74,17 +77,25 @@ def test_sun_comes_through_doors_from_roofed_rooms_out_to_the_court(complex_):
         "vestibule-door": True,
         "hall-east-door-3": True,
         "dome-door": True,
+        "iwan-door": True,
         "court-north-door": False,  # the court is lit by its own sky
         "court-west-door": False,
         "court-south-door": False,
+        "court-east-iwan": False,
     }
 
 
 def test_each_space_has_its_own_light_and_the_walk_starts_in_the_dim_vestibule(complex_):
     light = {r.id: r.daylight for r in complex_.rooms}
-    assert light["vestibule"] < light["dome"] < light["hall"] < light["court"]
+    assert light["vestibule"] < light["dome"] < light["hall"] < light["iwan"] < light["court"]
     ceilings = {r["id"]: r["ceiling"] for r in complex_.to_json()["rooms"]}
-    assert ceilings == {"vestibule": "flat", "court": "open", "hall": "vaults", "dome": "dome"}
+    assert ceilings == {
+        "vestibule": "flat",
+        "court": "open",
+        "iwan": "shell",
+        "hall": "vaults",
+        "dome": "dome",
+    }
     start = complex_.views[0]
     assert complex_.room("vestibule").polygon.contains(Point(start.eye[0], start.eye[2]))
     assert start.target[2] < start.eye[2]  # facing south, out through the door to the court
@@ -117,3 +128,61 @@ def test_space_gltf_closes_the_vestibule_with_a_ceiling(complex_):
     names = {n.get("name") for n in json.loads(glb[20 : 20 + length])["nodes"]}
     assert {"vestibule/floor", "vestibule/ceiling", "court/floor", "hall/floor"} <= names
     assert "court/ceiling" not in names and "hall/ceiling" not in names
+    # The iwan's walls and vault are its mesh; the hood is placed twice, stored once.
+    assert "iwan/floor" in names and not any(n and n.startswith("iwan/wall") for n in names)
+
+
+def _placed(plan_points, at=IWAN_AT, turn=IWAN_TURN):
+    """Iwan/hood plan points (x, y, z up) to the world, as the renderers place them: the
+    glTF's (x, z, −y), then turned about the vertical and moved to ``at``."""
+    p = np.asarray(plan_points, dtype=float)
+    local = np.column_stack([p[:, 0], p[:, 2], -p[:, 1]])
+    t = np.radians(turn)
+    x = local[:, 0] * np.cos(t) + local[:, 2] * np.sin(t)
+    z = -local[:, 0] * np.sin(t) + local[:, 2] * np.cos(t)
+    return np.column_stack([x, local[:, 1], z]) + np.asarray(at)
+
+
+def test_the_iwans_arch_is_the_doorway_cut_in_the_court_wall(complex_):
+    court = complex_.room("court")
+    (door,) = court.openings[1]
+    ring = np.array(_world_ring(court, 1, door.outlines[0]))
+    mesh = build_iwan(IWAN, n=48)
+    parts = np.array(mesh.face_parts)
+    reveal = _placed(mesh.vertices[np.unique(mesh.faces[parts == "reveal"])])
+    back = reveal[np.isclose(reveal[:, 0], COURT_X1)]  # the reveal's edge on the wall
+    assert len(back) and np.allclose(ring[:, 0], COURT_X1)
+    for p in back:
+        assert np.min(np.linalg.norm(ring - p, axis=1)) < 1e-6
+
+
+def test_the_hood_closes_the_back_of_the_iwan(complex_):
+    iwan = complex_.room("iwan")
+    (hood,) = iwan.openings[1]
+    assert hood.kind == "niche"
+    edge = _placed([(x, 0.0, z) for x, z in opening_outline(build_mesh(IWAN.hood))])
+    niche = np.array(_world_ring(iwan, 1, hood.outlines[0]))
+    assert np.allclose(sorted(map(tuple, edge.round(5))), sorted(map(tuple, niche.round(5))))
+
+
+def test_the_pishtaq_spans_two_whole_bays_and_rises_above_the_court(complex_):
+    width = IWAN.span + 2 * IWAN.frame
+    assert width == pytest.approx(2 * FACADE_BAY)
+    # Centred on the wall, which is a whole number of bays: its edges fall on bay lines.
+    for edge in (-width / 2, width / 2):
+        assert ((edge + COURT_LENGTH / 2) / FACADE_BAY) == pytest.approx(
+            round((edge + COURT_LENGTH / 2) / FACADE_BAY)
+        )
+    d = dims(IWAN)
+    assert d.top > COURT_HEIGHT and d.roof >= COURT_HEIGHT  # the block hides behind the wall
+
+
+def test_you_can_walk_under_the_iwan_but_not_through_its_pishtaq(complex_):
+    walkable = complex_.walkable()
+    views = {v.id: v for v in complex_.views}
+    for vid in ("iwan", "hood"):
+        assert walkable.contains(Point(views[vid].eye[0], views[vid].eye[2])), vid
+    under_hood = Point(IWAN_AT[0] + 0.5, 0.0)  # in the hood's semicircular niche
+    assert walkable.contains(under_hood)
+    wing = Point(COURT_X1 - 0.25, IWAN.half + IWAN.frame / 2)
+    assert not walkable.contains(wing)

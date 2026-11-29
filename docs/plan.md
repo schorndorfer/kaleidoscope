@@ -104,10 +104,9 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
 - 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 spiral columns, carpets). Core split into `core/` and `persia/` with per-world asset namespaces.
 
-Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces ✅ (courtyard, Glass Hall and dome chamber, plus the vestibule); game concept not started.
+Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces ✅ (courtyard, Glass Hall, dome chamber and muqarnas iwan, plus the vestibule); game concept not started.
 
 ## Next actions
-1. Four connected spaces: vestibule, courtyard, Glass Hall and the dome chamber (pl-psu.5). The muqarnas iwan's shell and pishtaq are built (pl-psu.8); next, set it into a space (pl-psu.9).
-2. The muqarnas iwan: an outer shell and facade for the niche, then the space itself (cell shapes now generalised).
-3. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
-4. Sound: early reflections and reverb that changes between spaces (the spike is done: Glass Hall reverb from its layout, 4.4 % of a core).
+1. Five connected spaces: vestibule, courtyard, muqarnas iwan, Glass Hall and dome chamber. Next space: the underground hammam / qanat (pl-psu.10).
+2. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
+3. Sound: early reflections and reverb that changes between spaces (the spike is done: Glass Hall reverb from its layout, 4.4 % of a core).

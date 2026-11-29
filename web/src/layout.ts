@@ -39,7 +39,7 @@ export interface RoomJSON {
   height: number;
   walls: WallJSON[];
   polished_floor?: boolean;
-  ceiling: 'vaults' | 'open' | 'flat' | 'dome';
+  ceiling: 'vaults' | 'open' | 'flat' | 'dome' | 'shell'; // shell: a placed mesh is its walls and roof
   // A dome on pendentives (its mesh is a placed object); the drum's windows are one glass
   // texture wrapped round it.
   dome?: {
@@ -105,11 +105,23 @@ export interface PlacedWindow {
   plane: WallPlane;
 }
 
-/** Each room's footprint and daylight, for the light model and the exposure. */
+/** Each room's footprint and daylight, for the light model and the exposure. The
+ * footprint takes in the room's niches (a muqarnas hood behind its wall), which are lit as
+ * part of the room. */
 export function daylightZones(layout: LayoutJSON): DaylightZone[] {
   return layout.rooms.map((r) => {
-    const xs = r.floor.map(([x]) => x);
-    const zs = r.floor.map(([, z]) => z);
+    const pts: XY[] = [...r.floor];
+    for (const w of r.walls) {
+      for (const o of w.openings.filter((o) => o.kind === 'niche')) {
+        const [ox, , oz] = w.plane.origin;
+        const [ux, , uz] = w.plane.u;
+        const [nx, , nz] = w.plane.normal;
+        const d = o.depth ?? 0;
+        for (const [x] of o.outlines.flat()) pts.push([ox + x * ux - d * nx, oz + x * uz - d * nz]);
+      }
+    }
+    const xs = pts.map(([x]) => x);
+    const zs = pts.map(([, z]) => z);
     return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), daylight: r.daylight };
   });
 }
@@ -186,7 +198,8 @@ export function buildRooms(
       group.add(ceiling);
     }
     for (const wall of room.walls) {
-      group.add(wallMesh(wall, wall.textured ? wallMat : plainWall));
+      // A shell room's walls are its placed mesh; its walls here only hold its openings.
+      if (room.ceiling !== 'shell') group.add(wallMesh(wall, wall.textured ? wallMat : plainWall));
       for (const o of wall.openings) {
         if (o.kind === 'niche') group.add(nicheFloor(wall.plane, o, floor));
       }

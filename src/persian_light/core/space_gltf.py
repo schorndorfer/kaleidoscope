@@ -65,14 +65,27 @@ def space_scene(
     for room in layout.rooms:
         _add_room(scene, room)
 
+    # A mesh placed more than once (the muqarnas hood, in the hall and the iwan) is stored
+    # once; its later placements are further nodes, named "<asset>#2" and so on.
+    placed: dict[str, int] = {}
     for obj in layout.objects:
         if obj.asset not in meshes:
             continue
         transform = _translate(obj.position) @ _rotate_y(obj.rotation_y)
+        count = placed[obj.asset] = placed.get(obj.asset, 0) + 1
         pieces = to_trimeshes(meshes[obj.asset], (part_textures or {}).get(obj.asset))
         for part, geom in pieces:
             name = obj.asset if part is None else f"{obj.asset}/{part}"
-            scene.add_geometry(geom, node_name=name, geom_name=name, transform=transform)
+            if count == 1:
+                scene.add_geometry(geom, node_name=name, geom_name=name, transform=transform)
+            else:
+                node = f"{obj.asset}#{count}" + ("" if part is None else f"/{part}")
+                scene.graph.update(
+                    frame_to=node,
+                    frame_from=scene.graph.base_frame,
+                    geometry=name,
+                    matrix=transform,
+                )
 
     # Columns share one mesh per kind: added once, then referenced by further nodes.
     for i, c in enumerate(layout.all_columns()):
@@ -180,7 +193,7 @@ def _add_room(scene: trimesh.Scene, room: Room) -> None:
         name = f"{room.id}/ceiling"
         scene.add_geometry(ceiling, node_name=name, geom_name=name)
 
-    for i in range(len(room.walls())):
+    for i in range(0 if room.shell else len(room.walls())):  # a shell's walls are its mesh
         plane = room.wall_plane(i)
         shape = Polygon(room.wall_outline(i))
         holes = [Polygon(ring) for o in room.openings.get(i, ()) for ring in o.outlines]

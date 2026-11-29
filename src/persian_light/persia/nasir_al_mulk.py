@@ -17,6 +17,13 @@ square room whose dome stands on pendentives and a drum of sixteen stained-glass
 so its light comes from high up and moves round the walls (and, when the sun is high
 enough, across the floor) through the day.
 
+East of the court, across the pool from the hall's open orosi, an *iwan* opens off the
+court: a vaulted hall open at one end, closed at the back by the muqarnas hood, its arch
+framed by a tall pishtaq that stands proud of the arcades and rises above them. It faces
+west, so the morning belongs to the hall and the afternoon sun goes deep into the iwan;
+the rest of the day the hood is lit by the sunlit court, and its cells step from bright
+at their lips to dark in their pockets.
+
 Each space keeps its own light level (``Room.daylight``), so the viewer can adapt its
 exposure as you walk from one to the next, as eyes do.
 """
@@ -27,9 +34,16 @@ from dataclasses import replace
 
 from persian_light.core.dome import Dome
 from persian_light.core.layout import Layout, Opening, PlacedMesh, Room, View, mirrored
-from persian_light.persia.courtyard import COURT_CX, COURT_LENGTH, courtyard
+from persian_light.persia.courtyard import (
+    COURT_CX,
+    COURT_LENGTH,
+    COURT_X1,
+    FACADE_BAY,
+    courtyard,
+)
 from persian_light.persia.dome import drum_windows
-from persian_light.persia.glass_hall import glass_hall
+from persian_light.persia.glass_hall import HALL_NICHE, glass_hall, niche_opening
+from persian_light.persia.iwan import IwanSpec, arch_outline, dims
 from persian_light.persia.windows import ArchWindow
 
 VESTIBULE_WIDTH = 6.0  # east–west
@@ -39,7 +53,7 @@ VESTIBULE_HEIGHT = 4.2
 # opened up, so the painted recess becomes a real door.
 VESTIBULE_DOOR = ArchWindow(center_x=0.0, bottom=0.0, width=2.14, spring=2.7)
 
-COURT_SOUTH, COURT_WEST, COURT_NORTH = 0, 3, 2  # the court's walls: south, east, north, west
+COURT_SOUTH, COURT_EAST, COURT_NORTH, COURT_WEST = 0, 1, 2, 3  # the court's walls
 HALL_EAST = 1
 VESTIBULE_SOUTH = 0
 DOME_NORTH = 2
@@ -55,6 +69,19 @@ DOME = Dome(
     windows=drum_windows(DOME_HALF),
 )
 DOME_ASSET = "dome-chamber"
+
+# The iwan: on the court's east wall, on its cross axis, opening west. It is built round
+# the hall's muqarnas hood, and its pishtaq is two façade bays wide, so the arcade's bays
+# either side of it stay whole.
+IWAN = IwanSpec(HALL_NICHE, frame=FACADE_BAY - HALL_NICHE.radius)
+IWAN_ASSET = "muqarnas-iwan"
+HOOD_ASSET = "muqarnas-niche"
+# The hood's origin (the iwan mesh's too), turned so the iwan opens toward −x: the iwan's
+# façade plane (``depth`` in front of the hood) is the court's east wall, and the pishtaq
+# stands its thickness proud of it, into the court.
+IWAN_AT = (COURT_X1 + IWAN.depth, 0.0, 0.0)
+IWAN_TURN = 90.0
+IWAN_EAST, IWAN_WEST = 1, 3  # the iwan room's walls: the hood's mouth, the arch
 
 
 def _arch(window: ArchWindow) -> tuple[tuple[float, float], ...]:
@@ -81,11 +108,25 @@ def nasir_al_mulk(
 
     north = Opening("court-north-door", "door", (_arch(VESTIBULE_DOOR),), to="vestibule")
     south = Opening("court-south-door", "door", (_arch(VESTIBULE_DOOR),), to="dome")
+    # The iwan's arch, in the east wall's coordinates (x along world +z; the hood's plan x
+    # runs along world −z once turned).
+    east = Opening(
+        "court-east-iwan",
+        "door",
+        (tuple((round(-x, 6), round(z, 6)) for x, z in arch_outline(IWAN)[::-1]),),
+        to="iwan",
+    )
     court = replace(
         court,
-        openings={COURT_WEST: tuple(west), COURT_NORTH: (north,), COURT_SOUTH: (south,)},
+        openings={
+            COURT_WEST: tuple(west),
+            COURT_NORTH: (north,),
+            COURT_SOUTH: (south,),
+            COURT_EAST: (east,),
+        },
         plain_walls=(COURT_WEST,),  # brick round the orosi, as at Nasir al-Mulk
     )
+    iwan = _iwan_room(east)
 
     z0 = COURT_LENGTH / 2
     x0, x1 = COURT_CX - VESTIBULE_WIDTH / 2, COURT_CX + VESTIBULE_WIDTH / 2
@@ -117,8 +158,14 @@ def nasir_al_mulk(
     return Layout(
         id="nasir-al-mulk",
         name="Nasir al-Mulk",
-        rooms=(vestibule, court, hall, dome),
-        objects=(*hall_layout.objects, PlacedMesh(DOME_ASSET, (0.0, 0.0, 0.0))),
+        rooms=(vestibule, court, iwan, hall, dome),
+        objects=(
+            *hall_layout.objects,
+            PlacedMesh(DOME_ASSET, (0.0, 0.0, 0.0)),
+            PlacedMesh(HOOD_ASSET, IWAN_AT, IWAN_TURN),
+            PlacedMesh(IWAN_ASSET, IWAN_AT, IWAN_TURN),
+        ),
+        obstacles=_pishtaq_wings(),
         carpets=hall_layout.carpets,
         pools=court_layout.pools,
         beds=court_layout.beds,
@@ -131,7 +178,46 @@ def nasir_al_mulk(
             View("orosi", "Orosi", (12.0, 1.6, 0.0), (6.5, 2.6, -3.0)),
             *(v for v in hall_layout.views if v.id in ("glass", "muqarnas", "vaults")),
             # From the south-east corner, toward where the morning light lands.
+            # From the cross path, the pishtaq across the beds; then under the arch, the hood.
+            View("iwan", "Iwan", (COURT_X1 - 8.0, 1.6, 0.0), (COURT_X1, 4.2, 0.0)),
+            View(
+                "hood",
+                "Under the iwan",
+                (COURT_X1 + 0.6, 1.6, 0.0),
+                (IWAN_AT[0] + 0.8, 5.2, 0.0),
+            ),
             View("chamber", "Chamber", (dx + 3.6, 1.6, dz - 3.6), (dx - 3.0, 4.5, dz + 3.0)),
             View("dome", "Dome", (dx + 3.4, 1.6, dz + 3.4), (dx - 1.0, 8.5, dz - 1.0)),
         ),
     )
+
+
+def _iwan_room(court_door: Opening) -> Room:
+    """The iwan's floor, from the court's wall to the hood's mouth, as a room: its own
+    light, a door (the arch) from the court, and the hood as a niche at the back. Its
+    walls and vault are the iwan mesh."""
+    x0, x1, r = COURT_X1, IWAN_AT[0], IWAN.half
+    floor = ((x0, -r), (x1, -r), (x1, r), (x0, r))
+    plain = Room("iwan", floor, dims(IWAN).roof, shell=True)
+    hood = niche_opening("iwan-hood", IWAN.hood, plain.wall_plane(IWAN_EAST), IWAN_AT, IWAN_TURN)
+    return replace(
+        plain,
+        openings={
+            IWAN_WEST: (mirrored(court_door, "door", "iwan-door", to="court"),),
+            IWAN_EAST: (hood,),
+        },
+        materials={
+            "floor": "stone",
+            "walls": "stone",
+            "ceiling": "stone",
+            "columns": "stone",
+        },  # tile
+        daylight=2.0,  # open to the bright court along one whole side, and shallow
+    )
+
+
+def _pishtaq_wings() -> tuple[tuple[tuple[float, float], ...], ...]:
+    """The pishtaq either side of the arch, standing proud of the court's east wall."""
+    x0, x1 = COURT_X1 - IWAN.pishtaq_thickness, COURT_X1
+    r, f = IWAN.half, IWAN.frame
+    return tuple(((x0, z0), (x1, z0), (x1, z1), (x0, z1)) for z0, z1 in ((r, r + f), (-r - f, -r)))

@@ -82,6 +82,15 @@ def dims(spec: IwanSpec) -> IwanDims:
     return IwanDims(s, apex, apex + spec.above, apex + spec.shell)
 
 
+def arch_outline(spec: IwanSpec, n: int = 48) -> tuple[tuple[float, float], ...]:
+    """The iwan's arch as a ring in the hood's plan x and height z, from the left foot over
+    the apex to the right foot: the opening through the pishtaq, and a doorway's outline."""
+    d = dims(spec)
+    xs = np.linspace(-spec.half, spec.half, n + 1)
+    top = [(float(x), d.spring + arch_rise(spec.span, float(x))) for x in xs]
+    return ((-spec.half, 0.0), *top, (spec.half, 0.0))
+
+
 def iwan_tiles(spec: IwanSpec) -> dict[str, TileDesign]:
     """Tile designs for the textured parts; the reveal's repeat spans its thickness."""
     return {
@@ -162,7 +171,7 @@ def build_iwan(spec: IwanSpec, n: int = 48) -> Mesh:
     def arch(x: float) -> float:
         return d.spring + arch_rise(spec.span, x)
 
-    arch_poly = Polygon([(-R, 0.0), *[(x, arch(x)) for x in xs], (R, 0.0)])
+    arch_poly = Polygon(arch_outline(spec, n))
     # Arc length along the arch from the apex, for UVs that follow the curve.
     arch_pts = np.array([(x, arch(x)) for x in xs])
     seg = np.linalg.norm(np.diff(arch_pts, axis=0), axis=1)
