@@ -108,5 +108,5 @@ Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF
 
 ## Next actions
 1. The 1.4 spaces are all built and connected: vestibule, courtyard, muqarnas iwan, Glass Hall, dome chamber, and the hammam down a stair from the vestibule. The game concept (pl-kss) is drafted in [`game-concept.md`](game-concept.md).
-2. Test the game concept with a rough in-browser version of its Glass Hall "first playable": restore a broken glass panel, then find the hour its light reaches the muqarnas niche. That shows early whether the two verbs (glass and astrolabe) are fun.
+2. Test the game concept with a rough in-browser version of its Glass Hall "first playable": restore a broken glass panel, then find the hour its light reaches the muqarnas niche. That shows early whether the two verbs (glass and astrolabe) are fun. Alongside it, a text-only Python prototype of the branching idea (see "Branching" in the concept): a deterministic tree from path hashes with two or three hidden endings, to test whether hunting rare endings is fun.
 3. Sound: early reflections and reverb that changes between spaces (the spike is done: Glass Hall reverb from its layout, 4.4 % of a core).
