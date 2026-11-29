@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { type Column, GlassLight } from './glassLight';
 import { ReflectiveSurface } from './floor';
@@ -174,6 +175,17 @@ const glassLight = new GlassLight(
   // Buildings shading other rooms' windows; ?nobuildings leaves them out (to compare cost).
   query.has('nobuildings') ? [] : (layout.massing ?? []),
 );
+// ?bake=<name>: a room's indirect light path-traced in Blender (assets/persia/bakes/), in
+// place of the flat terms there; it's right only at the moment it was baked for.
+if (query.has('bake')) {
+  const bake = await BakedLight.load(`/assets/persia/bakes/${query.get('bake')}`);
+  const index = layout.rooms.findIndex((r) => r.id === bake.meta.room);
+  if (index < 0) console.warn(`bake is for room "${bake.meta.room}", not in this space`);
+  else {
+    glassLight.useBake(bake, zones[index], layout.rooms[index].level ?? 0);
+    console.info(`baked indirect light in the ${bake.meta.room} for ${bake.meta.hour}:00 on day ${bake.meta.day}`);
+  }
+}
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 doors.forEach((d, i) => glassLight.panes[windows.length + skies.length + i].setClear(d.rect, d.plane));
 glassLight.assignRooms([...windows.map((w) => w.plane), ...skies.map((s) => s.plane), ...doors.map((d) => d.plane)]);

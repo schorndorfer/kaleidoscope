@@ -69,6 +69,48 @@ def stained_glass() -> None:
         links.new(glass.outputs["BSDF"], out.inputs["Surface"])
 
 
+SKY_STRENGTH = 0.8
+
+
+def load_space(glb: str, hour: float, day: int, sun_strength: float):
+    """A fresh scene: the space glTF with stained glass, the sun at ``hour`` on ``day`` and
+    a plain blue sky, rendered by Cycles on the GPU when there is one."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=glb)
+    stained_glass()
+    scene = bpy.context.scene
+
+    # The sun: a distant light along −(toward the sun), the sun's own half-degree disc.
+    toward = to_blender(sun_direction(hour, day))
+    lamp = bpy.data.lights.new("sun", "SUN")
+    lamp.energy = sun_strength
+    lamp.angle = math.radians(0.53)
+    lamp.color = (1.0, 0.93, 0.85)
+    sun = bpy.data.objects.new("sun", lamp)
+    sun.rotation_euler = (-toward).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(sun)
+
+    # The sky: a plain blue dome, lighting the court and coming in through the openings.
+    world = bpy.data.worlds.new("sky")
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = (0.45, 0.62, 1.0, 1)
+    background.inputs["Strength"].default_value = SKY_STRENGTH
+    scene.world = world
+
+    scene.render.engine = "CYCLES"
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    try:
+        prefs.compute_device_type = "METAL"
+        prefs.get_devices()
+        for d in prefs.devices:
+            d.use = True
+        scene.cycles.device = "GPU"
+    except Exception as e:  # no GPU: the CPU renders it, slower
+        print("GPU unavailable:", e)
+    return scene
+
+
 def main(argv: list[str]) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--glb", required=True)
@@ -83,28 +125,7 @@ def main(argv: list[str]) -> None:
     ap.add_argument("--exposure", type=float, default=0.0)
     args = ap.parse_args(argv)
 
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=args.glb)
-    stained_glass()
-    scene = bpy.context.scene
-
-    # The sun: a distant light along −(toward the sun), the sun's own half-degree disc.
-    toward = to_blender(sun_direction(args.hour, args.day))
-    lamp = bpy.data.lights.new("sun", "SUN")
-    lamp.energy = args.sun
-    lamp.angle = math.radians(0.53)
-    lamp.color = (1.0, 0.93, 0.85)
-    sun = bpy.data.objects.new("sun", lamp)
-    sun.rotation_euler = (-toward).to_track_quat("-Z", "Y").to_euler()
-    scene.collection.objects.link(sun)
-
-    # The sky: a plain blue dome, lighting the court and coming in through the openings.
-    world = bpy.data.worlds.new("sky")
-    world.use_nodes = True
-    background = world.node_tree.nodes["Background"]
-    background.inputs["Color"].default_value = (0.45, 0.62, 1.0, 1)
-    background.inputs["Strength"].default_value = 0.8
-    scene.world = world
+    scene = load_space(args.glb, args.hour, args.day, args.sun)
 
     # The camera at the layout's view: the viewer's 60° vertical field of view.
     with open(args.layout) as f:
@@ -123,16 +144,6 @@ def main(argv: list[str]) -> None:
 
     w, h = (int(v) for v in args.size.split("x"))
     scene.render.resolution_x, scene.render.resolution_y = w, h
-    scene.render.engine = "CYCLES"
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    try:
-        prefs.compute_device_type = "METAL"
-        prefs.get_devices()
-        for d in prefs.devices:
-            d.use = True
-        scene.cycles.device = "GPU"
-    except Exception as e:  # no GPU: the CPU renders it, slower
-        print("GPU unavailable:", e)
     scene.cycles.samples = args.samples
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 8

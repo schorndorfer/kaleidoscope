@@ -9,7 +9,8 @@
 // is in its shadow. The test is exact, so shadows are sharp and need no shadow maps.
 //
 // Light that isn't direct is approximated by two flat terms: sky light, and light
-// bounced around the room, tinted by the average colour of the glass.
+// bounced around the room, tinted by the average colour of the glass. Or, in a room with
+// a bake (bakedLight.ts, ?bake=…), it is path-traced light stored in probes.
 import * as THREE from 'three/webgpu';
 import {
   If,
@@ -30,6 +31,7 @@ import {
   vec3,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import type { BakedLight } from './bakedLight';
 
 /** A wall plane from the manifest: wall point (x, y) is at origin + x·u + y·v. */
 export interface WallPlane {
@@ -385,6 +387,9 @@ export class GlassLight {
   private readonly relays: Array<{ plane: WallPlane }>;
   /** Building mass (Layout.massing in the core): the shadows cast from outside a room. */
   private readonly massing: Solid[];
+  /** Path-traced indirect light for one room (?bake=…), replacing the flat terms in that
+   * room's zone (see `useBake`). */
+  private baked: { light: BakedLight; zone: DaylightZone; floor: number } | null = null;
 
   /** Columns and zones are fixed when the shaders are built; they become shader constants.
    * `zones` give each room its own indirect light (see DaylightZone); `relays` are the
@@ -515,7 +520,27 @@ export class GlassLight {
     // 1 facing the glass, 0.4 for the window wall itself (dim, as in real rooms).
     const towardGlass = dot(normalWorld, inward).mul(-0.3).add(0.7);
     const fromBelow = normalWorld.y.mul(-0.25).add(0.75); // floor 0.5, walls 0.75, ceiling 1
-    return this.sky.add(bounce.mul(fromBelow)).mul(towardGlass).mul(daylight);
+    const flat = this.sky.add(bounce.mul(fromBelow)).mul(towardGlass).mul(daylight);
+    if (!this.baked) return flat;
+    // The bake is irradiance for its sun (W/m²); the direct light's scale makes a sun that
+    // strong DIRECT × strength, so the bake keeps the path tracer's bounce-to-sun ratio.
+    const { light, zone: z, floor: y0 } = this.baked;
+    const baked = light.light(surface).mul(this.strength).mul(DIRECT / light.meta.sun);
+    // The room's zone in plan (niches included), from its floor up: vault crowns above
+    // the probes read the top ones (the lookup clamps to the grid's edge).
+    const inside = P.x
+      .greaterThanEqual(z.x0)
+      .and(P.x.lessThanEqual(z.x1))
+      .and(P.z.greaterThanEqual(z.z0))
+      .and(P.z.lessThanEqual(z.z1))
+      .and(P.y.greaterThanEqual(y0 - 0.05));
+    return select(inside, baked, flat);
+  }
+
+  /** Light room `zone` (one of the zones given to the constructor, whose floor is at
+   * `floor`) with path-traced indirect light. Call before any material is built. */
+  useBake(light: BakedLight, zone: DaylightZone, floor: number): void {
+    this.baked = { light, zone, floor };
   }
 
   /** The colour of a diffuse surface: `albedo` (a colour, or a node such as vertex
