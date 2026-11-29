@@ -57,7 +57,8 @@ def shaft_radius(spec: ColumnSpec, theta: np.ndarray, z: np.ndarray) -> np.ndarr
 
 
 class _Builder:
-    def __init__(self) -> None:
+    def __init__(self, colors: dict[str, str]) -> None:
+        self.colors = colors
         self.v: list[np.ndarray] = []
         self.f: list[tuple[int, int, int]] = []
         self.c: list[str] = []
@@ -69,7 +70,7 @@ class _Builder:
         rows, cols, _ = pts.shape
         base = len(self.v)
         self.v.extend(pts.reshape(-1, 3))
-        self.c.extend([COLORS[part]] * (rows * cols))
+        self.c.extend([self.colors[part]] * (rows * cols))
         for i in range(rows - 1):
             for j in range(cols):
                 a = base + i * cols + j
@@ -91,7 +92,7 @@ class _Builder:
     def _quad(self, quad: list[tuple[float, float, float]], part: str) -> None:
         base = len(self.v)
         self.v.extend(np.array(q, dtype=float) for q in quad)
-        self.c.extend([COLORS[part]] * 4)
+        self.c.extend([self.colors[part]] * 4)
         self.f.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
         self.parts.extend([part, part])
 
@@ -111,9 +112,15 @@ def _lathe(profile: list[tuple[float, float]], segments: int) -> np.ndarray:
     return np.array([[(r * math.cos(t), r * math.sin(t), z) for t in theta] for r, z in profile])
 
 
-def build_column(spec: ColumnSpec | None = None, segments: int = 48, rows: int = 64) -> Mesh:
+def build_column(
+    spec: ColumnSpec | None = None,
+    segments: int = 48,
+    rows: int = 64,
+    colors: dict[str, str] | None = None,
+) -> Mesh:
+    """A column standing on the origin. ``colors`` replaces parts' colours (``COLORS``)."""
     s = spec or ColumnSpec()
-    b = _Builder()
+    b = _Builder({**COLORS, **(colors or {})})
 
     # Base: a square plinth, then a round torus moulding up to the shaft.
     plinth_top = s.base_height * 0.45

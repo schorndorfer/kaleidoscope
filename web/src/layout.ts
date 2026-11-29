@@ -39,7 +39,14 @@ export interface RoomJSON {
   height: number;
   walls: WallJSON[];
   polished_floor?: boolean;
-  ceiling: 'vaults' | 'open' | 'flat' | 'dome' | 'shell'; // shell: a placed mesh is its walls and roof
+  // shell: a placed mesh is its walls and roof; stair: the stair's mesh has its soffit
+  ceiling: 'vaults' | 'open' | 'flat' | 'dome' | 'shell' | 'stair';
+  level: number; // floor height, m: wall coordinates are measured from it
+  // A flight filling the room: its floor climbs `rise` from `foot` along `dir`, between flat
+  // landings at either end.
+  stair?: { foot: XY; dir: XY; length: number; landing: number; rise: number };
+  // Glass in the roof (oculi through the vaults), lit like a window.
+  skylight?: { id: string; glass: string[]; plane: WallPlane; panel: PanelRect };
   // A dome on pendentives (its mesh is a placed object); the drum's windows are one glass
   // texture wrapped round it.
   dome?: {
@@ -62,6 +69,7 @@ export interface PoolJSON {
   water_level: number;
   rim_width: number;
   rim_height: number;
+  base: number; // the paving it stands on, m
 }
 
 export interface BedJSON {
@@ -144,14 +152,64 @@ export function sunlitDoors(layout: LayoutJSON): Array<{ rect: PanelRect; plane:
   );
 }
 
+/** Every window, then every skylight (glass in a roof, lit the same way). */
+/** Doorways between two roofed rooms (down to the hammam, say), seen from each side: the
+ * light model passes some of each room's bounce through to the other. `plane` is the wall
+ * on the receiving side, its normal pointing into that room. */
+export function innerDoors(layout: LayoutJSON): Array<{ plane: WallPlane }> {
+  const open = new Set(layout.rooms.filter((r) => r.sky).map((r) => r.id));
+  return layout.rooms
+    .filter((r) => !r.sky)
+    .flatMap((r) =>
+      r.walls.flatMap((w) =>
+        w.openings.filter((o) => o.kind === 'door' && !o.sunlit && !open.has(o.to ?? '')).map(() => ({ plane: w.plane })),
+      ),
+    );
+}
+
 export function windowsOf(layout: LayoutJSON): PlacedWindow[] {
-  return layout.rooms.flatMap((r) =>
+  const walls = layout.rooms.flatMap((r) =>
     r.walls.flatMap((w) =>
       w.openings
         .filter((o): o is PlacedWindow['opening'] => o.kind === 'window')
         .map((opening) => ({ opening, plane: w.plane })),
     ),
   );
+  const roofs = layout.rooms.flatMap((r) =>
+    r.skylight
+      ? [
+          {
+            opening: { id: r.skylight.id, kind: 'window' as const, outlines: [], glass: r.skylight.glass, panel: r.skylight.panel },
+            plane: r.skylight.plane,
+          },
+        ]
+      : [],
+  );
+  return [...walls, ...roofs];
+}
+
+/** The height of the walking surface at plan point (x, z): its room's floor, or its stair;
+ * null outside every room (in a doorway's thickness, say), where the walker keeps its own. */
+export function floorHeight(layout: LayoutJSON): (x: number, z: number) => number | null {
+  return (x, z) => {
+    const room = layout.rooms.find((r) => inPolygon(r.floor, x, z));
+    if (!room) return null;
+    const s = room.stair;
+    if (!s) return room.level;
+    const along = (x - s.foot[0]) * s.dir[0] + (z - s.foot[1]) * s.dir[1];
+    const t = THREE.MathUtils.clamp((along - s.landing) / (s.length - 2 * s.landing), 0, 1);
+    return room.level + s.rise * t;
+  };
+}
+
+function inPolygon(ring: XY[], x: number, z: number): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i];
+    const [xj, zj] = ring[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
 }
 
 export const FLOOR = new THREE.Color('#9a8266');
@@ -168,7 +226,8 @@ export interface WallTexture {
 
 /** Floors and walls (with their openings cut out) for every room, lit by the glass.
  * `polishedFloor` is the material for rooms whose floor is polished (floor.ts); those
- * floors must lie in the plane y = 0 for its reflection to be right. `wallTextures` holds
+ * floors must lie in the plane y = 0 for its reflection to be right. Each room stands at its
+ * own level. `wallTextures` holds
  * the textures named by rooms' `wall_texture`. */
 export function buildRooms(
   layout: LayoutJSON,
@@ -189,12 +248,14 @@ export function buildRooms(
     const wallMat = look
       ? light.material(texture(look.texture, uv().div(vec2(...look.period))).rgb)
       : plainWall;
-    group.add(floorMesh(room.floor, floor));
+    const floorPlane = floorMesh(room.floor, floor);
+    floorPlane.position.y = room.level;
+    group.add(floorPlane);
     if (room.ceiling === 'flat') {
       // Shape in (x, z), turned +90° about x: (x, z, 0) → (x, 0, z), its face now down.
       const shape = new THREE.Shape(room.floor.map(([x, z]) => new THREE.Vector2(x, z)));
       const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), ceilingMat);
-      ceiling.position.y = room.height;
+      ceiling.position.y = room.level + room.height;
       group.add(ceiling);
     }
     for (const wall of room.walls) {
@@ -209,19 +270,19 @@ export function buildRooms(
   const stoneMat = light.material(STONE);
   for (const c of layout.columns.filter((c) => !c.asset)) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(c.radius, c.radius, c.height, 32), stoneMat);
-    mesh.position.set(c.center[0], c.height / 2, c.center[1]);
+    mesh.position.set(c.center[0], (c.base ?? 0) + c.height / 2, c.center[1]);
     group.add(mesh);
   }
   return group;
 }
 
 /** The garden: planted beds in their kerbs, and each pool's rim and water. Kerbs and rims
- * are merged into one mesh (one draw). `water` is the pools' surface material, e.g. the
- * reflective one from floor.ts; `beds` holds the bed textures by asset id. */
+ * are merged into one mesh (one draw). `water` gives the surface material for water at a
+ * height, e.g. a reflective one from floor.ts; `beds` holds the bed textures by asset id. */
 export function buildGarden(
   layout: LayoutJSON,
   light: GlassLight,
-  water: THREE.Material,
+  water: (height: number) => THREE.Material,
   beds: Map<string, THREE.Texture>,
 ): THREE.Group {
   const group = new THREE.Group();
@@ -244,12 +305,13 @@ export function buildGarden(
   for (const pool of layout.pools) {
     const [x, z] = pool.center;
     const r = pool.rim_width;
-    stone.push(...frame(x, z, pool.width + 2 * r, pool.length + 2 * r, r, pool.rim_height));
+    const base = pool.base ?? 0;
+    stone.push(...frame(x, z, pool.width + 2 * r, pool.length + 2 * r, r, pool.rim_height, base));
     const surface = new THREE.Mesh(
       new THREE.PlaneGeometry(pool.width, pool.length).rotateX(-Math.PI / 2),
-      water,
+      water(base + pool.water_level),
     );
-    surface.position.set(x, pool.water_level, z);
+    surface.position.set(x, base + pool.water_level, z);
     group.add(surface);
   }
   if (stone.length) group.add(new THREE.Mesh(mergeGeometries(stone), light.material(STONE)));
@@ -257,8 +319,16 @@ export function buildGarden(
 }
 
 /** A rectangular ring `width` wide inside a `w` × `l` rectangle centred on (x, z), standing
- * `height` tall on the floor: four boxes. */
-function frame(x: number, z: number, w: number, l: number, width: number, height: number): THREE.BufferGeometry[] {
+ * `height` tall on the floor at `base`: four boxes. */
+function frame(
+  x: number,
+  z: number,
+  w: number,
+  l: number,
+  width: number,
+  height: number,
+  base = 0,
+): THREE.BufferGeometry[] {
   const sides: Array<[number, number, number, number]> = [
     [x, z - l / 2 + width / 2, w, width],
     [x, z + l / 2 - width / 2, w, width],
@@ -266,7 +336,7 @@ function frame(x: number, z: number, w: number, l: number, width: number, height
     [x + w / 2 - width / 2, z, width, l - 2 * width],
   ];
   return sides.map(([cx, cz, sx, sz]) =>
-    new THREE.BoxGeometry(sx, height, sz).translate(cx, height / 2, cz),
+    new THREE.BoxGeometry(sx, height, sz).translate(cx, base + height / 2, cz),
   );
 }
 
@@ -320,7 +390,9 @@ function nicheFloor(plane: WallPlane, niche: OpeningJSON, mat: THREE.Material): 
     const p = o.clone().addScaledVector(u, c + r * Math.cos(a)).addScaledVector(n, -r * Math.sin(a));
     pts.push([p.x, p.z]);
   }
-  return floorMesh(pts, mat);
+  const mesh = floorMesh(pts, mat);
+  mesh.position.y = plane.origin[1]; // the room's level
+  return mesh;
 }
 
 export function placeOnWall(object: THREE.Object3D, plane: WallPlane): void {

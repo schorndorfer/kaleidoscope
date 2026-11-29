@@ -102,11 +102,11 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - Muqarnas spike done: a generated half-dome niche hood, exported as GLB and shown in the viewer. Approach confirmed (see decisions).
 - 1.2 done: girih tiles, strapwork and patch growth, with girih glass presets and SVGs. Lu–Steinhardt subdivision deferred (see decisions).
 - 1.3 done: WebGPU renderer (WebGL 2 fallback, TSL shading), sun and sky through the day and year, reusable lit-by-glass material, first-person and touch controls, frame-time overlay and budget, volumetric light shafts. Task tracking is in Beads (`bd ready`).
-- 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 spiral columns, carpets). Core split into `core/` and `persia/` with per-world asset namespaces.
+- 1.4 started: layout format from the core (rooms, openings, views, walkable area); columns as light occluders; Glass Hall v2 rebuilt after the winter hall of Nasir al-Mulk (east-facing orosi doors, 7 × 3 vaulted bays, 12 spiral columns, carpets). Core split into `core/` and `persia/` with per-world asset namespaces. Then the courtyard, dome chamber, muqarnas iwan and an underground hammam (rooms at their own level, stairs, oculi as one skylight), all connected.
 
-Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces ✅ (courtyard, Glass Hall, dome chamber and muqarnas iwan, plus the vestibule); game concept not started.
+Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF export ✅ (one validated GLB per space); connected spaces ✅ (courtyard, Glass Hall, dome chamber, muqarnas iwan and the hammam below ground, plus the vestibule); game concept not started.
 
 ## Next actions
-1. Five connected spaces: vestibule, courtyard, muqarnas iwan, Glass Hall and dome chamber. Next space: the underground hammam / qanat (pl-psu.10).
+1. The 1.4 spaces are all built and connected: vestibule, courtyard, muqarnas iwan, Glass Hall, dome chamber, and the hammam down a stair from the vestibule. Next: the game concept (pl-kss), the last exit-gate item.
 2. Start the game-concept notes (Phase 2 exit gate) while building 1.4, including the hub-and-worlds frame.
 3. Sound: early reflections and reverb that changes between spaces (the spike is done: Glass Hall reverb from its layout, 4.4 % of a core).

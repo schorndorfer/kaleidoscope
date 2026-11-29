@@ -38,6 +38,10 @@ export class Walker {
   pitch = 0;
   readonly position = new THREE.Vector3(0, EYE_HEIGHT, 0);
   walkable: Walkable[];
+  /** The floor's height under plan point (x, z), or null where it doesn't know (keep the
+   * current one). Unset, the floor is at 0 everywhere. */
+  floorAt: ((x: number, z: number) => number | null) | null = null;
+  private floor = 0;
   /** Called the first time the user moves or looks, e.g. to hide a hint. */
   onFirstInput: (() => void) | null = null;
 
@@ -73,9 +77,11 @@ export class Walker {
     addEventListener('blur', () => this.keys.clear()); // avoid stuck keys after alt-tab
   }
 
-  /** Stand at `eye` (height is fixed at eye level) and look toward `target`. */
+  /** Stand at `eye` (at eye level above the floor there; its height is ignored) and look
+   * toward `target`. */
   lookFrom(eye: THREE.Vector3, target: THREE.Vector3): void {
-    this.position.set(eye.x, EYE_HEIGHT, eye.z);
+    this.position.set(eye.x, 0, eye.z);
+    this.stand();
     const d = target.clone().sub(this.position);
     this.yaw = Math.atan2(-d.x, -d.z);
     this.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
@@ -116,6 +122,13 @@ export class Walker {
     } else if (inside(this.walkable, p.x, p.z + dz)) {
       p.z += dz;
     }
+    this.stand();
+  }
+
+  /** Eye level above the floor where you stand: down a stair, the floor drops under you. */
+  private stand(): void {
+    this.floor = this.floorAt?.(this.position.x, this.position.z) ?? this.floor;
+    this.position.y = this.floor + EYE_HEIGHT;
   }
 
   private apply(): void {

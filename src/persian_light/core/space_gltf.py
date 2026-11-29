@@ -8,7 +8,8 @@ glTF viewer want one file. This builds it from the same layout:
 - the layout's placed meshes (vaults, muqarnas, ...), each once, with textured parts (the
   vaults' tiles) as their own primitives;
 - columns as nodes that share one mesh (instancing without extensions);
-- carpets and glass panes as textured quads, the glass with alpha cut-out (MASK);
+- carpets and glass panes (and skylights' glass) as textured quads, the glass with alpha
+  cut-out (MASK);
 - pools (water surface and stone rim) and garden beds (planting texture in a stone kerb);
 - named nodes, metres, y up, north = +z, and the layout itself (views, walkable area,
   sounds, acoustics) in the scene's ``extras`` under ``persian_light``.
@@ -90,7 +91,7 @@ def space_scene(
     # Columns share one mesh per kind: added once, then referenced by further nodes.
     for i, c in enumerate(layout.all_columns()):
         node = f"column-{i}"
-        transform = _translate((c.center[0], 0.0, c.center[1]))
+        transform = _translate((c.center[0], c.base, c.center[1]))
         if c.asset and c.asset in meshes:
             name = c.asset
             make = lambda c=c: to_trimesh(meshes[c.asset])  # noqa: E731
@@ -127,10 +128,10 @@ def space_scene(
     for i, pool in enumerate(layout.pools):
         (x, z), w, ln = pool.center, pool.width / 2, pool.length / 2
         water = _flat(Polygon([(x - w, z - ln), (x + w, z - ln), (x + w, z + ln), (x - w, z + ln)]),
-                      y=pool.water_level)  # fmt: skip
+                      y=pool.base + pool.water_level)  # fmt: skip
         water.visual = _plain("water")
         scene.add_geometry(water, node_name=f"pool-{i}/water", geom_name=f"pool-{i}/water")
-        rim = _frame(pool.footprint, pool.rim_width, pool.rim_height, "stone")
+        rim = _frame(pool.footprint, pool.rim_width, pool.rim_height, "stone", pool.base)
         scene.add_geometry(rim, node_name=f"pool-{i}/rim", geom_name=f"pool-{i}/rim")
 
     for i, bed in enumerate(layout.beds):
@@ -163,6 +164,19 @@ def space_scene(
                     corners, image, f"glass-{design}", up=plane.normal, alpha_mask=True
                 )
                 scene.add_geometry(quad, node_name=o.id, geom_name=o.id)
+        if room.skylight is not None and room.skylight.glass:
+            design = glass.get(room.skylight.id, room.skylight.glass[0])
+            image = textures.get(design)
+            if image is not None:
+                plane, (x0, x1, y0, y1) = room.skylight_plane()
+                corners = [
+                    _on_wall(plane, x, y, GLASS_OFFSET)
+                    for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+                ]
+                quad = _textured_quad(
+                    corners, image, f"glass-{design}", up=plane.normal, alpha_mask=True
+                )
+                scene.add_geometry(quad, node_name=room.skylight.id, geom_name=room.skylight.id)
 
     scene.metadata["persian_light"] = extras if extras is not None else layout.to_json()
     return scene
@@ -182,12 +196,12 @@ def _add_room(scene: trimesh.Scene, room: Room) -> None:
         for o in openings:
             if o.kind == "niche":
                 floor_poly = floor_poly.union(_niche_floor(room.wall_plane(index), o))
-    floor = _flat(floor_poly, y=0.0)
+    floor = _flat(floor_poly, y=room.level)
     floor.visual = _plain(room.materials["floor"])
     scene.add_geometry(floor, node_name=f"{room.id}/floor", geom_name=f"{room.id}/floor")
     if room.ceiling == "flat":  # vaults come as a placed mesh; open rooms have none
         v2, f = _triangles(room.polygon)
-        v = np.column_stack([v2[:, 0], np.full(len(v2), room.height), v2[:, 1]])
+        v = np.column_stack([v2[:, 0], np.full(len(v2), room.level + room.height), v2[:, 1]])
         ceiling = _facing(v, f, (0, -1, 0))
         ceiling.visual = _plain(room.materials["ceiling"])
         name = f"{room.id}/ceiling"
@@ -301,9 +315,11 @@ def _plain(material: str) -> trimesh.visual.TextureVisuals:
     )
 
 
-def _frame(outer: Polygon, width: float, height: float, material: str) -> trimesh.Trimesh:
+def _frame(
+    outer: Polygon, width: float, height: float, material: str, base: float = 0.0
+) -> trimesh.Trimesh:
     """A rectangular ring of stone ``width`` wide inside ``outer``, standing on the floor
-    (a pool's rim, a bed's kerb), as four boxes."""
+    at ``base`` (a pool's rim, a bed's kerb), as four boxes."""
     x0, z0, x1, z1 = outer.bounds
     sides = [
         (x0, z0, x1, z0 + width),
@@ -314,7 +330,7 @@ def _frame(outer: Polygon, width: float, height: float, material: str) -> trimes
     boxes = []
     for a, b, c, d in sides:
         box = trimesh.creation.box(extents=(c - a, height, d - b))
-        box.apply_translation(((a + c) / 2, height / 2, (b + d) / 2))
+        box.apply_translation(((a + c) / 2, base + height / 2, (b + d) / 2))
         boxes.append(box)
     ring = trimesh.util.concatenate(boxes)
     ring.visual = _plain(material)

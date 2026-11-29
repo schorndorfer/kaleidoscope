@@ -7,7 +7,7 @@ from shapely.geometry import Point, Polygon
 
 from persian_light.cli import build_assets
 from persian_light.core.bays import arch_rise
-from persian_light.core.layout import WALK_MARGIN, Layout, Opening, Room, WallPlane
+from persian_light.core.layout import VAULT_LAP, WALK_MARGIN, Layout, Opening, Room, WallPlane
 from persian_light.persia.glass_hall import glass_hall
 from persian_light.persia.muqarnas import MuqarnasSpec, build_mesh, opening_outline
 from persian_light.persia.windows import GLASS_HALL_PANEL
@@ -65,13 +65,14 @@ def test_vaulted_walls_rise_in_arches_to_meet_the_vaults(hall):
     grid = room.bays
     assert grid is not None
     outline = room.wall_outline(1)  # east wall, along z
-    tops = [y for x, y in outline if y > 0]
+    tops = [y - VAULT_LAP for x, y in outline if y > 0]
     assert min(tops) == pytest.approx(grid.spring)  # at the bay lines
     assert max(tops) == pytest.approx(grid.spring + arch_rise(4.0, 0.0))  # mid-bay apex
-    # Where the wall meets a vault, the vault surface has the same height.
+    # Where the wall meets a vault, the vault surface has the same height (the wall goes on
+    # a little behind it).
     for x, y in outline[2:]:
         if 0 < abs(x) < 13.99:
-            assert grid.height(6.5, x) == pytest.approx(y, abs=1e-6)
+            assert grid.height(6.5, x) == pytest.approx(y - VAULT_LAP, abs=1e-6)
 
 
 def test_hall_has_two_rows_of_six_columns(hall):
@@ -179,8 +180,9 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     assert all(len(w["outline"]) > 4 for w in walls)  # arched tops
     glass_ids = {a["id"] for a in manifest["assets"] if a["kind"] == "glass"}
     drum = next(r for r in data["rooms"] if r["id"] == "dome")["dome"]["glass"]
-    # Every glass design is offered somewhere: the hall's orosi or the dome's drum.
-    assert set(walls[1]["openings"][0]["glass"]) | set(drum) == glass_ids
+    oculi = next(r for r in data["rooms"] if r["id"] == "hammam")["skylight"]["glass"]
+    # Every glass design is offered somewhere: the hall's orosi, the dome's drum, the hammam.
+    assert set(walls[1]["openings"][0]["glass"]) | set(drum) | set(oculi) == glass_ids
     ring = data["walkable"][0]["outer"]
     assert ring[0] != ring[-1]  # rings are not closed; renderers close them
     assets = {a["id"] for a in manifest["assets"]}
@@ -189,11 +191,14 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     assert len(data["carpets"]) == 21 and {c["asset"] for c in data["carpets"]} <= assets
     acoustics = data["acoustics"]
     assert acoustics["impulse_response"] in assets
-    assert data["sounds"] == [{"id": "niche-voice", "position": [-5.5, 1.5, 0.0], "kind": "voice"}]
+    # The voice comes first: it's the one the viewer plays.
+    assert data["sounds"][0] == {"id": "niche-voice", "position": [-5.5, 1.5, 0.0], "kind": "voice"}
+    assert [s["kind"] for s in data["sounds"][1:]] == ["water"]  # the qanat, in the hammam
     assert len(acoustics["rt60_eyring_s"]) == len(acoustics["bands_hz"]) == 6
-    assert len(data["columns"]) == 12 and set(data["columns"][0]) == {
+    assert len(data["columns"]) == 12 + 4 and set(data["columns"][0]) == {  # hall, hammam
         "center",
         "radius",
         "height",
         "asset",
+        "base",
     }

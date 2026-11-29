@@ -14,6 +14,8 @@ import {
   buildRooms,
   daylightZones,
   FLOOR,
+  floorHeight,
+  innerDoors,
   type LayoutJSON,
   sunlitDoors,
   WATER,
@@ -140,6 +142,7 @@ if (!manifest || !layoutAsset) {
 const layout = await fetchJSON<LayoutJSON>(`/assets/${layoutAsset.path}`);
 const assetById = new Map(manifest.assets.filter((a) => a.world === world).map((a) => [a.id, a]));
 walker.walkable = layout.walkable;
+walker.floorAt = floorHeight(layout);
 
 // Time of day and date drive the sun. URL overrides (?t=8.5&day=355) make views repeatable.
 const query = new URLSearchParams(location.search);
@@ -165,10 +168,11 @@ const glassLight = new GlassLight(
   layout.columns,
   zones,
   domes.map((d) => ({ center: d.center, radius: d.radius, y0: d.drum.y0, y1: d.drum.y1 })),
+  innerDoors(layout),
 );
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 doors.forEach((d, i) => glassLight.panes[windows.length + skies.length + i].setClear(d.rect, d.plane));
-glassLight.assignOccluders([...windows.map((w) => w.plane), ...skies.map((s) => s.plane), ...doors.map((d) => d.plane)]);
+glassLight.assignRooms([...windows.map((w) => w.plane), ...skies.map((s) => s.plane), ...doors.map((d) => d.plane)]);
 
 // Polished floors and pools reflect the space, unless ?noreflect (to compare cost).
 // ?reflectscale=1 renders reflections at full resolution; ?polish=0.1 makes floors shinier.
@@ -181,21 +185,20 @@ const floor =
         f0: query.has('polish') ? Number(query.get('polish')) : undefined,
       })
     : null;
-// Still water: a mirror, but for slow ripples. One reflection plane serves every pool, at
-// the first pool's water level.
-const pool = layout.pools[0];
-const water = pool
-  ? reflect
-    ? new ReflectiveSurface(glassLight, WATER, {
-        height: pool.water_level,
-        resolutionScale,
-        f0: 0.02,
-        blur: 0,
-        ripple: 0.0015,
-      })
-    : null
-  : null;
-for (const surface of [floor, water]) if (surface) scene.add(surface.target);
+// Still water: a mirror, but for slow ripples. One reflection plane serves all the pools at
+// one water level (the court's, the hammam's).
+const waters = new Map<number, ReflectiveSurface>();
+function waterAt(height: number): THREE.Material {
+  if (!reflect) return glassLight.material(WATER);
+  let surface = waters.get(height);
+  if (!surface) {
+    surface = new ReflectiveSurface(glassLight, WATER, { height, resolutionScale, f0: 0.02, blur: 0, ripple: 0.0015 });
+    waters.set(height, surface);
+    scene.add(surface.target);
+  }
+  return surface.material;
+}
+if (floor) scene.add(floor.target);
 
 const loader = new THREE.TextureLoader();
 const wallTextures = new Map<string, WallTexture>();
@@ -222,7 +225,7 @@ await Promise.all(
   }),
 );
 scene.add(buildRooms(layout, glassLight, floor?.material, wallTextures));
-scene.add(buildGarden(layout, glassLight, water?.material ?? glassLight.material(WATER), bedTextures));
+scene.add(buildGarden(layout, glassLight, waterAt, bedTextures));
 for (const pane of glassLight.panes.slice(0, windows.length)) scene.add(pane.mesh);
 // Each dome's drum gets its first glass design.
 domes.forEach((d, i) => {
@@ -272,6 +275,7 @@ function showGlass(index: number, id: string): void {
     pane.set(tex, opening.panel, plane);
     updateSun(); // the bounce light depends on the glass colour
   });
+  if (index !== 0) return; // the status line describes the picker's window
   const { tiling, contact_angle, palette } = asset.params;
   status.textContent = `${tiling} tiling · contact angle ${contact_angle}° · ${palette} · ${backendName}`;
 }
@@ -317,7 +321,7 @@ for (const [id, columns] of columnsByAsset) {
     const material = glassLight.material(vertexColor().rgb);
     const instances = new THREE.InstancedMesh(geometry, material, columns.length);
     const m = new THREE.Matrix4();
-    columns.forEach((c, i) => instances.setMatrixAt(i, m.makeTranslation(c.center[0], 0, c.center[1])));
+    columns.forEach((c, i) => instances.setMatrixAt(i, m.makeTranslation(c.center[0], c.base ?? 0, c.center[1])));
     scene.add(instances);
   });
 }

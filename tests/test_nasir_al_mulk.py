@@ -34,7 +34,7 @@ def test_you_can_walk_from_the_vestibule_through_the_court_into_the_hall(complex
     assert len(walkable.geoms) == 1  # one connected floor
     (area,) = walkable.geoms
     for room in complex_.rooms:
-        assert area.intersects(room.polygon.buffer(-1.0)), room.id
+        assert area.intersects(room.polygon.buffer(-0.5)), room.id
 
 
 def test_every_door_has_a_door_back_in_the_same_place(complex_):
@@ -45,7 +45,7 @@ def test_every_door_has_a_door_back_in_the_same_place(complex_):
                 if o.kind == "door":
                     ring = np.array(_world_ring(room, index, o.outlines[0]))
                     doors.append((room.id, o.to, ring))
-    assert len(doors) == 8  # four doorways, each seen from both sides
+    assert len(doors) == 12  # six doorways, each seen from both sides
     for here, there, ring in doors:
         back = [r for room, to, r in doors if room == there and to == here]
         assert len(back) == 1, (here, there)
@@ -82,12 +82,17 @@ def test_sun_comes_through_doors_from_roofed_rooms_out_to_the_court(complex_):
         "court-west-door": False,
         "court-south-door": False,
         "court-east-iwan": False,
+        "vestibule-hammam": False,  # down to the hammam: no sky that way
+        "stair-up": False,
+        "stair-down": False,
+        "hammam-door": False,
     }
 
 
 def test_each_space_has_its_own_light_and_the_walk_starts_in_the_dim_vestibule(complex_):
     light = {r.id: r.daylight for r in complex_.rooms}
-    assert light["vestibule"] < light["dome"] < light["hall"] < light["iwan"] < light["court"]
+    assert light["stair"] < light["vestibule"] < light["hammam"] < light["dome"]
+    assert light["dome"] < light["hall"] < light["iwan"] < light["court"]
     ceilings = {r["id"]: r["ceiling"] for r in complex_.to_json()["rooms"]}
     assert ceilings == {
         "vestibule": "flat",
@@ -95,6 +100,8 @@ def test_each_space_has_its_own_light_and_the_walk_starts_in_the_dim_vestibule(c
         "iwan": "shell",
         "hall": "vaults",
         "dome": "dome",
+        "stair": "stair",
+        "hammam": "vaults",
     }
     start = complex_.views[0]
     assert complex_.room("vestibule").polygon.contains(Point(start.eye[0], start.eye[2]))

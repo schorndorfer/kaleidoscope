@@ -17,7 +17,12 @@ glass, and a column in the way casts a shadow in the coloured light.
 
 A room can be open to the sky (a courtyard). Its open top is described like a window:
 a horizontal plane at wall height whose "glass" is clear, so the renderers light it with
-the same trace, and the walls' shadows on the paving come out exact.
+the same trace, and the walls' shadows on the paving come out exact. A roofed room can have
+glass in its roof (a ``Skylight``): oculi through its vaults, lit the same way.
+
+Rooms stand at their own ``level`` (floor height, y): a hammam is sunk below the ground. A
+``Stair`` room climbs from one level to the next; a wall's coordinates are always measured
+from its own room's floor.
 """
 
 from __future__ import annotations
@@ -44,6 +49,10 @@ OpeningKind = Literal["window", "door", "niche", "opening"]
 # How close you may walk to a wall, in metres.
 WALK_MARGIN = 0.4
 COLUMN_RADIUS = 0.3
+# How far a vaulted room's walls rise above the arches they meet the vaults along: the two
+# are sampled at different points, and the overlap (hidden behind the vaults) closes the
+# slit that would show between them.
+VAULT_LAP = 0.05
 # What each kind of surface is made of, for acoustics (see core.acoustics.MATERIALS).
 DEFAULT_MATERIALS = {"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "stone"}
 
@@ -94,6 +103,31 @@ class Opening:
 
 
 @dataclass(frozen=True)
+class Stair:
+    """A straight flight filling a rectangular room: its floor climbs ``rise`` from the wall
+    ``foot`` to the wall opposite, between flat landings ``landing`` long at either end. The
+    ceiling follows it, ``headroom`` above (its soffit is part of the stair's mesh)."""
+
+    foot: int  # wall index at the bottom of the flight
+    rise: float
+    risers: int
+    landing: float = 1.2
+    headroom: float = 2.9
+
+
+@dataclass(frozen=True)
+class Skylight:
+    """Glass in a roof: a horizontal plane ``height`` above the floor, glazed only where the
+    ``oculi`` (plan polygons) open through the vaults. Renderers light it like a window; its
+    glass texture covers the room's bounds and is clear outside the oculi."""
+
+    id: str
+    height: float
+    oculi: tuple[tuple[Plan, ...], ...]
+    glass: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Room:
     id: str
     floor: tuple[Plan, ...]  # counter-clockwise outline (see module docstring)
@@ -111,6 +145,9 @@ class Room:
     # Its walls and roof are a placed mesh (an iwan's vault and pishtaq): renderers draw only
     # its floor. The walls still hold its doors and niches.
     shell: bool = False
+    level: float = 0.0  # floor height, m (y); a hammam is sunk below the ground
+    stair: Stair | None = None  # the floor is a flight of steps up from ``level``
+    skylight: Skylight | None = None  # glass oculi in the roof
     # How much daylight reaches the room besides direct sun, relative to a hall lit by a
     # wall of glass (1): a dark vestibule is well below it, an open court well above.
     daylight: float = 1.0
@@ -118,9 +155,12 @@ class Room:
     @property
     def ceiling(self) -> str:
         """What closes the room above: "vaults" (bays), "dome", "shell" (a placed mesh is
-        its walls and roof), "open" (sky) or "flat"."""
+        its walls and roof), "stair" (the stair's mesh has its soffit), "open" (sky) or
+        "flat"."""
         if self.shell:
             return "shell"
+        if self.stair is not None:
+            return "stair"
         if self.bays is not None:
             return "vaults"
         if self.dome is not None:
@@ -130,6 +170,33 @@ class Room:
     def __post_init__(self) -> None:
         if not Polygon(self.floor).exterior.is_ccw:
             raise ValueError(f"room {self.id!r}: floor outline must be counter-clockwise")
+        if self.stair is not None and len(self.floor) != 4:
+            raise ValueError(f"room {self.id!r}: a stair room must be a rectangle")
+
+    def stair_frame(self) -> tuple[Plan, Plan, float]:
+        """The flight's foot (the foot wall's midpoint), its unit direction up the flight,
+        and its length, in plan."""
+        assert self.stair is not None
+        plane = self.wall_plane(self.stair.foot)
+        n = plane.normal  # into the room: up the flight
+        length = self.wall_length((self.stair.foot + 1) % 4)
+        return (plane.origin[0], plane.origin[2]), (n[0], n[2]), length
+
+    def stair_rise(self, s: float) -> float:
+        """How far the walking line has climbed at distance ``s`` up the flight: flat on the
+        landings, a straight ramp through the step nosings between."""
+        assert self.stair is not None
+        st = self.stair
+        _, _, length = self.stair_frame()
+        t = (s - st.landing) / (length - 2 * st.landing)
+        return st.rise * min(max(t, 0.0), 1.0)
+
+    def floor_at(self, x: float, z: float) -> float:
+        """Height of the walking surface at plan point (x, z), m."""
+        if self.stair is None:
+            return self.level
+        (fx, fz), (dx, dz), _ = self.stair_frame()
+        return self.level + self.stair_rise((x - fx) * dx + (z - fz) * dz)
 
     @property
     def polygon(self) -> Polygon:
@@ -143,16 +210,26 @@ class Room:
         (ax, az), (bx, bz) = self.walls()[index]
         length = math.hypot(bx - ax, bz - az)
         u = ((bx - ax) / length, 0.0, (bz - az) / length)
-        return WallPlane(origin=((ax + bx) / 2, 0.0, (az + bz) / 2), u=u, v=(0.0, 1.0, 0.0))
+        return WallPlane(origin=((ax + bx) / 2, self.level, (az + bz) / 2), u=u, v=(0.0, 1.0, 0.0))
 
     def sky(self) -> tuple[WallPlane, tuple[float, float, float, float]]:
         """The open top as a window: a horizontal plane at wall height, facing down into
         the room, and the rectangle (x0, x1, y0, y1) it opens over, in its coordinates
         (x along world x, y along world z, from the floor's centre)."""
+        return self._roof_plane(self.height)
+
+    def skylight_plane(self) -> tuple[WallPlane, tuple[float, float, float, float]]:
+        """The skylight's glass as a window, as ``sky`` describes the open top."""
+        assert self.skylight is not None
+        return self._roof_plane(self.skylight.height)
+
+    def _roof_plane(self, height: float) -> tuple[WallPlane, tuple[float, float, float, float]]:
         x0, z0, x1, z1 = self.polygon.bounds
         cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
-        # u × v = (1, 0, 0) × (0, 0, 1) = (0, −1, 0): down, into the courtyard.
-        plane = WallPlane(origin=(cx, self.height, cz), u=(1.0, 0.0, 0.0), v=(0.0, 0.0, 1.0))
+        # u × v = (1, 0, 0) × (0, 0, 1) = (0, −1, 0): down, into the room.
+        plane = WallPlane(
+            origin=(cx, self.level + height, cz), u=(1.0, 0.0, 0.0), v=(0.0, 0.0, 1.0)
+        )
         return plane, (x0 - cx, x1 - cx, z0 - cz, z1 - cz)
 
     def wall_length(self, index: int) -> float:
@@ -163,9 +240,12 @@ class Room:
         """The wall's shape in its own coordinates, counter-clockwise from bottom left.
 
         Without bays it's a rectangle up to ``height``. With bays, the top follows the
-        pointed arch of each bay along the wall, up to where the vaults meet it.
+        pointed arch of each bay along the wall, up to where the vaults meet it (and
+        ``VAULT_LAP`` beyond).
         """
         half = self.wall_length(index) / 2
+        if self.stair is not None:
+            return self._stair_wall_outline(index, half)
         if self.dome is not None:
             # Up to the springing, then the pendentive sphere's semicircle over the wall,
             # raised a little: the wall and the pendentives are sampled at different points,
@@ -188,8 +268,31 @@ class Room:
         for w0, w1 in zip(cross[:-1], cross[1:], strict=True):
             mid, span = (w0 + w1) / 2, w1 - w0
             for x in np.linspace(w0, w1, samples + 1)[: -1 if w1 < cross[-1] else None]:
-                top.append((float(x), self.bays.spring + arch_rise(span, float(x) - mid)))
+                rise = arch_rise(span, float(x) - mid)
+                top.append((float(x), self.bays.spring + rise + VAULT_LAP))
         return ((-half, 0.0), (half, 0.0), *[(round(x, 6), round(y, 6)) for x, y in top[::-1]])
+
+    def _stair_wall_outline(self, index: int, half: float) -> tuple[tuple[float, float], ...]:
+        """A stair room's wall reaches ``headroom`` above the flight: the side walls slope
+        with it, the end walls are as tall as the flight is there."""
+        assert self.stair is not None
+        plane = self.wall_plane(index)
+        (fx, fz), (dx, dz), length = self.stair_frame()
+        st = self.stair
+
+        def s_at(x: float) -> float:
+            p = plane.to_world(x, 0.0)
+            return (p[0] - fx) * dx + (p[2] - fz) * dz
+
+        xs = {-half, half}
+        slope = plane.u[0] * dx + plane.u[2] * dz  # ds per metre along the wall
+        if abs(slope) > 1e-9:
+            for s in (st.landing, length - st.landing):
+                x = (s - s_at(0.0)) / slope
+                if -half < x < half:
+                    xs.add(x)
+        top = [(x, self.stair_rise(s_at(x)) + st.headroom) for x in sorted(xs, reverse=True)]
+        return ((-half, 0.0), (half, 0.0), *[(round(x, 6), round(y, 6)) for x, y in top])
 
 
 @dataclass(frozen=True)
@@ -210,6 +313,7 @@ class Column:
     height: float
     asset: str | None = None  # a generated column mesh to draw; a plain cylinder if None
     material: str = "stone"  # for acoustics
+    base: float = 0.0  # the floor it stands on, m (y)
 
     @property
     def footprint(self) -> Polygon:
@@ -237,6 +341,7 @@ class Pool:
     water_level: float = 0.12  # m above the paving
     rim_width: float = 0.35
     rim_height: float = 0.2
+    base: float = 0.0  # the paving it stands on, m (y)
 
     @property
     def footprint(self) -> Polygon:
@@ -304,7 +409,7 @@ class Layout:
                 g = room.bays
                 material = room.materials.get("columns", "stone")
                 out += [
-                    Column(p, COLUMN_RADIUS, g.spring, room.column_asset, material)
+                    Column(p, COLUMN_RADIUS, g.spring, room.column_asset, material, room.level)
                     for p in g.columns()
                 ]
         return out
@@ -333,6 +438,13 @@ class Layout:
         if isinstance(area, Polygon):
             area = MultiPolygon([area])
         return MultiPolygon([orient(p) for p in area.geoms if not p.is_empty])
+
+    def floor_at(self, x: float, z: float) -> float:
+        """Height of the walking surface at plan point (x, z): its room's floor (or stair),
+        0 outside every room."""
+        p = Point(x, z)
+        room = next((r for r in self.rooms if r.polygon.covers(p)), None)
+        return 0.0 if room is None else room.floor_at(x, z)
 
     def _sunlit_doors(self, room: Room) -> set[str]:
         """Doors from a roofed ``room`` out to a room open to the sky: sunlight comes in
@@ -365,7 +477,13 @@ class Layout:
                 for o in self.objects
             ],
             "columns": [
-                {"center": list(c.center), "radius": c.radius, "height": c.height, "asset": c.asset}
+                {
+                    "center": list(c.center),
+                    "radius": c.radius,
+                    "height": c.height,
+                    "asset": c.asset,
+                    "base": c.base,
+                }
                 for c in self.all_columns()
             ],
             "carpets": [
@@ -380,6 +498,7 @@ class Layout:
                     "water_level": p.water_level,
                     "rim_width": p.rim_width,
                     "rim_height": p.rim_height,
+                    "base": p.base,
                 }
                 for p in self.pools
             ],
@@ -444,12 +563,7 @@ def _room_json(room: Room, sunlit_doors: frozenset[str] | set[str] = frozenset()
                 "id": f"{room.id}-wall-{i}",
                 "length": room.wall_length(i),
                 "outline": [list(p) for p in room.wall_outline(i)],
-                "plane": {
-                    "origin": list(plane.origin),
-                    "u": list(plane.u),
-                    "v": list(plane.v),
-                    "normal": list(plane.normal),
-                },
+                "plane": _plane_json(plane),
                 "openings": [
                     _opening_json(o, o.id in sunlit_doors) for o in room.openings.get(i, ())
                 ],
@@ -466,21 +580,44 @@ def _room_json(room: Room, sunlit_doors: frozenset[str] | set[str] = frozenset()
         "wall_texture": room.wall_texture,
         "ceiling": room.ceiling,
         "daylight": room.daylight,
+        "level": room.level,
     }
+    if room.stair is not None:
+        (fx, fz), (dx, dz), length = room.stair_frame()
+        st = room.stair
+        out["stair"] = {
+            "foot": [fx, fz],
+            "dir": [dx, dz],
+            "length": length,
+            "landing": st.landing,
+            "rise": st.rise,
+        }
+    if room.skylight is not None:
+        plane, (x0, x1, y0, y1) = room.skylight_plane()
+        out["skylight"] = {
+            "id": room.skylight.id,
+            "glass": list(room.skylight.glass),
+            "plane": _plane_json(plane),
+            "panel": {"x0": x0, "x1": x1, "y0": y0, "y1": y1},
+        }
     if room.dome is not None:
         out["dome"] = room.dome.to_json(room.dome_glass)
     if room.open_to_sky:
         plane, (x0, x1, y0, y1) = room.sky()
         out["sky"] = {
-            "plane": {
-                "origin": list(plane.origin),
-                "u": list(plane.u),
-                "v": list(plane.v),
-                "normal": list(plane.normal),
-            },
+            "plane": _plane_json(plane),
             "panel": {"x0": x0, "x1": x1, "y0": y0, "y1": y1},
         }
     return out
+
+
+def _plane_json(plane: WallPlane) -> dict[str, list[float]]:
+    return {
+        "origin": list(plane.origin),
+        "u": list(plane.u),
+        "v": list(plane.v),
+        "normal": list(plane.normal),
+    }
 
 
 def _wall_mesh(room: Room, index: int) -> dict[str, Any]:

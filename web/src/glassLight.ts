@@ -12,6 +12,7 @@
 // bounced around the room, tinted by the average colour of the glass.
 import * as THREE from 'three/webgpu';
 import {
+  If,
   atan,
   dot,
   float,
@@ -47,11 +48,12 @@ export interface DaylightZone {
   daylight: number;
 }
 
-/** A round column standing on the floor: a vertical cylinder from y = 0 to `height`. */
+/** A round column standing on the floor: a vertical cylinder from `base` up `height`. */
 export interface Column {
   center: [number, number]; // plan [x, z]
   radius: number; // the widest point; light is blocked by a cylinder this size
   height: number;
+  base?: number; // the floor it stands on, m (0 if unset)
   asset?: string | null; // a generated mesh to draw instead of a plain cylinder
 }
 
@@ -69,6 +71,9 @@ const DIRECT = 4;
 const SKY_SUN = 0.5;
 // How much of a sunlit court's bounce comes through an open doorway into a roofed room.
 const COURT_FILL = 0.5;
+// How much of a roofed room's bounce comes through a doorway into the next (a stair lit only
+// from the rooms at its ends).
+const DOOR_RELAY = 0.5;
 
 /** One textured window pane: its uniforms can be updated when the glass changes. */
 class Pane {
@@ -92,6 +97,10 @@ class Pane {
   /** Columns that can shade this pane's light: those in the room it opens into. Unset, all
    * of them. Fixed when the shaders are built (each one is a test per pixel). */
   occluders?: Column[];
+  /** The room it opens into, as a plan box: its light falls only there. Rooms are lit
+   * through their own openings, and nothing else stops a ray (walls don't cast shadows), so
+   * without it the sun could reach a room through another room's window. Unset, anywhere. */
+  within?: DaylightZone;
   private readonly glow = uniform(1);
 
   constructor() {
@@ -131,6 +140,12 @@ class Pane {
       .and(uv.x.lessThanEqual(1))
       .and(uv.y.greaterThanEqual(0))
       .and(uv.y.lessThanEqual(1));
+    if (this.within && !this.sky) {
+      const p = intoRoom(P);
+      const b = this.within;
+      hit = hit.and(p.x.greaterThanEqual(b.x0)).and(p.x.lessThanEqual(b.x1));
+      hit = hit.and(p.z.greaterThanEqual(b.z0)).and(p.z.lessThanEqual(b.z1));
+    }
     if (this.sky) {
       // An open top lights only its own court: P must stand under it. (A window's wall
       // already bounds its room; a sky plane at wall height doesn't.) A wall shared with
@@ -331,9 +346,21 @@ export class GlassLight {
     }
   >;
 
+  /** Doorways between roofed rooms: each passes some of the bounce of the room behind it
+   * into the room its plane faces. */
+  private readonly relays: Array<{ plane: WallPlane }>;
+
   /** Columns and zones are fixed when the shaders are built; they become shader constants.
-   * `zones` give each room its own indirect light (see DaylightZone). */
-  constructor(paneCount: number, occluders: Column[] = [], zones: DaylightZone[] = [], drums: DrumSpec[] = []) {
+   * `zones` give each room its own indirect light (see DaylightZone); `relays` are the
+   * doorways between roofed rooms (see `innerDoors` in layout.ts). */
+  constructor(
+    paneCount: number,
+    occluders: Column[] = [],
+    zones: DaylightZone[] = [],
+    drums: DrumSpec[] = [],
+    relays: Array<{ plane: WallPlane }> = [],
+  ) {
+    this.relays = relays;
     this.panes = Array.from({ length: paneCount }, () => new Pane());
     this.drums = drums.map((d) => new Drum(d));
     this.occluders = occluders;
@@ -348,23 +375,49 @@ export class GlassLight {
    * `sky: false` leaves out open tops (for the light shafts: under an open sky all the
    * air is sunlit, and the beams would be a uniform haze). */
   throughAll(P: Node<'vec3'> = positionWorld, mipLevel?: number, sky = true): Node<'vec3'> {
-    let sum: Node<'vec3'> = vec3(0);
-    for (const p of this.panes) {
-      if (sky || !p.sky) sum = sum.add(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders));
+    if (mipLevel === undefined) {
+      // On surfaces every pane is traced: filtered texture lookups can't sit in a branch.
+      let sum: Node<'vec3'> = vec3(0);
+      for (const p of this.panes) {
+        if (sky || !p.sky) sum = sum.add(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders));
+      }
+      for (const d of this.drums) sum = sum.add(d.through(this.sun, P, mipLevel));
+      return sum;
     }
-    for (const d of this.drums) sum = sum.add(d.through(this.sun, P, mipLevel));
+    // With a fixed mip level (in a shader function: the light shafts' march) they can, so
+    // each sample traces only the panes, and tests only the columns, of the room it's in.
+    const sum = vec3(0).toVar();
+    const inBox = (b: { x0: number; x1: number; z0: number; z1: number }) =>
+      P.x.greaterThanEqual(b.x0).and(P.x.lessThanEqual(b.x1)).and(P.z.greaterThanEqual(b.z0)).and(P.z.lessThanEqual(b.z1));
+    for (const p of this.panes) {
+      if (!sky && p.sky) continue;
+      const add = () => {
+        sum.addAssign(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders));
+      };
+      if (p.within) If(inBox(p.within), add);
+      else add();
+    }
+    for (const d of this.drums) {
+      const [cx, cz] = d.spec.center;
+      const R = d.spec.radius;
+      If(inBox({ x0: cx - R, x1: cx + R, z0: cz - R, z1: cz + R }), () => {
+        sum.addAssign(d.through(this.sun, P, mipLevel));
+      });
+    }
     return sum;
   }
 
-  /** Give each pane only the columns in the room it opens into: `planes[i]` is pane i's
-   * plane (known before its glass loads). Call before any material is built. */
-  assignOccluders(planes: WallPlane[]): void {
+  /** Tie each pane to the room it opens into: it lights only that room, and only that
+   * room's columns shade it. `planes[i]` is pane i's plane (known before its glass loads).
+   * Call before any material is built. */
+  assignRooms(planes: WallPlane[]): void {
     const zoneOf = (x: number, z: number) => this.zoneAt(x, z);
     planes.forEach((plane, i) => {
       const [ox, , oz] = plane.origin;
       const [nx, , nz] = plane.normal;
       const zone = zoneOf(ox + 0.5 * nx, oz + 0.5 * nz);
-      if (zone < 0) return; // outside every room: keep them all
+      if (zone < 0) return; // outside every room: anywhere, and all the columns
+      this.panes[i].within = this.zones[zone];
       this.panes[i].occluders = this.occluders.filter((c) => zoneOf(c.center[0], c.center[1]) === zone);
     });
   }
@@ -477,6 +530,20 @@ export class GlassLight {
       t.bounce.y += (d.average.g + grey) * 0.5 * k;
       t.bounce.z += (d.average.b + grey) * 0.5 * k;
     }
+    // Through doorways between roofed rooms, a share of each room's bounce (as it stands
+    // before this: one step) reaches the next. A room with no openings of its own to the
+    // daylight (a stair) takes its light's direction from them, from the brighter side most.
+    const own = targets.map((t) => ({ bounce: t.bounce.clone(), lit: t.inward.lengthSq() > 0 }));
+    for (const { plane } of this.relays) {
+      const [ox, , oz] = plane.origin;
+      const [nx, ny, nz] = plane.normal;
+      const to = this.zoneAt(ox + 0.5 * nx, oz + 0.5 * nz) + 1;
+      const from = this.zoneAt(ox - 0.5 * nx, oz - 0.5 * nz) + 1;
+      if (to === from) continue;
+      const passed = own[from].bounce.clone().multiplyScalar(DOOR_RELAY);
+      targets[to].bounce.add(passed);
+      if (!own[to].lit) targets[to].inward.add(new THREE.Vector3(nx, ny, nz).multiplyScalar(passed.length()));
+    }
     for (const t of targets) if (t.inward.lengthSq() > 0) t.inward.normalize();
   }
 }
@@ -501,12 +568,13 @@ function columnClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, c: C
   const exit = min(t2, tMax);
   const yEnter = P.y.add(L.y.mul(enter));
   const yExit = P.y.add(L.y.mul(exit));
+  const base = c.base ?? 0;
   const blocked = disc
     .greaterThan(0)
     .and(t2.greaterThan(1e-3)) // ignore the column's own surface on its sunlit side
     .and(enter.lessThan(exit))
-    .and(min(yEnter, yExit).lessThan(c.height))
-    .and(max(yEnter, yExit).greaterThan(0));
+    .and(min(yEnter, yExit).lessThan(base + c.height))
+    .and(max(yEnter, yExit).greaterThan(base));
   return select(blocked, float(0), float(1));
 }
 

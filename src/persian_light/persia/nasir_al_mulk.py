@@ -24,6 +24,10 @@ west, so the morning belongs to the hall and the afternoon sun goes deep into th
 the rest of the day the hood is lit by the sunlit court, and its cells step from bright
 at their lips to dark in their pockets.
 
+From the vestibule a low door in its east wall opens on a stair going down, 3 m under the
+ground, into a hammam lit only by the star-shaped oculi in its vaults (``persia.hammam``):
+the darkest of the spaces, and the one whose light moves most.
+
 Each space keeps its own light level (``Room.daylight``), so the viewer can adapt its
 exposure as you walk from one to the next, as eyes do.
 """
@@ -43,6 +47,9 @@ from persian_light.persia.courtyard import (
 )
 from persian_light.persia.dome import drum_windows
 from persian_light.persia.glass_hall import HALL_NICHE, glass_hall, niche_opening
+from persian_light.persia.hammam import BAY as HAMMAM_BAY
+from persian_light.persia.hammam import door as hammam_door
+from persian_light.persia.hammam import hammam
 from persian_light.persia.iwan import IwanSpec, arch_outline, dims
 from persian_light.persia.windows import ArchWindow
 
@@ -56,6 +63,7 @@ VESTIBULE_DOOR = ArchWindow(center_x=0.0, bottom=0.0, width=2.14, spring=2.7)
 COURT_SOUTH, COURT_EAST, COURT_NORTH, COURT_WEST = 0, 1, 2, 3  # the court's walls
 HALL_EAST = 1
 VESTIBULE_SOUTH = 0
+VESTIBULE_EAST = 1
 DOME_NORTH = 2
 
 # The dome chamber: 10 m square, south of the court on its axis. Walls spring their arches
@@ -82,6 +90,10 @@ HOOD_ASSET = "muqarnas-niche"
 IWAN_AT = (COURT_X1 + IWAN.depth, 0.0, 0.0)
 IWAN_TURN = 90.0
 IWAN_EAST, IWAN_WEST = 1, 3  # the iwan room's walls: the hood's mouth, the arch
+
+# The hammam: east of the vestibule, its stair on the axis of its first row of bays, which
+# keeps it clear of the court's north wall.
+HAMMAM_AXIS = COURT_LENGTH / 2 + 0.6 + HAMMAM_BAY / 2
 
 
 def _arch(window: ArchWindow) -> tuple[tuple[float, float], ...]:
@@ -130,13 +142,19 @@ def nasir_al_mulk(
 
     z0 = COURT_LENGTH / 2
     x0, x1 = COURT_CX - VESTIBULE_WIDTH / 2, COURT_CX + VESTIBULE_WIDTH / 2
+    # The east wall's x runs along +z from its middle.
+    down = hammam_door(HAMMAM_AXIS - (z0 + VESTIBULE_DEPTH / 2))
     vestibule = Room(
         "vestibule",
         ((x0, z0), (x1, z0), (x1, z0 + VESTIBULE_DEPTH), (x0, z0 + VESTIBULE_DEPTH)),
         VESTIBULE_HEIGHT,
-        openings={VESTIBULE_SOUTH: (mirrored(north, "door", "vestibule-door", to="court"),)},
+        openings={
+            VESTIBULE_SOUTH: (mirrored(north, "door", "vestibule-door", to="court"),),
+            VESTIBULE_EAST: (Opening("vestibule-hammam", "door", (down,), to="stair"),),
+        },
         daylight=0.15,  # light only from the doorway
     )
+    baths = hammam(x1, HAMMAM_AXIS, door_to="vestibule")
 
     dx, dz = DOME.center
     dome = Room(
@@ -158,18 +176,19 @@ def nasir_al_mulk(
     return Layout(
         id="nasir-al-mulk",
         name="Nasir al-Mulk",
-        rooms=(vestibule, court, iwan, hall, dome),
+        rooms=(vestibule, *baths.rooms, court, iwan, hall, dome),
         objects=(
             *hall_layout.objects,
             PlacedMesh(DOME_ASSET, (0.0, 0.0, 0.0)),
             PlacedMesh(HOOD_ASSET, IWAN_AT, IWAN_TURN),
             PlacedMesh(IWAN_ASSET, IWAN_AT, IWAN_TURN),
+            *baths.objects,
         ),
         obstacles=_pishtaq_wings(),
         carpets=hall_layout.carpets,
-        pools=court_layout.pools,
+        pools=(*court_layout.pools, *baths.pools),
         beds=court_layout.beds,
-        sounds=hall_layout.sounds,
+        sounds=(*hall_layout.sounds, *baths.sounds),
         views=(
             # The first view is where you start: in the dim vestibule, facing the court.
             View("vestibule", "Vestibule", (COURT_CX, 1.6, zv), (COURT_CX, 1.3, z0 - 10.0)),
@@ -186,6 +205,14 @@ def nasir_al_mulk(
                 (COURT_X1 + 0.6, 1.6, 0.0),
                 (IWAN_AT[0] + 0.8, 5.2, 0.0),
             ),
+            # From the vestibule, down the stair; then in the hammam.
+            View(
+                "stair",
+                "Down to the hammam",
+                (x1 - 1.4, 1.6, HAMMAM_AXIS),
+                (x1 + 8.0, -1.4, HAMMAM_AXIS),
+            ),
+            *baths.views,
             View("chamber", "Chamber", (dx + 3.6, 1.6, dz - 3.6), (dx - 3.0, 4.5, dz + 3.0)),
             View("dome", "Dome", (dx + 3.4, 1.6, dz + 3.4), (dx - 1.0, 8.5, dz - 1.0)),
         ),

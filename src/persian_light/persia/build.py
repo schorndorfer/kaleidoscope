@@ -16,6 +16,7 @@ from persian_light.core.acoustics import impulse_response, room_acoustics, write
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import space_scene, write_space_glb
+from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
 from persian_light.persia.carpets import CARPET_PALETTES, CarpetDesign, render_carpet
 from persian_light.persia.columns import ColumnSpec, build_column
@@ -36,6 +37,16 @@ from persian_light.persia.glass_hall import (
     HALL_NICHE,
     HALL_VAULTS_ASSET,
     hall_carpet_size,
+)
+from persian_light.persia.hammam import (
+    COLUMN_COLORS,
+    HAMMAM_COLUMN_ASSET,
+    HAMMAM_VAULTS_ASSET,
+    OCULI_GLASS,
+    STAIR_ASSET,
+    VAULT_COLORS,
+    oculus,
+    render_oculi,
 )
 from persian_light.persia.iwan import build_iwan, dims, iwan_tiles
 from persian_light.persia.muqarnas import build_mesh
@@ -97,7 +108,65 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "note": "the dome's drum unrolled: x round it, y up from its foot",
             }
         )
+    hammam = _layout().room("hammam")
+    rel = f"glass/{OCULI_GLASS}.png"
+    render_oculi(hammam).save(out_dir / rel, optimize=True)
+    _, (x0, x1, y0, y1) = hammam.skylight_plane()
+    assets.append(
+        {
+            "id": OCULI_GLASS,
+            "kind": "glass",
+            "path": rel,
+            "params": {"tiling": "oculi", "contact_angle": 0, "palette": "hammam"},
+            "panel": {"x0": x0, "x1": x1, "y0": y0, "y1": y1},
+            "note": "the hammam's skylight seen from below: x along world x, y along world z",
+        }
+    )
     return assets
+
+
+@cache
+def _layout() -> Layout:
+    return nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS))
+
+
+def _hammam_meshes() -> dict[str, Any]:
+    """The hammam's vaults (an oculus at every crown), columns and stair."""
+    layout = _layout()
+    grid = layout.room("hammam").bays
+    assert grid is not None
+    return {
+        HAMMAM_VAULTS_ASSET: build_vaults(grid, oculus=oculus(), colors=VAULT_COLORS),
+        HAMMAM_COLUMN_ASSET: build_column(
+            ColumnSpec(height=grid.spring, radius=COLUMN_RADIUS), colors=COLUMN_COLORS
+        ),
+        STAIR_ASSET: stair_mesh(layout.room("stair")),
+    }
+
+
+def _build_hammam(out_dir: Path) -> list[dict[str, Any]]:
+    notes = {
+        HAMMAM_VAULTS_ASSET: "world coordinates, from the hammam's floor: place at its level; "
+        "an eight-pointed oculus at every crown, under the skylight's glass",
+        HAMMAM_COLUMN_ASSET: "y up; standing at the origin on the floor; drawn once per column",
+        STAIR_ASSET: "treads, risers and soffit of the hammam's stair, in world position: "
+        "place at the origin",
+    }
+    out = []
+    for asset, mesh in _hammam_meshes().items():
+        rel = f"hammam/{asset}.glb"
+        write_glb(mesh, out_dir / rel)
+        out.append(
+            {
+                "id": asset,
+                "kind": "mesh",
+                "path": rel,
+                "units": "m",
+                "faces": len(mesh.faces),
+                "note": notes[asset],
+            }
+        )
+    return out
 
 
 def _build_svgs(out_dir: Path) -> list[dict[str, Any]]:
@@ -313,9 +382,9 @@ IR_SAMPLE_RATE = 48000
 
 
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
-    """The connected spaces as one layout (vestibule, court, iwan, hall, dome), its acoustics,
-    and the same as one glTF file for other engines and tools."""
-    layout = nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS))
+    """The connected spaces as one layout (vestibule, court, iwan, hall, dome, hammam), its
+    acoustics, and the same as one glTF file for other engines and tools."""
+    layout = _layout()
     # One reverb for now: the hall's, where the voice is (pl-tv7.6 gives each space its own).
     data, entries = _write_layout(out_dir, layout, acoustics_rooms={"hall"})
     meshes = {
@@ -324,6 +393,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
         DOME_ASSET: build_dome(DOME),
         IWAN_ASSET: build_iwan(IWAN),
+        **_hammam_meshes(),
     }
     textures = {
         p.stem: Image.open(p)
@@ -390,6 +460,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_vaults(out_dir)
         + _build_dome(out_dir)
         + _build_iwan(out_dir)
+        + _build_hammam(out_dir)
         + _build_columns(out_dir)
         + _build_carpets(out_dir)
         + _build_courtyard_textures(out_dir)

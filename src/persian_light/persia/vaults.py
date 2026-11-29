@@ -11,11 +11,19 @@ on each vault, arc length along the mesh's grid lines measured from the crown, w
 the tiles close to square up the steep sides and puts a star at every crown; on the arch
 faces, horizontal distance from the apex and height; under the arches, across the strip
 (one repeat spans it) and arc length along it.
+
+A vault can have an *oculus* at its crown, as a hammam's do: a star-shaped hole whose glass
+lies flat across it. Such vaults are meshed in rings round the hole rather than on a square
+grid, so the hole's edge is exact, and that edge is held level at the crown, where the glass
+is.
 """
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
+from shapely.geometry import LineString, Polygon
 
 from persian_light.core.bays import BayGrid, arch_rise
 from persian_light.core.mesh import Mesh, rgba
@@ -48,16 +56,40 @@ def arc_lengths(points: np.ndarray, axis: int, centre: int) -> np.ndarray:
     return s - np.take(s, [centre], axis=axis)
 
 
-def build_vaults(grid: BayGrid, n: int = 24) -> Mesh:
+def oculus_radii(oculus: tuple[tuple[float, float], ...], spokes: int) -> np.ndarray:
+    """How far the edge of ``oculus`` (a polygon round the origin, star-shaped from it) is
+    from its centre at each of ``spokes`` evenly spaced angles from +x toward +z."""
+    edge = Polygon(oculus).exterior
+    far = 2 * max(math.hypot(x, z) for x, z in oculus)
+    out = []
+    for t in np.linspace(0, 2 * math.pi, spokes, endpoint=False):
+        hit = LineString([(0, 0), (far * math.cos(t), far * math.sin(t))]).intersection(edge)
+        out.append(min(math.hypot(*c) for g in getattr(hit, "geoms", [hit]) for c in g.coords))
+    return np.array(out)
+
+
+def build_vaults(
+    grid: BayGrid,
+    n: int = 24,
+    oculus: tuple[tuple[float, float], ...] | None = None,
+    colors: dict[str, str] | None = None,
+    spokes: int = 128,
+) -> Mesh:
     """Vaults over every bay plus the arches between bays, as one mesh with texture
     coordinates for ``vault_tiles(grid)``. ``n`` must be even, so a grid line runs through
     each crown and apex.
+
+    With ``oculus`` (a plan polygon round the origin), every vault has that hole at its
+    crown, meshed with ``spokes`` vertices round it; make it a multiple of the star's
+    points (times 4, for the bay's corners) so its corners are vertices. ``colors``
+    replaces the parts' vertex colours (``COLORS``).
 
     Vertices are in plan coordinates (x, −z, height) so the glTF exporter's plan-to-y-up
     rotation puts them back at world (x, height, z).
     """
     if n % 2:
         raise ValueError("n must be even")
+    palette = {**COLORS, **(colors or {})}
     tiles = vault_tiles(grid)
     verts: list[list[float]] = []
     uvs: list[np.ndarray] = []
@@ -74,7 +106,7 @@ def build_vaults(grid: BayGrid, n: int = 24) -> Mesh:
         uvs.append(uv.reshape(-1, 2) / tiles[part].period)
         for p in points.reshape(-1, 3):
             verts.append([p[0], -p[2], p[1]])
-            colors.append(COLORS[part])
+            colors.append(palette[part])
         for i in range(rows - 1):
             for j in range(cols - 1):
                 a = base + i * cols + j
@@ -88,7 +120,13 @@ def build_vaults(grid: BayGrid, n: int = 24) -> Mesh:
                     parts.append(part)
 
     # Vaults.
+    radii = oculus_radii(oculus, spokes) if oculus is not None else None
     for x0, x1, z0, z1 in grid.bays():
+        if radii is not None:
+            pts = _ringed_vault(grid, (x0, x1, z0, z1), radii, n // 2)
+            uv = np.stack([pts[..., 0] - pts[0, 0, 0], pts[..., 2] - pts[0, 0, 2]], axis=-1)
+            add_quad_grid(pts, uv, "vault", down=True)
+            continue
         xs = np.linspace(x0, x1, n + 1)
         zs = np.linspace(z0, z1, n + 1)
         pts = np.array([[[x, grid.height(x, z), z] for x in xs] for z in zs])
@@ -145,3 +183,31 @@ def build_vaults(grid: BayGrid, n: int = 24) -> Mesh:
         parts,
         np.concatenate(uvs),
     )
+
+
+def _ringed_vault(
+    grid: BayGrid, bay: tuple[float, float, float, float], radii: np.ndarray, rings: int
+) -> np.ndarray:
+    """A vault meshed in rings from the oculus's edge (radii by angle round the crown) out
+    to the bay's edges: (rings + 1, spokes + 1, 3) world points, the last spoke repeating
+    the first. The innermost ring lies level at the crown, where the glass is."""
+    x0, x1, z0, z1 = bay
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    hx, hz = (x1 - x0) / 2, (z1 - z0) / 2
+    crown = grid.height(cx, cz)
+    angles = np.linspace(0, 2 * math.pi, len(radii), endpoint=False)
+    out = np.empty((rings + 1, len(radii) + 1, 3))
+    for k, (t, r0) in enumerate(zip(angles, radii, strict=True)):
+        c, s = math.cos(t), math.sin(t)
+        r1 = min(
+            hx / abs(c) if abs(c) > 1e-12 else math.inf, hz / abs(s) if abs(s) > 1e-12 else math.inf
+        )
+        for i in range(rings + 1):
+            r = r0 + (r1 - r0) * i / rings
+            x, z = cx + r * c, cz + r * s
+            y = crown if i == 0 else grid.height(x, z)
+            if i == rings:  # exactly on the bay's edge, where the arches are
+                x, z = min(max(x, x0), x1), min(max(z, z0), z1)
+            out[i, k] = (x, y, z)
+    out[:, -1] = out[:, 0]
+    return out
