@@ -171,7 +171,8 @@ const glassLight = new GlassLight(
   zones,
   domes.map((d) => ({ center: d.center, radius: d.radius, y0: d.drum.y0, y1: d.drum.y1 })),
   innerDoors(layout),
-  layout.massing ?? [],
+  // Buildings shading other rooms' windows; ?nobuildings leaves them out (to compare cost).
+  query.has('nobuildings') ? [] : (layout.massing ?? []),
 );
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 doors.forEach((d, i) => glassLight.panes[windows.length + skies.length + i].setClear(d.rect, d.plane));

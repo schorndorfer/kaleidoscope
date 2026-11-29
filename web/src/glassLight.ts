@@ -153,6 +153,7 @@ class Pane {
     let visible: Node<'float'> = float(1);
     for (const c of occluders) visible = visible.mul(columnClear(P, sun, toWall, c));
     for (const row of this.rows) visible = visible.mul(rowClear(P, sun, toWall, row));
+    // (Branching these by room and by on/off was tried: no faster, see docs/performance.md.)
     for (const { box, on } of this.solids) {
       visible = visible.mul(select(on.greaterThan(0.5), solidClear(P, sun, toWall, box), float(1)));
     }

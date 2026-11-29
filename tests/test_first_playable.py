@@ -161,9 +161,11 @@ def test_the_sun_through_the_empty_arch_falls_on_the_shards_on_mornings(play):
         lit = [h for h in np.arange(5, 19, 0.25) if fp.sun_on_shards(play, sun_direction(h, day))]
         assert lit, day
         assert max(lit) < 12 and min(lit) > 5  # after sunrise, before noon
-    # On the start date the shards get sun from about 7:50, the panel at about 7:25-8:00: mend
-    # the window, then find the panel the same morning.
+    # On the start date the shards are sunlit about 7:50-8:50 and 10:25-11:30, the dome's
+    # shadow between (the 9:30 start is in it); the panel is lit about 7:20-8:00. Mend the
+    # window, then find the panel the same morning.
     assert fp.sun_on_shards(play, sun_direction(8.5, fp.START_DAY))
+    assert not fp.sun_on_shards(play, sun_direction(fp.START_HOUR, fp.START_DAY))
     assert not fp.sun_on_shards(play, sun_direction(15.0, 355))
 
 

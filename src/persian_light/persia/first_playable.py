@@ -43,8 +43,9 @@ from persian_light.persia.windows import GLASS_HALL_PANEL
 
 LAYOUT_ID = "first-playable"
 BROKEN = 2  # the second orosi door south of the open one
-# The first playable starts on 1 February at 9:30: sun on the shards that morning from about
-# 7:30, and the panel lit at about 7:25-8:00.
+# The first playable starts on 1 February at 9:30. That morning the shards are sunlit about
+# 7:50-8:50 and 10:25-11:30, the dome chamber's shadow passing over them between (so at the
+# start they're in it), and the panel is lit about 7:20-8:00.
 START_DAY, START_HOUR = 32, 9.5
 HALL_EAST, HALL_WEST = 1, 3
 PANE_ID = "hall-east-broken"
