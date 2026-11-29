@@ -260,6 +260,11 @@
 - "Sun on the shards" is now the light test itself, through the empty arch onto the shard aimed at (`shard_lit`), in the core and the viewer.
 - For checking in the dev server, the puzzle, camera and walker are on `window` (`__puzzle`, `__camera`, `__walker`); production builds leave them out.
 
+## 2026-11-29 — Fidelity spike: tools and a first finding (in progress)
+- Both comparison renderers take what the core already exports (the space glTF and the layout's named views) and the same sun formula, so all three render the same scene from the same view at the same hour and date. `blender/reference_render.py` path-traces a view in Cycles (stained glass as transparent glass tinted by its texture). `unreal/` is a Blueprint-only Unreal 5.8 project whose content is generated: `Scripts/explore.py` imports the glTF with Interchange (axes: Unreal = (x, z, y) × 100 cm), `Scripts/render_view.py` sets sun, sky, camera and a fixed exposure and takes a screenshot. Unreal's generated folders are ignored.
+- First finding, from the Cycles reference: at 9:30 on 21 Dec the court's south wall and the dome chamber shade most of the Glass Hall's east glass. The web viewer's light test lets nothing outside a room block the sun, so it draws coloured patches there that couldn't exist (pl-blr). Part of the gap to the fidelity we want is correctness, not lighting technique.
+- Blocked: Unreal needs Apple's Metal Toolchain (full Xcode) to compile its shaders.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.

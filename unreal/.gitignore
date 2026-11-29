@@ -1,0 +1,6 @@
+# Everything Unreal generates: the content is rebuilt from the core's glTF by Scripts/.
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Content/
