@@ -15,12 +15,14 @@ import * as THREE from 'three/webgpu';
 import {
   If,
   atan,
+  cameraPosition,
   clamp,
   dot,
   float,
   frontFacing,
   max,
   min,
+  normalize,
   normalWorld,
   positionWorld,
   floor,
@@ -130,16 +132,58 @@ class Pane {
    * through their own openings, and nothing else stops a ray (walls don't cast shadows), so
    * without it the sun could reach a room through another room's window. Unset, anywhere. */
   within?: DaylightZone;
-  private readonly glow = uniform(1);
+  /** Daylight through the glass, and sunlight scattering in it (see `setGlow`). */
+  private readonly skyGlow = uniform(1);
+  private readonly sunGlow = uniform(0);
+  /** How much brighter than the sky's share a face behind the glass is in full sun. */
+  private readonly faceSun = uniform(0);
+  private readonly sun: Node<'vec3'>;
 
-  constructor() {
+  constructor(sun: Node<'vec3'>) {
+    this.sun = sun;
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+    mat.opacityNode = this.glass.a;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    this.lightGlass();
+  }
+
+  /** How bright the glass looks from inside: it shows the light behind it, per pixel.
+   * Along the view, past the glass, the nearest building face or the ground, if any, else
+   * the sky: a face is lit by the sky (a share of it) and by the sun if it faces the sun and
+   * no building shades it.
+   * Plus the sun scattering in the glass itself, only where the sun reaches the pane (not
+   * where a building shades it). Uses the pane's buildings (`solids`): call again once
+   * they're set. */
+  lightGlass(): void {
+    const P = positionWorld;
+    const view = normalize(P.sub(cameraPosition));
+    const toWall = (L: Node<'vec3'>) => max(dot(this.origin.sub(P), this.n).div(dot(L, this.n)), 0);
+    const tView = toWall(view);
+    const tSun = toWall(this.sun);
+    // The ground (y = 0) where the view goes down; then any nearer building face.
+    const groundT = select(view.y.lessThan(-0.01), P.y.negate().div(min(view.y, -0.01)), float(1e6));
+    let best: Node<'float'> = select(groundT.greaterThan(tView), groundT, float(1e6));
+    let normal: Node<'vec3'> = vec3(0, 1, 0);
+    let sunClear: Node<'float'> = float(1);
+    for (const { box, on } of this.solids) {
+      const hit = solidHit(P, view, tView, box);
+      const nearer = hit.t.lessThan(best);
+      best = select(nearer, hit.t, best);
+      normal = select(nearer, hit.normal, normal);
+      sunClear = sunClear.mul(select(on.greaterThan(0.5), solidClear(P, this.sun, tSun, box), float(1)));
+    }
+    // The sun on that face, unless another building shades it there.
+    const seen = P.add(view.mul(min(best, 1e3))).add(normal.mul(0.02));
+    let shade: Node<'float'> = float(1);
+    for (const { box } of this.solids) shade = shade.mul(solidClear(seen, this.sun, float(0), box));
+    const sunOnFace = max(dot(normal, this.sun), 0).mul(this.faceSun).mul(shade);
+    const behind = select(best.lessThan(1e5), sunOnFace.add(0.4), float(1));
+    const glow = this.skyGlow.mul(behind).add(this.sunGlow.mul(sunClear));
     // Two-sided: from outside (a courtyard) the glass is seen too, dark against the
     // daylight rather than glowing, since the sun is on your side of it.
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
-    mat.colorNode = select(frontFacing, this.glass.rgb.mul(this.glow), this.glass.rgb.mul(0.3));
-    mat.opacityNode = this.glass.a;
-    // The glass texture is unlit; tone mapping still applies.
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    const mat = this.mesh.material as THREE.MeshBasicNodeMaterial;
+    mat.colorNode = select(frontFacing, this.glass.rgb.mul(glow), this.glass.rgb.mul(0.3));
+    mat.needsUpdate = true;
   }
 
   /** Light reaching point P from the sun through this pane (zero if none).
@@ -249,9 +293,14 @@ class Pane {
   }
 
   setGlow(sunDir: THREE.Vector3, strength: number): void {
-    // Bright when the sun is in front of the glass; faintly visible at night.
+    // The sky through it by day, faintly visible at night; much brighter where the sun is
+    // in front of the glass and reaches it.
     const facing = THREE.MathUtils.clamp(-sunDir.dot(this.n.value) * 2.5, 0, 1);
-    this.glow.value = 0.25 + 1.6 * strength * facing;
+    // What's behind the glass dominates, as in the path tracer; real glass also scatters a
+    // little of the sun on it.
+    this.skyGlow.value = 0.25 + 1.1 * strength;
+    this.sunGlow.value = 0.35 * strength * facing;
+    this.faceSun.value = 1.0 * strength;
   }
 }
 
@@ -404,7 +453,7 @@ export class GlassLight {
   ) {
     this.relays = relays;
     this.massing = massing;
-    this.panes = Array.from({ length: paneCount }, () => new Pane());
+    this.panes = Array.from({ length: paneCount }, () => new Pane(this.sun));
     this.drums = drums.map((d) => new Drum(d));
     this.occluders = occluders;
     this.zones = zones.map((z) => ({
@@ -472,6 +521,7 @@ export class GlassLight {
       pane.solids = this.massing
         .filter((b) => corners(b).some(([x, y, z]) => (x - ox) * nx + (y - plane.origin[1]) * plane.normal[1] + (z - oz) * nz < -0.01))
         .map((box) => ({ box, on: uniform(1) }));
+      pane.lightGlass();
     });
   }
 
@@ -681,6 +731,25 @@ function solidClear(P: Node<'vec3'>, L: Node<'vec3'>, tWall: Node<'float'>, b: S
   const enter = max(max(near.x, near.y), near.z);
   const leave = min(min(far.x, far.y), far.z);
   return select(leave.greaterThan(max(enter, tWall.add(0.01))), float(0), float(1));
+}
+
+/** Where the ray from P along L first enters box `b` beyond the pane (at distance
+ * `tWall`), and the outward normal of the face it enters by; t is huge if it misses. */
+function solidHit(P: Node<'vec3'>, L: Node<'vec3'>, tWall: Node<'float'>, b: Solid): { t: Node<'float'>; normal: Node<'vec3'> } {
+  const inv = vec3(1).div(L.add(vec3(1e-7)));
+  const a = vec3(b[0], b[2], b[4]).sub(P).mul(inv);
+  const c = vec3(b[1], b[3], b[5]).sub(P).mul(inv);
+  const near = min(a, c);
+  const far = max(a, c);
+  const enter = max(max(near.x, near.y), near.z);
+  const leave = min(min(far.x, far.y), far.z);
+  // A hit only if it enters past the glass (the room's own box, behind it, never counts).
+  const t = select(leave.greaterThan(enter).and(enter.greaterThan(tWall.add(0.01))), enter, float(1e6));
+  // The entry face is on the axis whose slab is entered last; it faces back along the ray.
+  const ax = near.x.greaterThanEqual(enter);
+  const ay = near.y.greaterThanEqual(enter);
+  const normal = select(ax, vec3(L.x.sign().negate(), 0, 0), select(ay, vec3(0, L.y.sign().negate(), 0), vec3(0, 0, L.z.sign().negate())));
+  return { t, normal };
 }
 
 /** Columns grouped into evenly spaced rows on lines `axis` = constant (three or more alike

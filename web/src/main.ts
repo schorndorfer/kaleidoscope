@@ -175,15 +175,18 @@ const glassLight = new GlassLight(
   // Buildings shading other rooms' windows; ?nobuildings leaves them out (to compare cost).
   query.has('nobuildings') ? [] : (layout.massing ?? []),
 );
-// ?bake=<name>: a room's indirect light path-traced in Blender (assets/persia/bakes/), in
-// place of the flat terms there; it's right only at the moment it was baked for.
+// ?bake=<name>: a room's indirect light path-traced in Blender at several moments
+// (assets/persia/bakes/<name>.json), blended for the sun's direction, in place of the flat
+// terms there.
+let baked: BakedLight | null = null;
 if (query.has('bake')) {
   const bake = await BakedLight.load(`/assets/persia/bakes/${query.get('bake')}`);
   const index = layout.rooms.findIndex((r) => r.id === bake.meta.room);
   if (index < 0) console.warn(`bake is for room "${bake.meta.room}", not in this space`);
   else {
     glassLight.useBake(bake, zones[index], layout.rooms[index].level ?? 0);
-    console.info(`baked indirect light in the ${bake.meta.room} for ${bake.meta.hour}:00 on day ${bake.meta.day}`);
+    baked = bake;
+    console.info(`baked indirect light in the ${bake.meta.room}: ${bake.meta.bakes.length} moments`);
   }
 }
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
@@ -273,6 +276,7 @@ function updateSun(): void {
   const strength = THREE.MathUtils.smoothstep(elev, 0, 8);
   const daylight = THREE.MathUtils.smoothstep(elev, -6, 20);
   glassLight.update(sunDir, strength, daylight);
+  baked?.update(sunDir);
   puzzle?.update(sunDir, strength);
   sky.sunPosition.value.copy(sunDir);
 
@@ -456,7 +460,7 @@ if (layout.puzzle) {
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.
-if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker });
+if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked });
 
 // The picker chooses the design for the first window; more windows get their own later.
 if (windows.length) {
@@ -542,6 +546,7 @@ renderer.setAnimationLoop((now) => {
   }
   walker.update(dt);
   puzzle?.frame(camera, sunDir, glassLight.strength.value);
+  baked?.step(); // one grid of a pending blend a frame
   if (adapt) adaptExposure(dt);
   sound?.update(camera);
   // No sun, no shafts: skip the pass at night.

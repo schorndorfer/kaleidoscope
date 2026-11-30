@@ -8,10 +8,12 @@ Run inside Blender (headless):
     blender -b -P blender/bake_bounce.py -- \\
         --glb web/public/assets/persia/spaces/nasir-al-mulk.glb \\
         --layout web/public/assets/persia/layouts/nasir-al-mulk.json \\
-        --room hall --hour 8 --day 172 --out web/public/assets/persia/bakes/hall
+        --room hall --moments "80,172,355@6-18/2" --out web/public/assets/persia/bakes/hall
 
-It writes ``<out>.bin`` (float16 RGBA, six 3D grids, x fastest, then y, then z) and
-``<out>.json`` (grid origin, spacing, size, and the sun it was baked for).
+For each moment (a day of the year and a solar hour) it writes ``<out>-dDDD-hHH.HH.bin``
+(float16 RGBA, six 3D grids, x fastest, then y, then z), and one manifest, ``<out>.json``:
+the grid's origin, spacing and size, and each bake's moment, sun direction and file. The
+viewer blends the bakes nearest the sun's direction.
 
 What it bakes is everything the viewer doesn't already draw itself: all light, minus the
 sun's direct light (which the viewer traces exactly, per pixel, through the glass). That is
@@ -32,7 +34,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from reference_render import load_space, to_blender  # noqa: E402
+from reference_render import SKY_STRENGTH, load_space, sun_direction, to_blender  # noqa: E402
 
 # World directions (y up), in the order the viewer reads them.
 DIRECTIONS = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
@@ -89,24 +91,50 @@ def bake(obj, scene, passes: set[str], samples: int) -> np.ndarray:
     return colours.reshape(-1, 4, 4)[:, :, :3].mean(axis=1)  # the face's four corners
 
 
+def set_sun(scene, hour: float, day: int, sky_strength: float) -> None:
+    """Turn the sun to ``hour`` on ``day`` and put the sky back at ``sky_strength``."""
+    sun = bpy.data.objects["sun"]
+    sun.rotation_euler = (-to_blender(sun_direction(hour, day))).to_track_quat("-Z", "Y").to_euler()
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = sky_strength
+
+
+def moments(spec: str) -> list[tuple[int, float]]:
+    """``"172:8,355:9.5"`` → [(172, 8.0), (355, 9.5)]; ``"80,172,355@6-18/2"`` → those days at
+    6, 8, … 18. Moments with the sun below about 3° are dropped (no sun to bounce)."""
+    out = []
+    if "@" in spec:
+        days, hours = spec.split("@")
+        span, step = hours.split("/")
+        h0, h1 = (float(v) for v in span.split("-"))
+        hs = [h0 + k * float(step) for k in range(int(round((h1 - h0) / float(step))) + 1)]
+        out = [(int(d), h) for d in days.split(",") for h in hs]
+    else:
+        out = [(int(d), float(h)) for d, h in (m.split(":") for m in spec.split(","))]
+    return [(d, h) for d, h in out if sun_direction(h, d)[1] > 0.05]
+
+
 def main(argv: list[str]) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--glb", required=True)
     ap.add_argument("--layout", required=True)
     ap.add_argument("--room", default="hall")
-    ap.add_argument("--hour", type=float, default=8.0)
-    ap.add_argument("--day", type=int, default=172)
+    ap.add_argument(
+        "--moments",
+        default="172:8",
+        help='"day:hour,…" or "day,day@h0-h1/step", e.g. "80,172,355@6-18/2"',
+    )
     ap.add_argument("--spacing", type=float, default=0.5)
     ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--sun", type=float, default=5.0, help="sun strength, W/m²")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", required=True, help="the manifest is <out>.json, bakes <out>-*.bin")
     args = ap.parse_args(argv)
 
     with open(args.layout) as f:
         layout = json.load(f)
-    scene = load_space(args.glb, args.hour, args.day, args.sun)
+    todo = moments(args.moments)
+    scene = load_space(args.glb, todo[0][1], todo[0][0], args.sun)
     origin, size = probe_grid(layout, args.room, args.spacing)
-    print("PL probes", size.tolist(), int(np.prod(size)))
+    print("PL probes", size.tolist(), int(np.prod(size)), "moments", len(todo))
 
     obj = bpy.data.objects.new("probes", probe_mesh(origin, size, args.spacing))
     scene.collection.objects.link(obj)
@@ -122,37 +150,40 @@ def main(argv: list[str]) -> None:
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
 
-    # All light, then the sun's direct light alone (no sky): the difference is the rest.
-    everything = bake(obj, scene, {"DIRECT", "INDIRECT"}, args.samples)
-    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
-    sun_direct = bake(obj, scene, {"DIRECT"}, max(args.samples // 4, 8))
-    rest = np.maximum(everything - sun_direct, 0.0)
-
-    # (probe, direction, rgb) → (direction, z, y, x, rgba), float16.
-    grid = rest.reshape(size[2], size[1], size[0], 6, 3).transpose(3, 0, 1, 2, 4)
-    rgba = np.concatenate([grid, np.ones(grid.shape[:-1] + (1,), np.float32)], axis=-1)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-    rgba.astype(np.float16).tofile(args.out + ".bin")
+    bakes = []
+    for day, hour in todo:
+        # All light, then the sun's direct light alone (no sky): the difference is the rest.
+        set_sun(scene, hour, day, SKY_STRENGTH)
+        everything = bake(obj, scene, {"DIRECT", "INDIRECT"}, args.samples)
+        set_sun(scene, hour, day, 0.0)
+        sun_direct = bake(obj, scene, {"DIRECT"}, max(args.samples // 4, 8))
+        rest = np.maximum(everything - sun_direct, 0.0)
+
+        # (probe, direction, rgb) → (direction, z, y, x, rgba), float16.
+        grid = rest.reshape(size[2], size[1], size[0], 6, 3).transpose(3, 0, 1, 2, 4)
+        rgba = np.concatenate([grid, np.ones(grid.shape[:-1] + (1,), np.float32)], axis=-1)
+        name = f"{os.path.basename(args.out)}-d{day:03d}-h{hour:05.2f}.bin"
+        rgba.astype(np.float16).tofile(
+            os.path.join(os.path.dirname(os.path.abspath(args.out)), name)
+        )
+        bakes.append(
+            {"day": day, "hour": hour, "toward_sun": list(sun_direction(hour, day)), "file": name}
+        )
+        print("PL baked", day, hour, "mean", rest.mean(axis=0).round(3).tolist())
+
     meta = {
         "room": args.room,
         "origin": origin.tolist(),
         "spacing": args.spacing,
         "size": size.tolist(),
         "directions": DIRECTIONS,
-        "hour": args.hour,
-        "day": args.day,
         "sun": args.sun,  # W/m², the scale the values are in
+        "bakes": bakes,
     }
     with open(args.out + ".json", "w") as f:
         json.dump(meta, f, indent=1)
-    print(
-        "PL baked",
-        args.out,
-        "mean",
-        rest.mean(axis=0).round(3).tolist(),
-        "max",
-        rest.max().round(3),
-    )
+    print("PL wrote", args.out + ".json", len(bakes), "bakes")
 
 
 if __name__ == "__main__":
