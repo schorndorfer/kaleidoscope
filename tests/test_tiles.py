@@ -110,3 +110,22 @@ def test_untextured_parts_keep_their_vertex_colours(tmp_path):
     some = _glb_json(tmp_path / "some.glb")
     prims = [p for m in some["meshes"] for p in m["primitives"]]
     assert sorted("COLOR_0" in p["attributes"] for p in prims) == [False, True]
+
+
+def test_glaze_is_the_same_on_every_build():
+    """Crazing and pooling are seeded from the design itself, so a texture comes out the
+    same in every process (Python's own string hashing changes from run to run)."""
+    import subprocess
+    import sys
+
+    code = (
+        "import numpy as np; from persian_light.persia.build import _vault_textures; "
+        "print(int(np.asarray(_vault_textures()['soffit']).astype(np.int64).sum()))"
+    )
+    runs = {
+        subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=True
+        ).stdout
+        for _ in range(2)
+    }
+    assert len(runs) == 1

@@ -20,6 +20,9 @@ uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropi
 uniform bool use_texture = false;
 uniform bool use_vertex_color = false;
 uniform float roughness = 0.9; // matte, but water and polished floors (space.gd) reflect
+// Grime where light reaches least (the baked light is low: corners, the backs of niches,
+// under vaults) and a faint band along the foot of a wall.
+uniform float grime = 0.18; // the most it darkens a surface
 
 #include "res://glass_light.gdshaderinc"
 
@@ -63,6 +66,16 @@ vec3 probe(int d, vec3 cell) {
 	return sum;
 }
 
+// The floor height of the baked room holding P (or 0 outside them).
+float room_floor(vec3 P) {
+	for (int i = 0; i < room_count; i++) {
+		vec4 z = room_zone[i];
+		vec2 h = room_height[i];
+		if (P.x >= z.x && P.x <= z.y && P.z >= z.z && P.z <= z.w && P.y >= h.x - 0.05 && P.y <= h.y) return h.x;
+	}
+	return 0.0;
+}
+
 // Baked indirect light at P facing N (zero outside every baked room).
 vec3 indirect(vec3 P, vec3 N) {
 	if (!has_probes) return sky_radiance * (0.5 + 0.5 * N.y);
@@ -89,7 +102,17 @@ void fragment() {
 	ALBEDO = a.rgb;
 	ROUGHNESS = roughness;
 	vec3 N = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	EMISSION = a.rgb * indirect(world_pos, N);
+	vec3 bounce = indirect(world_pos, N);
+	if (has_probes) {
+		// Dim where the baked light is dim (its brightness against a well-lit room's), and
+		// a little at the foot of walls, where feet and damp reach.
+		float lit = dot(bounce, vec3(0.2126, 0.7152, 0.0722));
+		float dark = 1.0 - smoothstep(0.004, 0.03, lit);
+		float foot = (1.0 - smoothstep(0.0, 0.35, world_pos.y - room_floor(world_pos))) * step(abs(N.y), 0.5);
+		a.rgb *= 1.0 - grime * clamp(dark + 0.6 * foot, 0.0, 1.0);
+		ALBEDO = a.rgb;
+	}
+	EMISSION = a.rgb * bounce;
 }
 
 void light() {

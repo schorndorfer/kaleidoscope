@@ -5,7 +5,8 @@ Qajar buildings such as Nasir al-Mulk cover their vaults and arches in *haft-ran
 the pattern runs across the joints. Here the pattern is a Hankin star pattern on a square
 lattice (4.8.8 or 4.4.4.4), and the texture is one period of it, so it repeats without a
 seam. The joints between the square tiles show as thin pale lines, and each tile's glaze
-comes out a touch lighter or darker, like hand-fired tiles.
+comes out a touch lighter or darker, like hand-fired tiles; within a tile the glaze pools a
+little unevenly, and an old glaze is crazed with hairline cracks.
 
 Texture coordinates for a surface are its distance along the surface divided by the
 design's ``period`` (see ``persia.vaults``), so one repeat of the texture is ``period``
@@ -14,11 +15,13 @@ metres on the building.
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageDraw
 
+from persian_light.core.materials import periodic_noise
 from persian_light.core.tilings import archimedean
 from persian_light.persia.palettes import hex_to_rgb, jitter_factor, shade
 from persian_light.persia.pattern import star_pattern
@@ -133,8 +136,13 @@ def _glaze_and_joints(img: Image.Image, design: TileDesign, period: int) -> None
             # Index within one period, so every repeat gets the same tiles.
             f = jitter_factor((i % k + 0.37, j % k + 0.71), amount=0.04)
             a[round(j * step) : round((j + 1) * step), round(i * step) : round((i + 1) * step)] *= f
+    # Glaze pooling and crazing, made for one period and repeated, so the texture still wraps.
+    surface = _glaze_surface(period, k, design)
+    reps = (int(np.ceil(H / period)), int(np.ceil(W / period)))
+    a *= np.tile(surface, reps)[:H, :W, None]
     out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     draw = ImageDraw.Draw(out)
+    _chips(draw, design, period, k, W, H)
     joint = shade(TILE_PALETTES[design.palette].joint, 1.0)
     width = max(1, round(0.004 * design.px_per_m * period / design.period_px))
     for i in range(round(W / step) + 1):
@@ -144,6 +152,66 @@ def _glaze_and_joints(img: Image.Image, design: TileDesign, period: int) -> None
         y = round(j * step)
         draw.line([(0, y), (W, y)], fill=joint, width=width)
     img.paste(out)
+
+
+CHIP_CHANCE = 0.12  # of a tile corner losing a flake of glaze
+CLAY = "#c9a27e"  # the fired body under the glaze
+
+
+def _chips(
+    draw: ImageDraw.ImageDraw, design: TileDesign, period: int, k: int, W: int, H: int
+) -> None:
+    """Here and there a tile has lost a small flake of glaze at a corner, showing the clay
+    beneath: chosen for one period (seeded from the design) and drawn in every repeat."""
+    key = f"chips|{design.tiling}|{design.palette}|{design.contact_angle}".encode()
+    rng = np.random.default_rng(zlib.crc32(key))
+    step = period / k
+    flakes = []
+    for i in range(k + 1):
+        for j in range(k + 1):
+            if rng.random() < CHIP_CHANCE:
+                size = step * rng.uniform(0.04, 0.09)
+                angles = np.sort(rng.uniform(0, 2 * np.pi, 7))
+                radii = size * rng.uniform(0.5, 1.0, 7)
+                shape = np.column_stack([np.cos(angles), np.sin(angles)]) * radii[:, None]
+                flakes.append((i * step, j * step, shape))
+    for rx in range(int(np.ceil(W / period)) + 1):
+        for ry in range(int(np.ceil(H / period)) + 1):
+            for x, y, shape in flakes:
+                pts = shape + (x + rx * period, y + ry * period)
+                draw.polygon([tuple(p) for p in pts], fill=CLAY)
+
+
+CRAZE_CELLS_PER_TILE = 14  # hairline cracks: about this many crazed islands to a tile
+CRAZE_DEPTH = 0.07  # how much a crack darkens the glaze
+POOLING = 0.03  # the glaze's unevenness within a tile, ±
+
+
+def _glaze_surface(period: int, k: int, design: TileDesign) -> np.ndarray:
+    """A brightness factor for one period: the glaze pooling unevenly (soft noise a few
+    centimetres across), times crazing (the edges of a seamless Voronoi pattern: the
+    hairline cracks of an old glaze, irregular islands a few centimetres wide)."""
+    # A stable seed from the design (Python's hash() of a string changes from run to run).
+    key = f"{design.tiling}|{design.palette}|{design.contact_angle}".encode()
+    rng = np.random.default_rng(zlib.crc32(key))
+    pooling = 1 + POOLING * periodic_noise(period, period / k * 0.35, rng)
+    count = max(4, CRAZE_CELLS_PER_TILE * k * k)
+    seeds = rng.uniform(0, period, (count, 2))
+    # The nearest and second-nearest seed to each pixel, wrapping round the period: a crack
+    # runs where the two are nearly as close.
+    yy, xx = np.mgrid[0:period, 0:period].astype(np.float64)
+    first = np.full((period, period), np.inf)
+    second = np.full((period, period), np.inf)
+    for sx, sy in seeds:
+        dx = np.abs(xx - sx)
+        dy = np.abs(yy - sy)
+        d = np.hypot(np.minimum(dx, period - dx), np.minimum(dy, period - dy))
+        closer = d < first
+        second = np.where(closer, first, np.minimum(second, d))
+        first = np.where(closer, d, first)
+    width = max(0.6, period / k * 0.004)  # a hairline: a fraction of a millimetre
+    crack = np.exp(-(((second - first) / width) ** 2))
+    return pooling * (1 - CRAZE_DEPTH * crack)
 
 
 def palette_rgb(name: str) -> dict[str, tuple[int, int, int]]:
