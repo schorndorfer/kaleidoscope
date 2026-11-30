@@ -66,7 +66,8 @@ Reference photos are for study only and are never shipped (see the plan's licens
 
 ## Acoustics, music and poetry (to collect)
 - Acoustics: the Ali Qapu music room (its vase-shaped niches, traditionally said to tame echo; **General**, check); the echo under the main dome of the Shah (Imam) Mosque, Isfahan. Our reverb is computed from each layout (Sabine and Eyring), not measured from these buildings.
-- Music: the dastgāh system and the radif; instruments (tar, setar, santur, kamancheh, ney, daf). Nothing built on them yet.
+- Music: the dastgāh system and the radif; instruments (tar, setar, santur, kamancheh, ney, daf).
+- **Used** (a synthesized soundtrack for the tour video, `prototypes/music/nava.py`): dastgāh **Navā**, taken as Shur's notes with its tonic on Shur's fourth degree; on G: G, A, B♭, C, D, E-koron (about 850 cents), F, with intervals of 0, 204, 294, 498, 702, 853 and 996 cents. **Ours, not sourced**: the author's understanding, to check in the expert review (pl-pqa), with the santur's tremolo (riz) and the āvāz-like and chahārmezrāb-like phrasing, which are imitations, not transcriptions. The piece itself is original.
 - Poetry: Hafez and Saadi (both buried in Shiraz), Rumi; Persian quantitative meter (ʿarūż). The Persian texts are public domain; translations must be public domain or our own.
 - **Used** (the branching prototype's meter ending, `prototypes/branching/`): Hafez, *Divan*, ghazal 1 (Qazvini–Ghani), first hemistich *Alā yā ayyuha s-sāqī, adir ka'san wa nāwilhā* (in Arabic, as the ghazal opens). Its meter is given as *hazaj-e mosamman-e sālem*, *mafāʿīlon* four times, each foot short–long–long–long; the path follows that template (16 syllables), not a syllable-by-syllable scansion of our own, so overlong syllables don't arise. **General**: the meter's name and pattern are as commonly given; to check in the expert review (pl-pqa), with the transliteration. The gloss shown with it is ours.
 
