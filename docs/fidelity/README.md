@@ -1,6 +1,6 @@
 # Fidelity spike: result
 
-*29 Nov 2026 · pl-ocm · plan, next action 4. The engine decision is open: it's the owner's call.*
+*29 Nov 2026 · pl-ocm · plan, next action 4. **Decided: option 1, keep the plan** (web now, Godot for Phase 2, Unreal stays Phase 3).*
 
 **The question:** how close can the Glass Hall get to *Riven*-level light, and in which engine? Does Unreal move earlier than Phase 3?
 

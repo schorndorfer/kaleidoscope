@@ -57,8 +57,10 @@ Goal: a small, connected, beautiful world in the browser, plus enough play-testi
 - The core generates at least 3 pattern families and exports clean glTF
 - A one-page **game concept** exists, answering the questions below — drafted in [`game-concept.md`](game-concept.md); confirm it by play-testing
 
+**Gate passed 29 Nov 2026** (the owner's call): all three hold; the play-tests that confirm the concept carry into Phase 2.
+
 ## Phase 2: Godot game
-Goal: turn the world into a game with a core loop, using Godot 4 (text-based scenes, Python-like GDScript, SDFGI bounced light, good on Mac).
+Goal (engine confirmed by the fidelity spike, 29 Nov): turn the world into a game with a core loop, using Godot 4 (text-based scenes, Python-like GDScript, SDFGI bounced light, good on Mac).
 
 | # | Milestone | Contents |
 |---|---|---|
@@ -116,5 +118,5 @@ Phase 1 exit gate: 3+ pattern families ✅ (Hankin, girih, muqarnas); clean glTF
    - **Web:** global illumination baked with Blender Cycles (scripted from Python) at about five sun times, blended as the hour changes; physically based plaster and tile materials generated in the core (glaze variation, grout, chipped edges, dirt where light reaches least); bloom, exposure adaptation and pool reflections.
    - **Unreal 5 on the Mac:** the same GLB with Lumen and the same sun, a day or two of setup, no hand-made art.
    - Record quality, frame cost and effort per version in `docs/performance.md` and a decision entry. The result settles the engine for Phase 2 and whether Phase 3 moves earlier.
-   - **Done 29 Nov, decision open:** [`fidelity/README.md`](fidelity/README.md). On this Mac Unreal can't colour sunlight through glass (no hardware ray tracing); the web with probes baked from Cycles reads like the path tracer at under ~1 ms. Recommended: keep the plan. Since then: bakes across the day for every roofed room, blended by sun position, and lit glass. Not yet built: generated materials.
+   - **Done 29 Nov; decided: keep the plan (Godot for Phase 2, Unreal stays Phase 3):** [`fidelity/README.md`](fidelity/README.md). On this Mac Unreal can't colour sunlight through glass (no hardware ray tracing); the web with probes baked from Cycles reads like the path tracer at under ~1 ms. Recommended: keep the plan. Since then: bakes across the day for every roofed room, blended by sun position, and lit glass. Not yet built: generated materials.
 5. Branching prototype (see "Branching" in [`game-concept.md`](game-concept.md)); **text prototype built 29 Nov** (`prototypes/branching/`, first notes and the decision input in the concept; a fresh play-test to come): a text-only Python program with a deterministic tree from path hashes, generated room descriptions, and two or three hidden endings (one at a Hafez meter's address, one at a symmetry path), to test whether hunting rare endings is fun. Make the quasicrystal room (girih → Penrose; see the concept) one of its hidden endings, at the Fibonacci word's address. Before building the room itself: the Lu–Steinhardt girih subdivision and a Penrose generator in the core, sourced from the paper.
