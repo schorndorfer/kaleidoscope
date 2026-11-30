@@ -63,6 +63,7 @@ class CarpetDesign:
     abrash: float = 0.05  # strength of the colour banding; 0 for none
     field: str = "herati"  # the field's pattern: "herati", or "stars" (the first version's)
     herati_unit: float = 0.26  # metres between herati centres
+    medallion: str = "floral"  # "floral" (palmettes, arabesques, pendants) or "star" (the glass's)
 
     @property
     def size_px(self) -> tuple[int, int]:
@@ -139,7 +140,10 @@ def render_carpet(design: CarpetDesign, supersample: int = 2) -> Image.Image:
         _herati_field(img, design, p, (f0, f0, W - f0, L - f0), s)
     else:
         _star_field(draw, p, f0, fw, fl, px)
-    _corners_and_medallion(img, draw, design, p, f0, fw, fl, s, px)
+    if design.medallion == "floral":
+        _floral_corners_and_medallion(img, design, p, f0, fw, fl, s)
+    else:
+        _corners_and_medallion(img, draw, design, p, f0, fw, fl, s, px)
 
     img = img.resize((w, h), Image.Resampling.LANCZOS)
     if design.abrash > 0:
@@ -228,6 +232,238 @@ def _herati_field(img: Image.Image, design: CarpetDesign, p: CarpetPalette, box,
     mask = Image.new("L", img.size, 0)
     ImageDraw.Draw(mask).rectangle([x0 * s, y0 * s, x1 * s, y1 * s], fill=255)
     img.paste(layer, mask=mask)
+
+
+def scalloped(
+    center: tuple[float, float], rx: float, ry: float, scallops: int = 24, n: int = 480
+) -> np.ndarray:
+    """An ellipse whose rim is a ring of rounded scallops meeting in points: the outline of a
+    medallion. ``scallops`` a multiple of 4 keeps it mirror-symmetric both ways."""
+    t = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    r = 0.9 + 0.1 * np.abs(np.sin(scallops / 2 * t))
+    return np.column_stack([center[0] + rx * r * np.cos(t), center[1] + ry * r * np.sin(t)])
+
+
+def _fill(
+    draw: ImageDraw.ImageDraw, shapes, colours: dict[str, str], outline: str, s: float
+) -> None:
+    for sh in shapes:
+        pts = [(x * s, y * s) for x, y in sh.polygon.exterior.coords]
+        draw.polygon(pts, fill=colours.get(sh.role, outline), outline=outline)
+
+
+def _ring(centre, rx: float, ry: float, count: int, offset: float, make) -> list[motifs.Shape]:
+    """``count`` motifs on an ellipse, each pointing outward: ``make(base, turn)`` draws one."""
+    out = []
+    for k in range(count):
+        a = offset + 2 * math.pi * k / count
+        base = (centre[0] + rx * math.cos(a), centre[1] + ry * math.sin(a))
+        out += make(base, a - math.pi / 2)  # turning "up" (0, 1) to point along a
+    return out
+
+
+def _floral_corners_and_medallion(
+    img: Image.Image,
+    design: CarpetDesign,
+    p: CarpetPalette,
+    f0: float,
+    fw: float,
+    fl: float,
+    s: float,
+) -> None:
+    """The lachak-toranj in flowers: a scalloped medallion holding a ring of palmettes with
+    arabesques between them round an inner medallion and its rosette, a pendant (cartouche
+    and palmette finial) at each end along the length, and quarter medallions of the same
+    making in the field's corners."""
+    W, L = design.width, design.length
+    cx, cy = W / 2, L / 2
+    m = min(fw, fl)
+    on_ground = {  # motifs on the medallion's ground
+        "petal": p.field,
+        "body": p.star,
+        "inner": p.medallion,
+        "crown": p.guard,
+        "heart": p.guard,
+        "leaf": p.accent,
+        "arabesque": p.star,
+        "stem": p.accent,
+        "bud": p.guard,
+    }
+    on_inner = {"petal": p.medallion, "heart": p.guard, "leaf": p.accent, "arabesque": p.guard}
+
+    # Corners: drawn whole on a copy, pasted back through the field's mask.
+    layer = img.copy()
+    d = ImageDraw.Draw(layer)
+    crx, cry = fw * 0.24, fl * 0.17
+    for x, y in ((f0, f0), (W - f0, f0), (f0, L - f0), (W - f0, L - f0)):
+        d.polygon(
+            [(a * s, b * s) for a, b in scalloped((x, y), crx * 1.06, cry * 1.06, 20)],
+            fill=p.outline,
+        )
+        d.polygon([(a * s, b * s) for a, b in scalloped((x, y), crx, cry, 20)], fill=p.border)
+        corner_colours = {**on_ground, "petal": p.medallion, "body": p.field, "inner": p.guard}
+        _fill(
+            d,
+            _ring(
+                (x, y),
+                crx * 0.55,
+                cry * 0.55,
+                8,
+                0.0,
+                lambda b, t: motifs.palmette(b, m * 0.075, lobes=5, turn=t),
+            ),
+            corner_colours,
+            p.outline,
+            s,
+        )
+        _fill(
+            d,
+            _ring(
+                (x, y),
+                crx * 0.55,
+                cry * 0.55,
+                8,
+                math.pi / 8,
+                lambda b, t: motifs.split_leaf(b, m * 0.05, turn=t),
+            ),
+            {"arabesque": p.medallion},
+            p.outline,
+            s,
+        )
+        _fill(
+            d,
+            motifs.rosette((x, y), m * 0.07, petals=8),
+            {"petal": p.medallion, "heart": p.guard},
+            p.outline,
+            s,
+        )
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).rectangle([f0 * s, f0 * s, (W - f0) * s, (L - f0) * s], fill=255)
+    img.paste(layer, mask=mask)
+
+    draw = ImageDraw.Draw(img)
+    rx, ry = m * 0.34, fl * 0.24
+    # Pendants first, so the medallion's rim overlaps their stems.
+    for side in (-1, 1):
+        stem_end = (cx, cy + side * ry * 1.42)
+        stem = motifs.thicken(np.array([(cx, cy + side * ry * 0.9), stem_end]), m * 0.02, m * 0.02)
+        _fill(draw, [motifs.Shape(stem, "stem")], {"stem": p.outline}, p.outline, s)
+        cart = (cx, cy + side * ry * 1.2)
+        draw.polygon(
+            [(a * s, b * s) for a, b in scalloped(cart, rx * 0.3, ry * 0.12, 12)], fill=p.outline
+        )
+        draw.polygon(
+            [(a * s, b * s) for a, b in scalloped(cart, rx * 0.27, ry * 0.1, 12)], fill=p.medallion
+        )
+        _fill(
+            draw,
+            motifs.rosette(cart, ry * 0.075, petals=8),
+            {"petal": p.field, "heart": p.guard},
+            p.outline,
+            s,
+        )
+        finial = motifs.palmette(stem_end, m * 0.1, lobes=5, turn=0.0 if side > 0 else math.pi)
+        _fill(draw, finial, on_ground, p.outline, s)
+
+    draw.polygon(
+        [(a * s, b * s) for a, b in scalloped((cx, cy), rx * 1.05, ry * 1.04)], fill=p.outline
+    )
+    draw.polygon([(a * s, b * s) for a, b in scalloped((cx, cy), rx, ry)], fill=p.medallion)
+    # A thin vine ring the palmettes stand on.
+    vr = (rx * 0.5, ry * 0.5)
+    draw.ellipse(
+        [(cx - vr[0]) * s, (cy - vr[1]) * s, (cx + vr[0]) * s, (cy + vr[1]) * s],
+        outline=p.accent,
+        width=max(1, round(m * 0.012 * s)),
+    )
+    _fill(
+        draw,
+        _ring(
+            (cx, cy),
+            rx * 0.5,
+            ry * 0.5,
+            8,
+            0.0,
+            lambda b, t: motifs.palmette(b, m * 0.13, lobes=7, turn=t),
+        ),
+        on_ground,
+        p.outline,
+        s,
+    )
+    _fill(
+        draw,
+        _ring(
+            (cx, cy),
+            rx * 0.62,
+            ry * 0.62,
+            8,
+            math.pi / 8,
+            lambda b, t: motifs.split_leaf(b, m * 0.1, turn=t),
+        ),
+        on_ground,
+        p.outline,
+        s,
+    )
+    _fill(
+        draw,
+        _ring(
+            (cx, cy),
+            rx * 0.86,
+            ry * 0.86,
+            16,
+            math.pi / 16,
+            lambda b, t: [
+                motifs.leaf(
+                    b,
+                    (
+                        b[0] + math.cos(t + math.pi / 2) * m * 0.05,
+                        b[1] + math.sin(t + math.pi / 2) * m * 0.05,
+                    ),
+                    m * 0.018,
+                )
+            ],
+        ),
+        on_ground,
+        p.outline,
+        s,
+    )
+    # Small rosettes between the vine ring and the inner medallion.
+    _fill(
+        draw,
+        _ring(
+            (cx, cy),
+            rx * 0.41,
+            ry * 0.4,
+            8,
+            math.pi / 8,
+            lambda b, t: motifs.rosette(b, m * 0.03, petals=6),
+        ),
+        {"petal": p.field, "heart": p.guard},
+        p.outline,
+        s,
+    )
+    # The inner medallion and its rosette.
+    draw.polygon(
+        [(a * s, b * s) for a, b in scalloped((cx, cy), rx * 0.33, ry * 0.3, 16)], fill=p.outline
+    )
+    draw.polygon(
+        [(a * s, b * s) for a, b in scalloped((cx, cy), rx * 0.31, ry * 0.28, 16)], fill=p.field
+    )
+    _fill(
+        draw,
+        _ring(
+            (cx, cy),
+            rx * 0.1,
+            rx * 0.1,
+            8,
+            math.pi / 8,
+            lambda b, t: motifs.split_leaf(b, m * 0.06, turn=t),
+        ),
+        on_inner,
+        p.outline,
+        s,
+    )
+    _fill(draw, motifs.rosette((cx, cy), m * 0.07, petals=12, heart=0.35), on_inner, p.outline, s)
 
 
 def _corners_and_medallion(

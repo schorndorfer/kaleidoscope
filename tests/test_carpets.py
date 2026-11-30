@@ -31,7 +31,7 @@ def test_guard_outside_medallion_at_the_heart():
     img = np.asarray(render_carpet(design)).astype(int)
     colours = palette_rgb("kashan")
     assert np.abs(img[1, 100] - colours["guard"]).max() < 8  # outer guard stripe
-    assert np.abs(img[150, 100] - colours["field"]).max() < 8  # rosette at the very centre
+    assert np.abs(img[150, 100] - colours["guard"]).max() < 8  # the central rosette's heart
 
 
 def test_abrash_bands_run_across_the_carpet():

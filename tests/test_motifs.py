@@ -85,3 +85,14 @@ def test_the_first_versions_star_field_is_still_available():
     stars = np.asarray(render_carpet(CarpetDesign("kashan", 2.0, 3.0, field="stars")))
     herati = np.asarray(render_carpet(CarpetDesign("kashan", 2.0, 3.0)))
     assert stars.shape == herati.shape and np.abs(stars.astype(int) - herati).mean() > 5
+
+
+def test_floral_medallion_is_symmetric_and_the_star_one_remains():
+    from persian_light.persia.carpets import CarpetDesign, render_carpet
+
+    floral = np.asarray(render_carpet(CarpetDesign("isfahan", 2.0, 3.0, abrash=0))).astype(float)
+    assert np.abs(floral - floral[:, ::-1]).mean() < 2 and np.abs(floral - floral[::-1]).mean() < 2
+    centre = floral[300:470, 180:330]  # the medallion: many colours, not a flat star on a ground
+    assert len(np.unique(centre.reshape(-1, 3), axis=0)) > 100
+    star = np.asarray(render_carpet(CarpetDesign("isfahan", 2.0, 3.0, abrash=0, medallion="star")))
+    assert np.abs(star.astype(float) - floral).mean() > 5
