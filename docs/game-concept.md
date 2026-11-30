@@ -39,7 +39,13 @@ You **find** fragments and **make** the whole. Once you've learned enough, the *
 
 ## Story and the hub
 - No dialogue or narrator. The story is told through the buildings, inscriptions and poems.
-- **The hub** is where you return between chapters and worlds. It keeps a record of what you've learned (a notebook, an observatory, something of its own design), and it greets you each session with a verse chosen at random, like a Hafez fāl.
+- **The hub** is where you return between chapters and worlds: **a quiet room in a house, at night.** It keeps a record of what you've learned and greets you each session with a verse chosen at random, like a Hafez fāl. It belongs to no world, and being a room rather than a wood keeps it further from Lewis's imagery.
+  - *Night:* each world is one day, dawn to night, so you come back when the sun has gone. The only light is a small household lamp, so its shadows are the strongest thing in the room. (Keep it a lamp, never a lamp-post: Narnia has a famous one.)
+  - *The shadow lamp:* the lamp takes pierced shades. Fit one with a world's pattern and the shadows filling the room become that world's geometry: girih for Persia, tracery for a Gothic world, the grid of paper screens for a Japanese one.
+  - *Mosaic light is the gate:* through coloured glass the lamp throws a mosaic onto the far wall; when the pattern completes, the wall stops being a wall and becomes the way in. Travel itself is the light-completes-the-pattern moment of the Glass Hall and the quasicrystal room.
+  - *Shades are made from knowledge, not found:* at a small worktable you draw a world's pattern from what you learned there, and the lamp projects it. The first shade (Persia's) may be given; each later one is earned by understanding the world before it. The worktable can also be where the drafting-table mode lives.
+  - *The room grows with you:* it starts nearly bare (one lamp, one blank wall), and each world understood leaves something behind: a shade on a shelf, a new colour of glass, a pattern you can still project. By the end, the room is the notebook made physical.
+  - *A possible return path, the camera obscura:* a pinhole lets a world's light in, projecting it onto the wall of the darkened room, upside down; stepping into the image is stepping through. Ibn al-Haytham described the camera obscura in his *Book of Optics* (c. 1021). The lamp throws light out to leave; the pinhole lets light in to return. Decide whether the room has one or both.
 - **Carried between worlds:** knowledge only. Some of it transfers (light, geometry, time), so understanding Persia helps you begin reading the next world.
 
 ## Branching: an endless choose-your-own-adventure
