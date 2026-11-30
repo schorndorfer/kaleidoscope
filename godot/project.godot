@@ -12,3 +12,5 @@ window/size/viewport_height=888
 
 [rendering]
 renderer/rendering_method="forward_plus"
+environment/volumetric_fog/volume_size=128
+environment/volumetric_fog/volume_depth=128

@@ -6,6 +6,8 @@ extends RefCounted
 
 const SHIRAZ_LATITUDE := 29.6
 const SKY_COLOR := Color(0.45, 0.62, 1.0)
+const WATER_ROUGHNESS := 0.03  # still water: nearly a mirror
+const POLISHED_ROUGHNESS := 0.12  # a polished stone floor: soft reflections
 
 
 # The sun, a uniform sky and a fixed, untoned exposure (2^exposure), added under `parent`.
@@ -19,12 +21,39 @@ static func add_sky(parent: Node, toward_sun: Vector3, exposure: float = 0.0) ->
 	parent.add_child(sun)
 	point_sun(sun, toward_sun)
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = SKY_COLOR * 0.8
+	# A uniform sky (a Sky resource, not a flat background colour: with volumetric fog on, a
+	# flat colour came out squared, the sky far too dark).
+	var sky_material := ProceduralSkyMaterial.new()
+	var sky_color := SKY_COLOR * 0.8
+	sky_material.sky_top_color = sky_color
+	sky_material.sky_horizon_color = sky_color
+	sky_material.ground_horizon_color = sky_color
+	sky_material.ground_bottom_color = sky_color
+	sky_material.sun_angle_max = 0.0  # no sun disc drawn
+	sky_material.sky_curve = 1.0
+	sky_material.ground_curve = 1.0
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_energy = 0.0  # indirect light is the probes' (space.gdshader)
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = pow(2.0, exposure)
+	# Reflections of what's on screen, in the water and the polished floors (their materials
+	# are glossy: light_through_glass).
+	env.ssr_enabled = true
+	env.ssr_max_steps = 96
+	env.ssr_fade_in = 0.1
+	env.ssr_fade_out = 2.0
+	# Light shafts: Godot's volumetric fog lights the air with the sun; only the roofed rooms
+	# hold any (their FogVolumes: light_through_glass), so the open court stays clear.
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.0
+	env.volumetric_fog_length = 25.0  # a room's depth: finer slices where the beams are
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_sky_affect = 0.0  # no blue veil: only the sun lights the air
+	env.volumetric_fog_anisotropy = 0.6  # dust scatters forward: beams glow toward the light
 	var world := WorldEnvironment.new()
 	world.environment = env
 	parent.add_child(world)
@@ -48,12 +77,13 @@ static func load_space(path: String) -> Node3D:
 		for s in range(m.mesh.get_surface_count()):
 			var mat := m.mesh.surface_get_material(s) as StandardMaterial3D
 			if mat and mat.resource_name.begins_with("glass-"):
-				# Stained glass: translucent, coloured by its texture, clear outside the windows.
-				var g := mat.duplicate() as StandardMaterial3D
-				g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				g.cull_mode = BaseMaterial3D.CULL_DISABLED
-				g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				# Stained glass, lit by what's behind it (glass.gdshader); it casts no shadow
+				# (the sun through it is coloured by space.gdshader instead).
+				var g := ShaderMaterial.new()
+				g.shader = load("res://glass.gdshader")
+				g.set_shader_parameter("glass", mat.albedo_texture)
 				m.set_surface_override_material(s, g)
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				glass += 1
 	print("PL loaded ", path, " glass surfaces ", glass)
 	return scene
@@ -106,13 +136,18 @@ static func light_through_glass(
 		params.merge(bakes["params"])
 		params.merge(probe_weights(bakes, toward_sun))
 	var materials: Array[ShaderMaterial] = []
+	var polished := {}  # the floors of rooms with polished floors, by mesh name
+	for room in layout["rooms"]:
+		if room.get("polished_floor", false):
+			polished["%s/floor" % room["id"]] = true
 
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 		var m := mesh as MeshInstance3D
 		# Shadows from both sides of every face: a vault's faces point down into its room,
 		# away from a high sun, and culled from the shadow map they'd let the sun through the
 		# roof.
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		if m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:  # glass casts none
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		for s in range(m.mesh.get_surface_count()):
 			var mat := m.mesh.surface_get_material(s) as StandardMaterial3D
 			if mat == null or mat.resource_name.begins_with("glass-"):
@@ -124,10 +159,33 @@ static func light_through_glass(
 			if mat.albedo_texture:
 				sm.set_shader_parameter("albedo_texture", mat.albedo_texture)
 			sm.set_shader_parameter("use_vertex_color", mat.vertex_color_use_as_albedo)
+			if mat.resource_name == "water":
+				sm.set_shader_parameter("roughness", WATER_ROUGHNESS)
+			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):
+				sm.set_shader_parameter("roughness", POLISHED_ROUGHNESS)
 			for k in params:
 				sm.set_shader_parameter(k, params[k])
 			m.set_surface_override_material(s, sm)
 			materials.append(sm)
+	# The air of each roofed room, for the light shafts, tinted like the surfaces.
+	var shafts := load("res://light_shafts.gdshader") as Shader
+	for room in layout["rooms"]:
+		if room.has("sky"):
+			continue  # open to the sky: no haze
+		var xs := []; var zs := []
+		for pt in room["floor"]:
+			xs.append(pt[0]); zs.append(pt[1])
+		var level := float(room.get("level", 0.0))
+		var fog := FogVolume.new()
+		fog.size = Vector3(xs.max() - xs.min(), float(room["height"]), zs.max() - zs.min())
+		fog.position = Vector3((xs.max() + xs.min()) / 2.0, level + float(room["height"]) / 2.0, (zs.max() + zs.min()) / 2.0)
+		var fm := ShaderMaterial.new()
+		fm.shader = shafts
+		for k in params:
+			fm.set_shader_parameter(k, params[k])
+		fog.material = fm
+		scene.add_child(fog)
+		materials.append(fm)
 	return {"materials": materials, "bakes": bakes}
 
 
