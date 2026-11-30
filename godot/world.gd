@@ -10,7 +10,8 @@
 #
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
 # long, --shot <png> saves a frame and quits, --clean shows only the time (for recordings).
-# --tour <file> plays a list of shots (godot/tours/), each a view, an hour and a camera move,
+# --quality high renders for a film rather than for play: supersampled 2× each way, sharper and
+# softer shadows, ambient occlusion, a little bloom, a finer fog. --tour <file> plays a list of shots (godot/tours/), each a view, an hour and a camera move,
 # captioned with the place and time, and quits at the end. --frames_dir <dir> records it: each
 # frame drawn and saved here, so it works with the window hidden (Godot's --write-movie keeps
 # the last image once macOS stops drawing a window that isn't visible). Use with --fixed-fps.
@@ -63,6 +64,8 @@ func _ready() -> void:
 	lit = Space.light_through_glass(scene, layout, toward_sun, assets, bake)
 	add_child(scene)
 	sun = Space.add_sky(self, toward_sun, float(args.get("exposure", "0")))
+	if args.get("quality", "") == "high":
+		_high_quality()
 	playing = args.has("play")
 	var hud := CanvasLayer.new()
 	label = Label.new()
@@ -199,4 +202,23 @@ func _save_frame() -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(args["frames_dir"].path_join("frame%06d.png" % saved))
 	saved += 1
+
+
+# For recordings, where a frame may take as long as it likes.
+func _high_quality() -> void:
+	get_viewport().scaling_3d_scale = 2.0  # supersample: 2× each way, averaged down
+	RenderingServer.directional_shadow_atlas_set_size(8192, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA)
+	RenderingServer.environment_set_volumetric_fog_volume_size(192, 192)
+	sun.light_angular_distance = 0.53  # the sun's disc: shadow edges soften with distance
+	for child in get_children():
+		if child is WorldEnvironment:
+			var env: Environment = child.environment
+			env.ssao_enabled = true
+			env.ssao_radius = 0.8
+			env.ssao_intensity = 1.4
+			env.glow_enabled = true
+			env.glow_intensity = 0.35
+			env.glow_bloom = 0.05
+			env.glow_hdr_threshold = 1.2
 

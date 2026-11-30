@@ -14,7 +14,7 @@ nothing is imported or copied into this folder.
 
 - **Record a tour:** `godot/tours/nasir-al-mulk.json` lists shots (a view, an hour, a camera move, an exposure). Set the window size in a temporary `godot/override.cfg` (`[display]` `window/size/viewport_width=1280`, `viewport_height=720`; it's ignored by git), then
   `Godot --path godot --fixed-fps 30 -- --tour $PWD/godot/tours/nasir-al-mulk.json --clean --frames_dir <dir>`
-  writes one PNG a frame, each drawn on purpose, so it works with the window hidden (Godot's own `--write-movie` keeps saving the last image once macOS stops drawing a window that isn't visible). Encode the PNGs with any tool (ffmpeg, or AVFoundation).
+  writes one PNG a frame (add `--quality high` for a film: supersampled 2× each way, an 8192-pixel shadow map with the softest filter, ambient occlusion, a little bloom, a finer fog grid), each drawn on purpose, so it works with the window hidden (Godot's own `--write-movie` keeps saving the last image once macOS stops drawing a window that isn't visible). Encode the PNGs with any tool (ffmpeg, or AVFoundation).
 
 | File | What it does |
 |---|---|
