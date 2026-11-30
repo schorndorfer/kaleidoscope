@@ -149,16 +149,22 @@ def split_leaf(base: XY, length: float, turn: float = 0.0, curl: float = 1.0) ->
 
 
 def vine(
-    path: np.ndarray, width: float, leaf_every: float, leaf_size: float, buds: bool = True
+    path: np.ndarray,
+    width: float,
+    leaf_every: float,
+    leaf_size: float,
+    buds: bool = True,
+    first_side: int = 1,
 ) -> list[Shape]:
     """A scrolling vine: a stem along ``path`` tapering to its end, with leaves budding off
-    it every ``leaf_every`` metres, alternating sides, and a small bud at its tip."""
+    it every ``leaf_every`` metres, alternating sides (the first on the left of the path's
+    direction, or the right for ``first_side`` -1), and a small bud at its tip."""
     p = np.asarray(path, dtype=float)
     shapes = [Shape(thicken(p, width, width * 0.35), "stem")]
     seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
     along = np.concatenate([[0.0], np.cumsum(seg)])
     total = along[-1]
-    side = 1
+    side = first_side
     s = leaf_every * 0.5
     while s < total - leaf_every * 0.3:
         i = int(np.searchsorted(along, s))

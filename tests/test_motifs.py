@@ -96,3 +96,14 @@ def test_floral_medallion_is_symmetric_and_the_star_one_remains():
     assert len(np.unique(centre.reshape(-1, 3), axis=0)) > 100
     star = np.asarray(render_carpet(CarpetDesign("isfahan", 2.0, 3.0, abrash=0, medallion="star")))
     assert np.abs(star.astype(float) - floral).mean() > 5
+
+
+def test_floral_border_is_symmetric_rich_and_the_star_one_remains():
+    from persian_light.persia.carpets import CarpetDesign, render_carpet
+
+    floral = np.asarray(render_carpet(CarpetDesign("tabriz", 2.0, 3.0, abrash=0))).astype(float)
+    assert np.abs(floral - floral[:, ::-1]).mean() < 2 and np.abs(floral - floral[::-1]).mean() < 2
+    side = floral[150:600, 12:80]  # the left border, away from the corners
+    assert len(np.unique(side.reshape(-1, 3), axis=0)) > 100
+    stars = np.asarray(render_carpet(CarpetDesign("tabriz", 2.0, 3.0, abrash=0, border="stars")))
+    assert np.abs(stars[150:600, 12:80].astype(float) - side).mean() > 10

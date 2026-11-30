@@ -30,7 +30,12 @@ def test_guard_outside_medallion_at_the_heart():
     design = CarpetDesign("kashan", 2.0, 3.0, px_per_m=100, abrash=0)
     img = np.asarray(render_carpet(design)).astype(int)
     colours = palette_rgb("kashan")
-    assert np.abs(img[1, 100] - colours["guard"]).max() < 8  # outer guard stripe
+    # The outer guard stripe: its commonest colour (small rosettes sit on it), at the carpets'
+    # real resolution, where the 5 cm stripe is wide enough to show its ground.
+    fine = np.asarray(render_carpet(CarpetDesign("kashan", 2.0, 3.0, abrash=0)))
+    stripe = fine[3:10, 40:470].reshape(-1, 3)
+    values, counts = np.unique(stripe, axis=0, return_counts=True)
+    assert np.abs(values[counts.argmax()].astype(int) - colours["guard"]).max() < 8
     assert np.abs(img[150, 100] - colours["guard"]).max() < 8  # the central rosette's heart
 
 

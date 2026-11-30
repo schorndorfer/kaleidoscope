@@ -63,6 +63,7 @@ class CarpetDesign:
     abrash: float = 0.05  # strength of the colour banding; 0 for none
     field: str = "herati"  # the field's pattern: "herati", or "stars" (the first version's)
     herati_unit: float = 0.26  # metres between herati centres
+    border: str = "floral"  # "floral" (a vine with palmettes and rosettes) or "stars"
     medallion: str = "floral"  # "floral" (palmettes, arabesques, pendants) or "star" (the glass's)
 
     @property
@@ -101,7 +102,10 @@ def render_carpet(design: CarpetDesign, supersample: int = 2) -> Image.Image:
 
     def rect(x0: float, y0: float, x1: float, y1: float, color: str) -> None:
         # Pillow's rectangles include their end pixel; stop one short so they mirror cleanly.
-        draw.rectangle([x0 * s, y0 * s, x1 * s - 1, y1 * s - 1], fill=color)
+        # Rounded to whole pixels first, so a band inset by a fractional pixel mirrors
+        # exactly (Pillow truncates, which would shift one side by a pixel).
+        box = [round(x0 * s), round(y0 * s), round(x1 * s) - 1, round(y1 * s) - 1]
+        draw.rectangle(box, fill=color)
 
     W, L = design.width, design.length
     # Guards and border, from the outside in.
@@ -116,11 +120,17 @@ def render_carpet(design: CarpetDesign, supersample: int = 2) -> Image.Image:
     # alternating colours counted from the nearer end (so the carpet stays mirror-
     # symmetric), with a small diamond between neighbours.
     mid = b0 + BORDER / 2
+    if design.border == "floral":
+        _floral_border(img, design, p, s)
     for (ax, ay), (bx, by) in (
-        ((mid, mid), (W - mid, mid)),
-        ((mid, L - mid), (W - mid, L - mid)),
-        ((mid, mid), (mid, L - mid)),
-        ((W - mid, mid), (W - mid, L - mid)),
+        ()
+        if design.border == "floral"
+        else (
+            ((mid, mid), (W - mid, mid)),
+            ((mid, L - mid), (W - mid, L - mid)),
+            ((mid, mid), (mid, L - mid)),
+            ((W - mid, mid), (W - mid, L - mid)),
+        )
     ):
         length = math.hypot(bx - ax, by - ay)
         count = max(2, round(length / 0.34))
@@ -232,6 +242,109 @@ def _herati_field(img: Image.Image, design: CarpetDesign, p: CarpetPalette, box,
     mask = Image.new("L", img.size, 0)
     ImageDraw.Draw(mask).rectangle([x0 * s, y0 * s, x1 * s, y1 * s], fill=255)
     img.paste(layer, mask=mask)
+
+
+BORDER_SPACING = 0.2  # metres between the main border's motifs, about
+
+
+def _sides(W: float, L: float, inset: float):
+    """The four sides of the rectangle ``inset`` in from the carpet's edge, as (start,
+    end, inward normal), each running from corner to corner."""
+    a, b, c, d = (inset, inset), (W - inset, inset), (inset, L - inset), (W - inset, L - inset)
+    return ((a, b, (0, 1)), (c, d, (0, -1)), (a, c, (1, 0)), (b, d, (-1, 0)))
+
+
+def _floral_border(img: Image.Image, design: CarpetDesign, p: CarpetPalette, s: float) -> None:
+    """The main border: along each side a vine meanders between a row of motifs (palmettes
+    pointing into the field alternating with rosettes), passing alternately inside and
+    outside them, with a larger rosette in each corner where two sides' vines meet; and the
+    guard stripes either side as chains of small rosettes between thin rules. Each side has
+    an odd number of motifs and its vine is drawn from both corners toward the middle, so the
+    carpet keeps both mirrors."""
+    draw = ImageDraw.Draw(img)
+    W, L = design.width, design.length
+    mid = GUARD + BORDER / 2
+    amp = BORDER * 0.26
+    palm = {
+        "petal": p.medallion,
+        "body": p.field,
+        "inner": p.guard,
+        "crown": p.guard,
+        "heart": p.guard,
+        "leaf": p.accent,
+    }
+    rose = {"petal": p.field, "heart": p.guard}
+    for start, end, normal in _sides(W, L, mid):
+        a, b, n = np.asarray(start), np.asarray(end), np.asarray(normal, dtype=float)
+        length = float(np.linalg.norm(b - a))
+        u = (b - a) / length
+        count = max(1, 2 * round((length / BORDER_SPACING - 1) / 2) + 1)  # odd
+        step = length / (count + 1)
+        # The vine: a sine through the motif positions' gaps, crest (inward or outward) at
+        # each motif; drawn as two halves from the corners to the middle.
+        for from_a in (True, False):
+            t = np.linspace(0, length / 2, 200)
+            wave = amp * np.sin(np.pi * t / step)
+            travel = u if from_a else -u
+            pts = (a if from_a else b) + np.outer(t, travel) + np.outer(wave, n)
+            # Leaves start on the inward side whichever way the half runs, so each half is
+            # the other's mirror image (a mirror swaps left and right of travel).
+            first = 1 if np.dot((-travel[1], travel[0]), n) > 0 else -1
+            leafy = motifs.vine(
+                pts, BORDER * 0.045, step * 0.5, BORDER * 0.16, buds=False, first_side=first
+            )
+            _fill(draw, leafy, {"stem": p.guard, "leaf": p.accent}, p.outline, s)
+        for k in range(1, count + 1):
+            c = a + u * step * k
+            if k % 2:
+                turn = math.atan2(n[1], n[0]) - math.pi / 2  # pointing into the field
+                base = c - n * BORDER * 0.22
+                _fill(
+                    draw,
+                    motifs.palmette(tuple(base), BORDER * 0.48, lobes=5, turn=turn),
+                    palm,
+                    p.outline,
+                    s,
+                )
+            else:
+                _fill(
+                    draw,
+                    motifs.rosette(tuple(c), BORDER * 0.22, petals=8, heart=0.35),
+                    rose,
+                    p.outline,
+                    s,
+                )
+    for x, y in ((mid, mid), (W - mid, mid), (mid, L - mid), (W - mid, L - mid)):
+        _fill(
+            draw,
+            motifs.rosette((x, y), BORDER * 0.36, petals=12, heart=0.3),
+            {"petal": p.medallion, "heart": p.field},
+            p.outline,
+            s,
+        )
+        _fill(draw, motifs.rosette((x, y), BORDER * 0.14, petals=8, heart=0.4), rose, p.outline, s)
+
+    # Guard stripes: thin rules at their edges and a chain of small rosettes along each.
+    for inset in (0.0, GUARD, GUARD + BORDER, 2 * GUARD + BORDER):
+        r = max(1, round(0.006 * s))
+        x0, y0 = round(inset * s), round(inset * s)
+        x1, y1 = round((W - inset) * s) - 1, round((L - inset) * s) - 1
+        draw.rectangle([x0, y0, x1, y1], outline=p.outline, width=r)
+    for inset in (GUARD / 2, GUARD * 1.5 + BORDER):
+        for start, end, _ in _sides(W, L, inset):
+            a, b = np.asarray(start), np.asarray(end)
+            length = float(np.linalg.norm(b - a))
+            count = max(1, round(length / (GUARD * 1.2)))
+            for k in range(count + 1):
+                c = a + (b - a) * k / count
+                colour = p.field if min(k, count - k) % 2 else p.border
+                _fill(
+                    draw,
+                    motifs.rosette(tuple(c), GUARD * 0.36, petals=4, heart=0.4, turn=math.pi / 4),
+                    {"petal": colour, "heart": p.medallion},
+                    p.outline,
+                    s,
+                )
 
 
 def scalloped(
