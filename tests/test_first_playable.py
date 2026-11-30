@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from shapely.geometry import Point, Polygon
@@ -52,8 +54,11 @@ def test_one_arch_is_split_off_the_halls_glass(base, play):
     assert broken.id == fp.PANE_ID and broken.glass == (fp.OPEN,)  # empty: clear to the light
     arch = np.asarray(GLASS_HALL_PANEL.windows[fp.BROKEN].outline())
     assert np.allclose(np.asarray(broken.outlines[0]), arch, atol=1e-5)
-    # The hole in the wall is the same: the court's view of it is unchanged.
-    assert play.room("court") == base.room("court")
+    # The hole in the wall is the same: the court's view of it is unchanged (but for the
+    # dome chamber's door, shut until the window is mended).
+    court = play.room("court")
+    reopened = {i: tuple(replace(o, shut=False) for o in ops) for i, ops in court.openings.items()}
+    assert replace(court, openings=reopened) == base.room("court")
     assert base.room("hall").openings[1][0].glass == ("glass-a",)  # the normal world untouched
 
 
@@ -175,3 +180,36 @@ def test_the_viewer_knows_where_the_shards_are_and_what_the_space_says(play):
     for ring, shard in zip(rings, fp.floor_shards(), strict=True):
         assert ring.contains(shard)  # the aiming outline takes in the whole shard
     assert "baths" in data["window_hint"] and data["restored_hint"]
+
+
+def _component(area, x, z):
+    """The piece of the walkable area holding plan point (x, z), or None."""
+    return next((p for p in area.geoms if p.contains(Point(x, z))), None)
+
+
+def test_the_dome_chamber_opens_only_when_the_window_is_mended(base, play):
+    start = play.views[0].eye  # in the hall, by the broken window
+    dome = play.room("dome").polygon.centroid
+    kaleidoscope = fp.kaleidoscope_position(play)
+    shut, opened = play.walkable(), play.walkable(include_shut=True)
+
+    here = _component(shut, start[0], start[2])
+    assert here is not None and not here.contains(dome)  # the dome is out of reach
+    # ...but the kaleidoscope isn't: the hall's door, the court and the stair are open.
+    reach = Point(kaleidoscope[0], kaleidoscope[2]).buffer(fp.KALEIDOSCOPE_REACH * 0.9)
+    assert here.intersection(reach).area > 0.5
+    assert _component(opened, start[0], start[2]).contains(dome)  # once mended, it is
+
+    # Shut doors, named for the viewer; the normal world has none.
+    data = play.to_json()
+    shut_ids = {
+        o["id"] for r in data["rooms"] for w in r["walls"] for o in w["openings"] if o.get("shut")
+    }
+    assert shut_ids == set(fp.SHUT_DOORS) == set(fp.puzzle_json(play)["opens"])
+    assert "walkable_open" in data and "walkable_open" not in base.to_json()
+    assert not any(o.shut for r in base.rooms for ops in r.openings.values() for o in ops)
+
+
+def test_no_view_button_carries_you_past_the_shut_door(play):
+    dome = play.room("dome").polygon
+    assert not any(dome.contains(Point(v.eye[0], v.eye[2])) for v in play.views)

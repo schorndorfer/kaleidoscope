@@ -4,7 +4,7 @@
 // to the URL to force the fallback). Custom shading is written in TSL, three's
 // shader-node language, which compiles to WGSL for WebGPU and GLSL for WebGL.
 import * as THREE from 'three/webgpu';
-import { texture, vertexColor } from 'three/tsl';
+import { abs, float, fract, mix, step, texture, uv, vec3, vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
@@ -199,7 +199,47 @@ if (query.has('bake')) {
   console.info(`baked indirect light in ${rooms.map((r) => r.grid.id).join(', ')}: ${bake.meta.bakes.length} moments`);
 }
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
-doors.forEach((d, i) => glassLight.panes[windows.length + skies.length + i].setClear(d.rect, d.plane));
+doors.forEach((d, i) => {
+  const pane = glassLight.panes[windows.length + skies.length + i];
+  pane.setClear(d.rect, d.plane);
+  if (d.shut) pane.opened.value = 0; // a shut door: no light until it opens
+});
+
+// Shut doors (the first playable's way that opens): a wooden leaf fills the doorway, on each
+// side, until `openDoors` takes it away, lets the light through and the walker in.
+const doorLeaves = new THREE.Group();
+// Planks 18 cm wide with dark seams, and two iron bands across, so it reads as a door and
+// not as one more blind arch. (The leaf's uv is its wall coordinates, in metres.)
+const plankSeam = step(0.07, fract(uv().x.div(0.18)));
+const bands = step(0.06, abs(uv().y.sub(0.9))).mul(step(0.06, abs(uv().y.sub(2.1))));
+const woodMaterial = glassLight.material(
+  vec3(0.36, 0.2, 0.1).mul(mix(float(0.45), float(1), plankSeam)).mul(mix(float(0.18), float(1), bands)),
+  THREE.DoubleSide,
+);
+for (const room of layout.rooms) {
+  for (const wall of room.walls) {
+    for (const o of wall.openings.filter((x) => x.kind === 'door' && x.shut)) {
+      const shape = new THREE.Shape(o.outlines[0].map(([x, y]) => new THREE.Vector2(x, y)));
+      const leaf = new THREE.Mesh(new THREE.ShapeGeometry(shape), woodMaterial);
+      const [u, v, n] = [wall.plane.u, wall.plane.v, wall.plane.normal].map((a) => new THREE.Vector3(...a));
+      leaf.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n));
+      leaf.position.fromArray(wall.plane.origin).addScaledVector(n, 0.04); // just inside the room
+      doorLeaves.add(leaf);
+    }
+  }
+}
+scene.add(doorLeaves);
+
+/** Open every shut door: walkable, and the court's light and view come through. */
+function openDoors(): void {
+  if (!doorLeaves.parent) return;
+  scene.remove(doorLeaves);
+  doors.forEach((d, i) => {
+    if (d.shut) glassLight.panes[windows.length + skies.length + i].opened.value = 1;
+  });
+  if (layout.walkable_open) walker.walkable = layout.walkable_open;
+  updateSun();
+}
 glassLight.assignRooms([...windows.map((w) => w.plane), ...skies.map((s) => s.plane), ...doors.map((d) => d.plane)]);
 
 // Polished floors and pools reflect the space, unless ?noreflect (to compare cost).
@@ -455,6 +495,7 @@ if (layout.puzzle) {
       pause: (on) => (walker.paused = on),
       inZone: (x, z) => glassLight.zoneAt(x, z) === zone,
       paneMesh: glassLight.panes[index].mesh,
+      onSolved: openDoors,
       solids: layout.massing ?? [],
       floorTexture: await (async () => {
         const floor = spec.floor && (assetById.get(spec.floor.asset) as { path: string } | undefined);
@@ -469,7 +510,7 @@ if (layout.puzzle) {
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.
-if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked });
+if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors });
 
 // The picker chooses the design for the first window; more windows get their own later.
 if (windows.length) {

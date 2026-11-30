@@ -21,6 +21,7 @@ export interface OpeningJSON {
   panel?: PanelRect; // windows
   to?: string; // doors
   sunlit?: boolean; // doors out to the sky: sunlight comes through them
+  shut?: boolean; // doors closed for now (no way through, no light), opened in play
   depth?: number; // niches
 }
 
@@ -105,6 +106,7 @@ export interface LayoutJSON {
     impulse_response: string; // asset id of the room's impulse response (WAV)
   };
   walkable: Walkable[];
+  walkable_open?: Walkable[]; // the walkable area once every shut door is open
   views: ViewJSON[];
   massing?: Solid[]; // building mass, for shadows cast from outside a room
   puzzle?: PuzzleJSON; // the first playable (puzzle.ts)
@@ -139,7 +141,7 @@ export function daylightZones(layout: LayoutJSON): DaylightZone[] {
 
 /** Doors from a roofed room out to the sky, with the rectangle of each doorway: the
  * light model treats them as clear panes. */
-export function sunlitDoors(layout: LayoutJSON): Array<{ rect: PanelRect; plane: WallPlane }> {
+export function sunlitDoors(layout: LayoutJSON): Array<{ id: string; rect: PanelRect; plane: WallPlane; shut: boolean }> {
   return layout.rooms.flatMap((r) =>
     r.walls.flatMap((w) =>
       w.openings
@@ -149,7 +151,7 @@ export function sunlitDoors(layout: LayoutJSON): Array<{ rect: PanelRect; plane:
           const xs = pts.map(([x]) => x);
           const ys = pts.map(([, y]) => y);
           const rect = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-          return { rect, plane: w.plane };
+          return { id: o.id, rect, plane: w.plane, shut: o.shut ?? false };
         }),
     ),
   );

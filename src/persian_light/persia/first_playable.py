@@ -43,6 +43,10 @@ from persian_light.persia.windows import GLASS_HALL_PANEL
 
 LAYOUT_ID = "first-playable"
 BROKEN = 2  # the second orosi door south of the open one
+# The dome chamber's doorway (both its sides) is shut until the window is mended: the way
+# that opens. (Not the hall's own door: the kaleidoscope is down in the hammam, through the
+# court.)
+SHUT_DOORS = ("court-south-door", "dome-door")
 # The first playable starts on 1 February at 9:30. That morning the shards are sunlit about
 # 7:50-8:50 and 10:25-11:30, the dome chamber's shadow passing over them between (so at the
 # start they're in it), and the panel is lit about 7:20-8:00.
@@ -270,7 +274,7 @@ def first_playable(base: Layout) -> Layout:
         else:
             east.append(o)
     broken_hall: Room = replace(hall, openings={**hall.openings, HALL_EAST: tuple(east)})
-    rooms = tuple(broken_hall if r.id == "hall" else r for r in base.rooms)
+    rooms = tuple(_shut(broken_hall if r.id == "hall" else r) for r in base.rooms)
     win = GLASS_HALL_PANEL.windows[BROKEN]
     start = View(
         "broken",
@@ -284,8 +288,27 @@ def first_playable(base: Layout) -> Layout:
         id=LAYOUT_ID,
         name="First playable",
         rooms=rooms,
-        views=(start, inscription, *(v for v in base.views if v.id != "vestibule")),
+        # No view inside the dome chamber: the buttons would carry you past its shut door.
+        views=(
+            start,
+            inscription,
+            *(
+                v
+                for v in base.views
+                if v.id != "vestibule"
+                and not base.room("dome").polygon.contains(Point(v.eye[0], v.eye[2]))
+            ),
+        ),
     )
+
+
+def _shut(room: Room) -> Room:
+    """``room`` with the doors in SHUT_DOORS shut."""
+    openings = {
+        index: tuple(replace(o, shut=True) if o.id in SHUT_DOORS else o for o in ops)
+        for index, ops in room.openings.items()
+    }
+    return replace(room, openings=openings)
 
 
 def _through_arch(layout: Layout, sun: Vec3, point: Vec3) -> bool:
@@ -384,5 +407,6 @@ def puzzle_json(layout: Layout) -> dict[str, Any]:
         "window_hint": "The shards are too few to read the window's pattern by eye. Something"
         " to see it with was carried down to the baths.",
         "restored_hint": "Its light is looking for something in the hall.",
-        "solved": "The light finds what was hidden. The way opens.",
+        "solved": "The light finds what was hidden. Across the court, a door swings open.",
+        "opens": list(SHUT_DOORS),
     }

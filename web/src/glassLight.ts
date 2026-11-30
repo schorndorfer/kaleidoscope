@@ -132,6 +132,8 @@ class Pane {
    * through their own openings, and nothing else stops a ray (walls don't cast shadows), so
    * without it the sun could reach a room through another room's window. Unset, anywhere. */
   within?: DaylightZone;
+  /** 0 while the opening is shut (a closed door): no sun through it, no bounce. */
+  readonly opened = uniform(1);
   /** Daylight through the glass, and sunlight scattering in it (see `setGlow`). */
   private readonly skyGlow = uniform(1);
   private readonly sunGlow = uniform(0);
@@ -237,7 +239,7 @@ class Pane {
       hit = hit.and(px.greaterThanEqual(r.x)).and(px.lessThanEqual(r.y));
       hit = hit.and(py.greaterThanEqual(r.z)).and(py.lessThanEqual(r.w));
     }
-    return select(hit, g.rgb.mul(g.a).mul(visible), vec3(0));
+    return select(hit, g.rgb.mul(g.a).mul(visible).mul(this.opened), vec3(0));
   }
 
   set(tex: THREE.Texture, rect: PanelRect, wall: WallPlane): void {
@@ -643,6 +645,7 @@ export class GlassLight {
     const inside = new THREE.Vector3();
     for (const p of this.panes) {
       p.setGlow(sunDir, strength);
+      if (p.opened.value < 0.5) continue; // a shut door lets nothing through
       inside.copy(p.origin.value).addScaledVector(p.n.value, 0.5);
       const t = targets[this.zoneAt(inside.x, inside.z) + 1];
       t.inward.add(p.n.value);
