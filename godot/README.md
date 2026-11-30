@@ -5,7 +5,8 @@ runtime from `web/public/assets/` (build them with `uv run persian-light build-a
 nothing is imported or copied into this folder.
 
 - **Walk a space:** `Godot --path godot` (on a Mac, `/Applications/Godot.app/Contents/MacOS/Godot`).
-  Click to look, Esc to let go, WASD or the arrow keys to walk, Shift to hurry. Options after
+  Click to look, Esc to let go, WASD or the arrow keys to walk, Shift to hurry; `[` and `]`
+  move the hour (hold to sweep), `,` and `.` the date (Shift: a week), `P` plays the day. Options after
   `--`: `--space nasir-al-mulk`, `--view glass` (a view id from the layout), `--hour 9`,
   `--day 172`, `--bake <name>` (default: the space's own bake, if built), `--exposure <stops>`.
 - **Render a still view** (for comparisons with Cycles and the web):
@@ -14,7 +15,7 @@ nothing is imported or copied into this folder.
 | File | What it does |
 |---|---|
 | `space.gd` | Loads the glTF, gives every opaque surface `space.gdshader` with the glass it's lit through, loads and blends the probe bakes, adds the sun and sky |
-| `space.gdshader` | Godot's shadow maps stop the sun; the shader tints it by the stained glass it passes (windows, skylights, the dome's drum) and adds the baked indirect light |
+| `space.gdshader` | Godot's shadow maps stop the sun; the shader tints it by the stained glass it passes (windows, skylights, the dome's drum) and adds the baked indirect light, blending up to three moments and the sky on the GPU |
 | `walker.gd` | First-person walking on the layout's walkable area, at its floor's height (levels, the stair), as the web viewer's walker |
 | `world.gd`, `main.tscn` | The walkable scene |
 | `render.gd` | Still renders and frame timing |

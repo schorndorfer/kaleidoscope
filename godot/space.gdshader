@@ -7,8 +7,11 @@
 // viewer's per-pixel trace does (web/src/glassLight.ts). Glass alpha below one half is
 // clear (a doorway in the panel, the gaps between arches, which the walls shadow anyway).
 //
-// Indirect light comes from probes baked in Blender (blender/bake_bounce.py), passed in as
-// one 3D atlas per direction, ±x, ±y, ±z, and added as emission (Godot's ambient is off).
+// Indirect light comes from probes baked in Blender (blender/bake_bounce.py) and is added as
+// emission (Godot's ambient is off). Each bake (a moment of the day, or the sky) is one 3D
+// texture: the rooms' atlas, its six directions (+x, −x, +y, −y, +z, −z) stacked in depth.
+// The shader blends up to three moments and the sky by weights the CPU sets as the sun moves
+// (space.gd), so moving the sun costs nothing but four numbers.
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
@@ -38,7 +41,7 @@ uniform sampler2D drum_glass : source_color, filter_linear_mipmap, repeat_enable
 
 // Baked indirect light: probes in an atlas, one texture per direction.
 uniform bool has_probes = false;
-uniform float probe_scale = 1.0; // the bake's irradiance to light units
+uniform float probe_scale = 1.0; // the bake (E/π) to radiance on a white surface
 uniform float probe_spacing = 0.75;
 uniform vec3 probe_atlas = vec3(1.0); // cells along x, y, z
 const int MAX_ROOMS = 8;
@@ -48,12 +51,11 @@ uniform vec2 room_height[MAX_ROOMS]; // floor, top
 uniform vec3 room_origin[MAX_ROOMS];
 uniform vec3 room_size[MAX_ROOMS];
 uniform vec3 room_offset[MAX_ROOMS];
-uniform sampler3D probe_px : filter_linear;
-uniform sampler3D probe_nx : filter_linear;
-uniform sampler3D probe_py : filter_linear;
-uniform sampler3D probe_ny : filter_linear;
-uniform sampler3D probe_pz : filter_linear;
-uniform sampler3D probe_nz : filter_linear;
+uniform sampler3D probe_0 : filter_linear; // the three nearest moments, then the sky
+uniform sampler3D probe_1 : filter_linear;
+uniform sampler3D probe_2 : filter_linear;
+uniform sampler3D probe_3 : filter_linear;
+uniform vec4 probe_weight = vec4(0.0); // each one's share: the moments' times the sun's strength, the sky's by daylight
 // Outdoors (outside every baked room): the open sky's light, scaled by how much sky a
 // surface faces (its shading by buildings is left out).
 uniform vec3 sky_radiance = vec3(0.0);
@@ -108,13 +110,16 @@ vec3 glass_tint(vec3 P) {
 	return tint;
 }
 
-vec3 probe(int d, vec3 uvw) {
-	if (d == 0) return texture(probe_px, uvw).rgb;
-	if (d == 1) return texture(probe_nx, uvw).rgb;
-	if (d == 2) return texture(probe_py, uvw).rgb;
-	if (d == 3) return texture(probe_ny, uvw).rgb;
-	if (d == 4) return texture(probe_pz, uvw).rgb;
-	return texture(probe_nz, uvw).rgb;
+// Direction d's light at atlas coordinate `cell` (in cells), blended over the bakes.
+vec3 probe(int d, vec3 cell) {
+	// Direction d's atlas is the d-th block of the texture's depth.
+	vec3 uvw = vec3(cell.xy / probe_atlas.xy, (float(d) * probe_atlas.z + cell.z) / (6.0 * probe_atlas.z));
+	vec3 sum = vec3(0.0);
+	if (probe_weight.x > 0.0) sum += probe_weight.x * texture(probe_0, uvw).rgb;
+	if (probe_weight.y > 0.0) sum += probe_weight.y * texture(probe_1, uvw).rgb;
+	if (probe_weight.z > 0.0) sum += probe_weight.z * texture(probe_2, uvw).rgb;
+	if (probe_weight.w > 0.0) sum += probe_weight.w * texture(probe_3, uvw).rgb;
+	return sum;
 }
 
 // Baked indirect light at P facing N (zero outside every baked room).
@@ -126,11 +131,11 @@ vec3 indirect(vec3 P, vec3 N) {
 		if (P.x < z.x || P.x > z.y || P.z < z.z || P.z > z.w || P.y < h.x - 0.05 || P.y > h.y) continue;
 		vec3 q = P + N * probe_spacing * 0.5;
 		vec3 cell = clamp((q - room_origin[i]) / probe_spacing, vec3(0.0), room_size[i] - 1.0);
-		vec3 uvw = (room_offset[i] + cell + 0.5) / probe_atlas;
+		vec3 at = room_offset[i] + cell + 0.5; // cell centre i sits at (i + 0.5) / n
 		vec3 n2 = N * N;
-		vec3 x = N.x > 0.0 ? probe(0, uvw) : probe(1, uvw);
-		vec3 y = N.y > 0.0 ? probe(2, uvw) : probe(3, uvw);
-		vec3 zz = N.z > 0.0 ? probe(4, uvw) : probe(5, uvw);
+		vec3 x = N.x > 0.0 ? probe(0, at) : probe(1, at);
+		vec3 y = N.y > 0.0 ? probe(2, at) : probe(3, at);
+		vec3 zz = N.z > 0.0 ? probe(4, at) : probe(5, at);
 		return (x * n2.x + y * n2.y + zz * n2.z) * probe_scale;
 	}
 	return sky_radiance * (0.5 + 0.5 * N.y);
