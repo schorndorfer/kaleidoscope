@@ -147,3 +147,27 @@ def test_a_domes_drum_windows_are_a_ring_of_glass():
     centres = ring.triangles_center
     inward = np.stack([dx - centres[:, 0], np.zeros(len(centres)), dz - centres[:, 2]], axis=1)
     assert (np.einsum("ij,ij->i", ring.face_normals, inward) > 0).all()
+
+
+def test_generated_surfaces_tile_seamlessly_at_true_scale(gltf):
+    """Plaster and paving (core/materials.py) wrap exactly at their edges, keep the plain
+    colour's average (so the baked light still holds), and repeat by the metre."""
+    from persian_light.core.materials import paving, plaster
+    from persian_light.core.space_gltf import MATERIAL_COLORS
+
+    for tile, colour in (
+        (plaster(MATERIAL_COLORS["plaster"]), "plaster"),
+        (paving(MATERIAL_COLORS["stone"]), "stone"),
+    ):
+        a = np.asarray(tile.image).astype(float)
+        step = np.abs(np.diff(a, axis=0)).mean()
+        assert np.abs(a[0] - a[-1]).mean() <= 2 * step + 1  # no seam where it wraps
+        h = MATERIAL_COLORS[colour].lstrip("#")
+        plain = np.array([int(h[i : i + 2], 16) for i in (0, 2, 4)])
+        assert np.abs(a.mean(axis=(0, 1)) - plain).max() < 12
+    scene, _ = gltf
+    wall = scene.geometry["hall/wall-0"]
+    assert wall.visual.material.name == "plaster" and wall.visual.uv is not None
+    # UVs are metres over the tile's size: a 2 m tile repeats every 2 m.
+    span = np.ptp(wall.vertices, axis=0).max()
+    assert np.ptp(wall.visual.uv, axis=0).max() == pytest.approx(span / 2.0, rel=0.01)

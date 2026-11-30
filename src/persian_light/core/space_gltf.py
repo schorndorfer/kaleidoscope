@@ -33,6 +33,7 @@ from shapely.ops import unary_union
 
 from persian_light.core.gltf import to_trimesh, to_trimeshes, with_vertex_color_material
 from persian_light.core.layout import Layout, Room, WallPlane
+from persian_light.core.materials import Tile, paving, plaster
 from persian_light.core.mesh import Mesh
 
 # Plain colours for each surface material (linear-ish sRGB, as the web viewer uses them).
@@ -42,6 +43,12 @@ MATERIAL_COLORS: dict[str, str] = {
     "marble": "#c8b8a0",
     "wood": "#6b4a2e",
     "water": "#1f4a52",
+}
+# Surfaces with a generated texture (core/materials.py), repeating at true scale; the rest
+# keep their plain colours.
+SURFACE_TILES = {
+    "plaster": lambda: plaster(MATERIAL_COLORS["plaster"]),
+    "stone": lambda: paving(MATERIAL_COLORS["stone"]),
 }
 BED_SINK = 0.03  # the planting sits this far below the top of its kerb
 KERB_WIDTH = 0.15
@@ -209,13 +216,13 @@ def _add_room(scene: trimesh.Scene, room: Room) -> None:
             if o.kind == "niche":
                 floor_poly = floor_poly.union(_niche_floor(room.wall_plane(index), o))
     floor = _flat(floor_poly, y=room.level)
-    floor.visual = _plain(room.materials["floor"])
+    floor.visual = _surface(room.materials["floor"], floor.vertices[:, [0, 2]])
     scene.add_geometry(floor, node_name=f"{room.id}/floor", geom_name=f"{room.id}/floor")
     if room.ceiling == "flat":  # vaults come as a placed mesh; open rooms have none
         v2, f = _triangles(room.polygon)
         v = np.column_stack([v2[:, 0], np.full(len(v2), room.level + room.height), v2[:, 1]])
         ceiling = _facing(v, f, (0, -1, 0))
-        ceiling.visual = _plain(room.materials["ceiling"])
+        ceiling.visual = _surface(room.materials["ceiling"], v2)
         name = f"{room.id}/ceiling"
         scene.add_geometry(ceiling, node_name=name, geom_name=name)
 
@@ -226,7 +233,7 @@ def _add_room(scene: trimesh.Scene, room: Room) -> None:
         if holes:
             shape = shape.difference(unary_union(holes))
         wall = _on_plane(shape, plane, WALL_INSET)
-        wall.visual = _plain(room.materials["walls"])
+        wall.visual = _surface(room.materials["walls"], _triangles(shape)[0])
         scene.add_geometry(wall, node_name=f"{room.id}/wall-{i}", geom_name=f"{room.id}/wall-{i}")
 
 
@@ -347,6 +354,29 @@ def _glass_ring(
     )
     mesh.visual = trimesh.visual.TextureVisuals(uv=np.array(uv), material=material)
     return mesh
+
+
+_TILES: dict[str, Tile] = {}
+
+
+def _surface(material: str, coords_m: np.ndarray) -> trimesh.visual.TextureVisuals:
+    """A surface's material: its generated texture if it has one (SURFACE_TILES), repeating
+    at true scale (``coords_m`` are each vertex's plan or wall coordinates in metres), else
+    its plain colour."""
+    if material not in SURFACE_TILES:
+        return _plain(material)
+    if material not in _TILES:
+        _TILES[material] = SURFACE_TILES[material]()
+    tile = _TILES[material]
+    return trimesh.visual.TextureVisuals(
+        uv=np.asarray(coords_m, dtype=float) / tile.metres,
+        material=trimesh.visual.material.PBRMaterial(
+            name=material,
+            baseColorTexture=tile.image,
+            metallicFactor=0.0,
+            roughnessFactor=0.9,
+        ),
+    )
 
 
 def _plain(material: str) -> trimesh.visual.TextureVisuals:
