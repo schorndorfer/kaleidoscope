@@ -1,0 +1,12 @@
+; The Godot spike (pl-s35.1): renders a core-exported space at runtime (see render.gd).
+config_version=5
+
+[application]
+config/name="Persian Light (Godot spike)"
+
+[display]
+window/size/viewport_width=714
+window/size/viewport_height=888
+
+[rendering]
+renderer/rendering_method="forward_plus"

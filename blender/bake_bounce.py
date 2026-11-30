@@ -10,9 +10,11 @@ Run inside Blender (headless):
         --layout web/public/assets/persia/layouts/nasir-al-mulk.json \\
         --moments "80,172,355@6-18/2" --out web/public/assets/persia/bakes/nasir-al-mulk
 
-What it bakes is everything the viewer doesn't already draw itself: all light minus the
-sun's direct light (which the viewer traces exactly, per pixel, through the glass). It comes
-in two parts, so the viewer can scale each by its own source:
+Values are Cycles' diffuse light without colour: E/π, the factor that multiplies a surface's
+albedo to give its radiance (measured: an upward probe under open sky reads the sky's
+radiance, not its irradiance). What it bakes is everything the viewer doesn't already draw
+itself: all light minus the sun's direct light (which the viewer traces exactly, per pixel,
+through the glass). It comes in two parts, so the viewer can scale each by its own source:
 
 - the **sky's** light, direct and bounced, baked once (the sky is the same at every hour);
 - the **sun's bounce** at each moment (a day of the year and a solar hour): all light, minus

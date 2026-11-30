@@ -598,10 +598,11 @@ export class GlassLight {
       size = select(inside, vec3(...grid.size), size);
       offset = select(inside, vec3(...grid.offset), offset);
     }
-    // The bake is irradiance for its sun (W/m²), already scaled by the sun's strength and
-    // the sky's brightness; the direct light's scale makes a sun that strong DIRECT ×
-    // strength, so the bake keeps the path tracer's bounce-to-sun ratio.
-    const baked = light.light(origin, size, offset, surface).mul(DIRECT / light.meta.sun);
+    // The bake holds E/π for its sun (W/m²; Cycles' diffuse "light", what multiplies albedo),
+    // already scaled by the sun's strength and the sky's brightness. Here a sun that strong,
+    // unobstructed, lights a white surface DIRECT × SKY_SUN, so π × that / its W/m² turns the
+    // bake into this viewer's units and keeps the path tracer's bounce-to-sun ratio.
+    const baked = light.light(origin, size, offset, surface).mul((Math.PI * DIRECT * SKY_SUN) / light.meta.sun);
     return select(inBaked.greaterThan(0.5), baked, flat);
   }
 

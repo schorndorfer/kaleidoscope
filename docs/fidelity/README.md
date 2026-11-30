@@ -53,3 +53,6 @@ The Blender reference took an hour or two. The bake took about the same: a scrip
 1. **Keep the plan: web now, Godot for Phase 2, Unreal stays Phase 3** (*recommended*). Godot inherits the glass trace and the probes; 2.1 checks both.
 2. **Stay on the web for the game too**, skipping Godot: WebGPU already carries the light model, and the browser is an easy place to share. The costs are game tooling (save and load, input, packaging for Steam) and WebGPU's reach on older devices.
 3. **Move Unreal earlier:** not supported on this Mac, because the central effect is lost. Worth revisiting only with hardware ray tracing in the setup.
+
+## After the decision: Godot (milestone 2.1)
+The question the spike left for Godot is answered: Godot's own lighting colours nothing (white patches, like Lumen), but with its shadow maps doing the occlusion, a small shader that only tints the sun by the glass gives the coloured patches, and the Blender probes load as on the web. 6.9 ms a frame at 1180 × 888 (Unreal: 21 ms). [`godot-glass-view.jpg`](godot-glass-view.jpg): Godot's own lighting, Godot with the shader and probes, the web, Cycles. Details in the decisions log ("Godot spike").

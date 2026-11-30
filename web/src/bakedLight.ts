@@ -25,7 +25,7 @@ interface BakeMeta {
   spacing: number; // metres between probes
   atlas: [number, number, number]; // cells along x, y, z
   rooms: BakedRoom[];
-  sun: number; // W/m²: the values are irradiance for a sun this strong (and the full sky)
+  sun: number; // W/m² of the bake's sun; the values are E/π (Cycles' diffuse light), for that sun and the full sky
   sky: string;
   bakes: Array<{ day: number; hour: number; toward_sun: [number, number, number]; file: string }>;
 }
@@ -153,7 +153,7 @@ export class BakedLight {
     return names.flatMap((n, i) => (this.coefficients[i] > 0 ? [`${n} ×${this.coefficients[i].toFixed(2)}`] : [])).join(', ');
   }
 
-  /** Irradiance (W/m² for the bake's sun) arriving at a surface at P facing N, in the room
+  /** The light arriving at a surface at P facing N, as E/π (W/m² for the bake's sun), in the room
    * whose grid starts at `origin`, is `size` probes and sits at `offset` in the atlas (nodes,
    * so a shader can choose the room per pixel). The lookup is half a cell out along the
    * normal, so a surface reads the probes in front of it, not the ones behind its wall; it
