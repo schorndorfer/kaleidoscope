@@ -42,6 +42,9 @@ You **find** fragments and **make** the whole. Once you've learned enough, the *
 - **The hub** is where you return between chapters and worlds. It keeps a record of what you've learned (a notebook, an observatory, something of its own design), and it greets you each session with a verse chosen at random, like a Hafez fāl.
 - **Carried between worlds:** knowledge only. Some of it transfers (light, geometry, time), so understanding Persia helps you begin reading the next world.
 
+## Audience
+For the author first, then close friends and family, then perhaps a wider audience (see `decisions.md`, 29 Nov 2026). Depth is allowed; the design rule is **layering, not easing**: an approachable main path that the world teaches, optional hints in the hub's notebook, and rare endings that stay deep. Friends and family play the web build from a link, and they are the fresh play-testers.
+
 ## Branching: an endless choose-your-own-adventure
 Inspired by the *Choose Your Own Adventure* books, and the thrill of finding the one rare ending that needs exactly the right choices. The world is a near-infinite tree of possibilities, and its best places are found by understanding, not luck.
 
@@ -120,7 +123,7 @@ Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the 
 ## Open questions
 - Can the astrolabe set any time and date, or only those you've learned or observed?
 - Is the branching tree the whole world or a separate Book in the hub? How do branching and hand-built spaces coexist?
-- How much must players read or hear Persian, and how is that made welcoming to people with no background?
+- How much must players read or hear Persian, and how is that made welcoming to people with no background? (Partly answered by the audience decision: layering, with hints in the notebook.)
 - How hard should the geometry be: recognise and choose, or actually construct? The contact angle is continuous, so "solved" needs a tolerance (the right tiling and an angle within a few degrees) or a choice among a few shown options.
 - Accessibility: colour-blind players and light puzzles; deaf players and sound puzzles (always give a visual counterpart).
 - Cultural review of inscriptions, poems and music before anything public (see Risks in the plan).

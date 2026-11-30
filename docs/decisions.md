@@ -284,6 +284,13 @@ The glass was drawn unlit, each pane one brightness, so it glowed evenly. Now it
 - The first playable had to move: through the southernmost window there's no sun at all from mid-November to the solstice. It now uses the second window south of the open door; the panel is on the west wall just north of the niche, lit mid-January to mid-February at about 7:25-8:00; and the playable opens on 1 February at 9:30. That morning the shards are sunlit about 7:50-8:50 and 10:25-11:30, with the dome chamber's shadow passing over them between (the 9:30 start is in it), and the panel is lit about 7:20-8:00: both steps fit one morning, and the repair needs the clock too.
 - Cost: no change at default settings (60 fps in the Glass, Pool and Muqarnas views). Under overload (full-resolution shafts) the box tests show: Glass view 39 → 32 fps at 100 steps, Pool view 60 → 50 at 130 (`?nobuildings` gives back the old numbers exactly). Branching the tests by room and by on/off made no difference.
 
+## 2026-11-29 — Audience: for Will first, then friends and family, then perhaps a wider audience
+- The game is made for its author first. Depth is allowed: meter, the crystallographic restriction and girih subdivision can be as rigorous as is satisfying. The test for a puzzle is "do I love solving and building this?"; there is no deadline.
+- Close friends and family come second, and they are the fresh play-testers the discoverability problem needs. Design for a curious, intelligent player with no background in Persian art or geometry.
+- **Layering, not easing,** is the design rule: the main path through each day stays approachable and taught by the world; optional hints live in the hub's notebook, never forced; the rare endings (the quasicrystal room, the Hafez meter path) stay deep.
+- The web build is the way to share with friends and family (a link, no install), so it should stay beautiful even if Godot or Unreal comes later for a wider release.
+- A wider audience is undecided and needs nothing redone: the plan's rules on cultural review, self-made assets and public-domain poetry already cover it. Sharing with friends is already a small "public", so seek an informal look from someone with expertise in Persian art or music before it travels far.
+
 ## Prototype
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
