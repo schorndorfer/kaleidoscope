@@ -1,6 +1,6 @@
 # Fidelity spike: result
 
-*29 Nov 2026 · pl-ocm · plan, next action 4. The engine decision is open: it's the owner's call.*
+*29 Nov 2026 · pl-ocm · plan, next action 4. **Decided: option 1, keep the plan** (web now, Godot for Phase 2, Unreal stays Phase 3).*
 
 **The question:** how close can the Glass Hall get to *Riven*-level light, and in which engine? Does Unreal move earlier than Phase 3?
 
@@ -44,7 +44,7 @@ The Blender reference took an hour or two. The bake took about the same: a scrip
 ## Not tested
 
 - **Godot**, Phase 2's planned engine. Its SDFGI and its shadows through transparent materials are expected to have the same limit as Lumen without ray tracing: bounce, but no coloured shadows. The likely route is the same as on the web: a custom glass-light shader plus baked probes. Checking that is milestone 2.1's first job.
-- **A full day of bounce** was added after the spike: 17 bakes of the hall blended by the sun's direction, checked against Cycles at moments no bake holds ([`glass-view-blended-bakes.jpg`](glass-view-blended-bakes.jpg)); see the decisions log. Other rooms aren't baked yet.
+- **A full day of bounce** was added after the spike: 17 bakes blended by the sun's direction, checked against Cycles at moments no bake holds ([`glass-view-blended-bakes.jpg`](glass-view-blended-bakes.jpg)), and then every roofed room ([`rooms-baked.jpg`](rooms-baked.jpg)); see the decisions log.
 - **Generated materials and lit glass:** in the spike plan, not built.
 - **Unreal with hardware ray tracing** (an M3 or later Mac, or a Windows PC). That is Phase 3's own trigger, and coloured translucent shadows would likely work there.
 
@@ -53,3 +53,9 @@ The Blender reference took an hour or two. The bake took about the same: a scrip
 1. **Keep the plan: web now, Godot for Phase 2, Unreal stays Phase 3** (*recommended*). Godot inherits the glass trace and the probes; 2.1 checks both.
 2. **Stay on the web for the game too**, skipping Godot: WebGPU already carries the light model, and the browser is an easy place to share. The costs are game tooling (save and load, input, packaging for Steam) and WebGPU's reach on older devices.
 3. **Move Unreal earlier:** not supported on this Mac, because the central effect is lost. Worth revisiting only with hardware ray tracing in the setup.
+
+## After the decision: Godot (milestone 2.1)
+The question the spike left for Godot is answered: Godot's own lighting colours nothing (white patches, like Lumen), but with its shadow maps doing the occlusion, a small shader that only tints the sun by the glass gives the coloured patches, and the Blender probes load as on the web. 6.9 ms a frame at 1180 × 888 (Unreal: 21 ms). [`godot-glass-view.jpg`](godot-glass-view.jpg): Godot's own lighting, Godot with the shader and probes, the web, Cycles. Details in the decisions log ("Godot spike").
+
+**A correction (29 Nov):** the Cycles references above showed the hall's window wall black. That was an artifact of two rooms' walls sharing a plane in the exported glTF, since fixed (walls now stand 1 cm inside their room). Redone, Cycles lights that wall from the sunlit floor, and the three renderers agree within about 1.2–1.4×: [`three-renderers-agree.jpg`](three-renderers-agree.jpg). The coloured-light finding is unaffected.
+

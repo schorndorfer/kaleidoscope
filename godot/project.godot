@@ -1,0 +1,14 @@
+; Persian Light in Godot (Phase 2): main.tscn walks a core-exported space (world.gd);
+; render.gd renders still views for comparisons. Both build the space with space.gd.
+config_version=5
+
+[application]
+config/name="Persian Light"
+run/main_scene="res://main.tscn"
+
+[display]
+window/size/viewport_width=714
+window/size/viewport_height=888
+
+[rendering]
+renderer/rendering_method="forward_plus"

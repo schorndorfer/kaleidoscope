@@ -8,7 +8,7 @@ from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
 from persian_light.core.gltf import with_vertex_color_material
-from persian_light.core.space_gltf import space_scene
+from persian_light.core.space_gltf import WALL_INSET, space_scene
 from persian_light.persia.columns import ColumnSpec, build_column
 from persian_light.persia.glass_hall import (
     HALL_BAYS,
@@ -87,7 +87,12 @@ def test_surfaces_face_into_the_room(gltf, hall):
     floor = scene.geometry["hall/floor"]
     assert np.all(floor.face_normals[:, 1] > 0.99)  # up
     east = scene.geometry["hall/wall-1"]
-    assert np.allclose(east.face_normals, hall.room("hall").wall_plane(1).normal, atol=1e-9)
+    plane = hall.room("hall").wall_plane(1)
+    assert np.allclose(east.face_normals, plane.normal, atol=1e-9)
+    # A hair inside the room, so a neighbour's wall in the same plane never coincides with it
+    # (a path tracer would shade both black).
+    depth = (east.vertices - np.asarray(plane.origin)) @ np.asarray(plane.normal)
+    assert np.allclose(depth, WALL_INSET)
 
 
 def test_materials_are_sane(gltf):
@@ -113,3 +118,32 @@ def test_space_is_y_up_in_metres(gltf):
     (x0, y0, z0), (x1, y1, z1) = scene.bounds
     assert y0 == pytest.approx(0.0, abs=1e-6) and y1 == pytest.approx(HALL_BAYS.crown(), rel=1e-3)
     assert z1 - z0 == pytest.approx(28.0)  # the hall's length, north–south
+
+
+def test_a_domes_drum_windows_are_a_ring_of_glass():
+    """The drum's glass (one texture wrapped round it, as the viewer draws it) is in the
+    file, so engines and path tracers see stained glass, not open holes."""
+    from persian_light.core.layout import Layout, Room
+    from persian_light.persia.nasir_al_mulk import DOME
+
+    (dx, dz), a = DOME.center, DOME.half
+    room = Room(
+        "dome",
+        ((dx - a, dz - a), (dx + a, dz - a), (dx + a, dz + a), (dx - a, dz + a)),
+        DOME.crown,
+        dome=DOME,
+        dome_glass=("glass-drum",),
+    )
+    texture = {"glass-drum": Image.new("RGBA", (8, 8), (40, 60, 200, 255))}
+    scene = space_scene(Layout(id="d", name="d", rooms=(room,)), {}, texture)
+    ring = scene.geometry["dome-drum-glass"]
+    radius = np.hypot(ring.vertices[:, 0] - dx, ring.vertices[:, 2] - dz)
+    assert np.allclose(radius, radius[0]) and a - 0.1 < radius[0] < a
+    assert ring.vertices[:, 1].min() == pytest.approx(DOME.drum_foot)
+    assert ring.vertices[:, 1].max() == pytest.approx(DOME.drum_top)
+    assert ring.visual.material.name == "glass-glass-drum"
+    assert ring.visual.material.alphaMode == "MASK"
+    # Faces point into the dome.
+    centres = ring.triangles_center
+    inward = np.stack([dx - centres[:, 0], np.zeros(len(centres)), dz - centres[:, 2]], axis=1)
+    assert (np.einsum("ij,ij->i", ring.face_normals, inward) > 0).all()

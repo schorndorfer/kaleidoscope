@@ -56,6 +56,7 @@ export interface PuzzleContext {
   pause: (paused: boolean) => void; // stop walking and looking while the eyepiece is up
   inZone: (x: number, z: number) => boolean; // a point in the broken window's room
   paneMesh: THREE.Object3D; // the broken window's glass, drawn only once it's restored
+  onSolved: () => void; // the way opens (the doors in `opens`)
   solids: Solid[]; // the buildings round the court, which can shade the window
   floorTexture: THREE.Texture | null; // the shards on the floor
 }
@@ -413,6 +414,7 @@ export class Puzzle {
     this.message.textContent = this.ctx.puzzle.solved;
     this.panel.classList.add('solved');
     chime();
+    this.ctx.onSolved();
     console.info('first playable solved', { chosen: this.chosen, sun: sun.toArray() });
   }
 }

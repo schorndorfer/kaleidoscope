@@ -96,6 +96,7 @@ class Opening:
     panel: GlassPanel | None = None  # windows: the glass rectangle the textures cover
     to: str | None = None  # doors: the room on the other side
     depth: float = 0.0  # niches: how far the recess goes behind the wall
+    shut: bool = False  # doors: closed for now (no way through, no light), to open in play
 
     @property
     def polygon(self) -> Polygon | MultiPolygon:
@@ -432,15 +433,16 @@ class Layout:
                 ]
         return out
 
-    def walkable(self, margin: float = WALK_MARGIN) -> MultiPolygon:
-        """Where a visitor's eye may be, as plan polygons (x, z)."""
+    def walkable(self, margin: float = WALK_MARGIN, include_shut: bool = False) -> MultiPolygon:
+        """Where a visitor's eye may be, as plan polygons (x, z): through open doors, and
+        through shut ones too if ``include_shut`` (the area once they open)."""
         parts = []
         for room in self.rooms:
             parts.append(room.polygon.buffer(-margin, join_style="mitre"))
             for index, openings in room.openings.items():
                 plane = room.wall_plane(index)
                 for o in openings:
-                    if o.kind == "door":
+                    if o.kind == "door" and (include_shut or not o.shut):
                         parts.append(_passage(plane, o, margin))
                     elif o.kind == "niche":
                         parts.append(_niche_floor(plane, o, margin))
@@ -570,15 +572,25 @@ class Layout:
             "massing": [
                 [round(v, 4) for v in (b.x0, b.x1, b.y0, b.y1, b.z0, b.z1)] for b in self.massing()
             ],
-            "walkable": [
-                {"outer": _ring(p.exterior.coords), "holes": [_ring(h.coords) for h in p.interiors]}
-                for p in self.walkable().geoms
-            ],
+            "walkable": _walkable_json(self.walkable()),
+            # Once every shut door is open (only when there are shut doors).
+            **(
+                {"walkable_open": _walkable_json(self.walkable(include_shut=True))}
+                if any(o.shut for r in self.rooms for ops in r.openings.values() for o in ops)
+                else {}
+            ),
             "views": [
                 {"id": v.id, "name": v.name, "eye": list(v.eye), "target": list(v.target)}
                 for v in self.views
             ],
         }
+
+
+def _walkable_json(area: MultiPolygon) -> list[dict[str, Any]]:
+    return [
+        {"outer": _ring(p.exterior.coords), "holes": [_ring(h.coords) for h in p.interiors]}
+        for p in area.geoms
+    ]
 
 
 def _ring(coords: Any) -> list[list[float]]:
@@ -713,6 +725,8 @@ def _opening_json(o: Opening, sunlit: bool = False) -> dict[str, Any]:
     if o.kind == "door":
         out["to"] = o.to
         out["sunlit"] = sunlit  # opens to the sky: renderers let sunlight through
+        if o.shut:
+            out["shut"] = True  # closed for now: no way through, no light, until opened
     if o.kind == "niche":
         out["depth"] = o.depth
     return out

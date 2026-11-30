@@ -33,7 +33,7 @@ import {
   vec3,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import type { BakedLight } from './bakedLight';
+import type { BakedLight, BakedRoom } from './bakedLight';
 
 /** A wall plane from the manifest: wall point (x, y) is at origin + x·u + y·v. */
 export interface WallPlane {
@@ -132,6 +132,8 @@ class Pane {
    * through their own openings, and nothing else stops a ray (walls don't cast shadows), so
    * without it the sun could reach a room through another room's window. Unset, anywhere. */
   within?: DaylightZone;
+  /** 0 while the opening is shut (a closed door): no sun through it, no bounce. */
+  readonly opened = uniform(1);
   /** Daylight through the glass, and sunlight scattering in it (see `setGlow`). */
   private readonly skyGlow = uniform(1);
   private readonly sunGlow = uniform(0);
@@ -237,7 +239,7 @@ class Pane {
       hit = hit.and(px.greaterThanEqual(r.x)).and(px.lessThanEqual(r.y));
       hit = hit.and(py.greaterThanEqual(r.z)).and(py.lessThanEqual(r.w));
     }
-    return select(hit, g.rgb.mul(g.a).mul(visible), vec3(0));
+    return select(hit, g.rgb.mul(g.a).mul(visible).mul(this.opened), vec3(0));
   }
 
   set(tex: THREE.Texture, rect: PanelRect, wall: WallPlane): void {
@@ -436,9 +438,12 @@ export class GlassLight {
   private readonly relays: Array<{ plane: WallPlane }>;
   /** Building mass (Layout.massing in the core): the shadows cast from outside a room. */
   private readonly massing: Solid[];
-  /** Path-traced indirect light for one room (?bake=…), replacing the flat terms in that
-   * room's zone (see `useBake`). */
-  private baked: { light: BakedLight; zone: DaylightZone; floor: number } | null = null;
+  /** Path-traced indirect light for the roofed rooms (?bake=…), replacing the flat terms in
+   * each baked room (see `useBake`). */
+  private baked: {
+    light: BakedLight;
+    rooms: Array<{ grid: BakedRoom; zone: DaylightZone; floor: number; top: number }>;
+  } | null = null;
 
   /** Columns and zones are fixed when the shaders are built; they become shader constants.
    * `zones` give each room its own indirect light (see DaylightZone); `relays` are the
@@ -572,25 +577,40 @@ export class GlassLight {
     const fromBelow = normalWorld.y.mul(-0.25).add(0.75); // floor 0.5, walls 0.75, ceiling 1
     const flat = this.sky.add(bounce.mul(fromBelow)).mul(towardGlass).mul(daylight);
     if (!this.baked) return flat;
-    // The bake is irradiance for its sun (W/m²); the direct light's scale makes a sun that
-    // strong DIRECT × strength, so the bake keeps the path tracer's bounce-to-sun ratio.
-    const { light, zone: z, floor: y0 } = this.baked;
-    const baked = light.light(surface).mul(this.strength).mul(DIRECT / light.meta.sun);
-    // The room's zone in plan (niches included), from its floor up: vault crowns above
-    // the probes read the top ones (the lookup clamps to the grid's edge).
-    const inside = P.x
-      .greaterThanEqual(z.x0)
-      .and(P.x.lessThanEqual(z.x1))
-      .and(P.z.greaterThanEqual(z.z0))
-      .and(P.z.lessThanEqual(z.z1))
-      .and(P.y.greaterThanEqual(y0 - 0.05));
-    return select(inside, baked, flat);
+    // Which baked room the surface is in: its zone in plan (niches included), between its
+    // floor and a little above its height (vault crowns above the probes read the top
+    // ones: the lookup clamps to the room's grid).
+    const { light, rooms } = this.baked;
+    let inBaked: Node<'float'> = float(0); // 1 inside any baked room
+    let origin: Node<'vec3'> = vec3(0);
+    let size: Node<'vec3'> = vec3(1);
+    let offset: Node<'vec3'> = vec3(0);
+    for (const { grid, zone: z, floor: y0, top } of rooms) {
+      const inside = P.x
+        .greaterThanEqual(z.x0)
+        .and(P.x.lessThanEqual(z.x1))
+        .and(P.z.greaterThanEqual(z.z0))
+        .and(P.z.lessThanEqual(z.z1))
+        .and(P.y.greaterThanEqual(y0 - 0.05))
+        .and(P.y.lessThanEqual(top));
+      inBaked = select(inside, float(1), inBaked);
+      origin = select(inside, vec3(...grid.origin), origin);
+      size = select(inside, vec3(...grid.size), size);
+      offset = select(inside, vec3(...grid.offset), offset);
+    }
+    // The bake holds E/π for its sun (W/m²; Cycles' diffuse "light", what multiplies albedo),
+    // already scaled by the sun's strength and the sky's brightness. Here a sun that strong,
+    // unobstructed, lights a white surface DIRECT × SKY_SUN, so π × that / its W/m² turns the
+    // bake into this viewer's units and keeps the path tracer's bounce-to-sun ratio.
+    const baked = light.light(origin, size, offset, surface).mul((Math.PI * DIRECT * SKY_SUN) / light.meta.sun);
+    return select(inBaked.greaterThan(0.5), baked, flat);
   }
 
-  /** Light room `zone` (one of the zones given to the constructor, whose floor is at
-   * `floor`) with path-traced indirect light. Call before any material is built. */
-  useBake(light: BakedLight, zone: DaylightZone, floor: number): void {
-    this.baked = { light, zone, floor };
+  /** Light the baked rooms with path-traced indirect light: for each, its grid in the bake,
+   * its zone (one of those given to the constructor), floor and the height its bake covers
+   * to. Call before any material is built. */
+  useBake(light: BakedLight, rooms: Array<{ grid: BakedRoom; zone: DaylightZone; floor: number; top: number }>): void {
+    this.baked = { light, rooms };
   }
 
   /** The colour of a diffuse surface: `albedo` (a colour, or a node such as vertex
@@ -626,6 +646,7 @@ export class GlassLight {
     const inside = new THREE.Vector3();
     for (const p of this.panes) {
       p.setGlow(sunDir, strength);
+      if (p.opened.value < 0.5) continue; // a shut door lets nothing through
       inside.copy(p.origin.value).addScaledVector(p.n.value, 0.5);
       const t = targets[this.zoneAt(inside.x, inside.z) + 1];
       t.inward.add(p.n.value);

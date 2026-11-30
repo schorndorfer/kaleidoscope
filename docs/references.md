@@ -68,6 +68,7 @@ Reference photos are for study only and are never shipped (see the plan's licens
 - Acoustics: the Ali Qapu music room (its vase-shaped niches, traditionally said to tame echo; **General**, check); the echo under the main dome of the Shah (Imam) Mosque, Isfahan. Our reverb is computed from each layout (Sabine and Eyring), not measured from these buildings.
 - Music: the dastgāh system and the radif; instruments (tar, setar, santur, kamancheh, ney, daf). Nothing built on them yet.
 - Poetry: Hafez and Saadi (both buried in Shiraz), Rumi; Persian quantitative meter (ʿarūż). The Persian texts are public domain; translations must be public domain or our own.
+- **Used** (the branching prototype's meter ending, `prototypes/branching/`): Hafez, *Divan*, ghazal 1 (Qazvini–Ghani), first hemistich *Alā yā ayyuha s-sāqī, adir ka'san wa nāwilhā* (in Arabic, as the ghazal opens). Its meter is given as *hazaj-e mosamman-e sālem*, *mafāʿīlon* four times, each foot short–long–long–long; the path follows that template (16 syllables), not a syllable-by-syllable scansion of our own, so overlong syllables don't arise. **General**: the meter's name and pattern are as commonly given; to check in the expert review (pl-pqa), with the transliteration. The gloss shown with it is ours.
 
 ## Still to study
 Sheikh Lotfollah and Darb-i Imam (Isfahan); Kashan merchant houses; Yazd windcatchers; Fin Garden (Kashan) for water in channels; the Vakil Mosque (Shiraz) for its columns.
