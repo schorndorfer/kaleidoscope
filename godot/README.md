@@ -1,0 +1,23 @@
+# Persian Light in Godot (Phase 2)
+
+Godot 4.7 renders the spaces the Python core exports: the glTF and layout are read at
+runtime from `web/public/assets/` (build them with `uv run persian-light build-assets`), so
+nothing is imported or copied into this folder.
+
+- **Walk a space:** `Godot --path godot` (on a Mac, `/Applications/Godot.app/Contents/MacOS/Godot`).
+  Click to look, Esc to let go, WASD or the arrow keys to walk, Shift to hurry. Options after
+  `--`: `--space nasir-al-mulk`, `--view glass` (a view id from the layout), `--hour 9`,
+  `--day 172`, `--bake <name>` (default: the space's own bake, if built), `--exposure <stops>`.
+- **Render a still view** (for comparisons with Cycles and the web):
+  `Godot --path godot --script render.gd -- --glb … --layout … --view glass --hour 8 --day 172 --out view.png [--bake nasir-al-mulk] [--exposure -2] [--native] [--fps]`.
+
+| File | What it does |
+|---|---|
+| `space.gd` | Loads the glTF, gives every opaque surface `space.gdshader` with the glass it's lit through, loads and blends the probe bakes, adds the sun and sky |
+| `space.gdshader` | Godot's shadow maps stop the sun; the shader tints it by the stained glass it passes (windows, skylights, the dome's drum) and adds the baked indirect light |
+| `walker.gd` | First-person walking on the layout's walkable area, at its floor's height (levels, the stair), as the web viewer's walker |
+| `world.gd`, `main.tscn` | The walkable scene |
+| `render.gd` | Still renders and frame timing |
+
+The bakes come from `blender/bake_bounce.py`; how they and the glass work, and how Godot
+compares with the web and Cycles, is in `docs/decisions.md` and `docs/fidelity/`.

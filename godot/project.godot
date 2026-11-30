@@ -1,8 +1,10 @@
-; The Godot spike (pl-s35.1): renders a core-exported space at runtime (see render.gd).
+; Persian Light in Godot (Phase 2): main.tscn walks a core-exported space (world.gd);
+; render.gd renders still views for comparisons. Both build the space with space.gd.
 config_version=5
 
 [application]
-config/name="Persian Light (Godot spike)"
+config/name="Persian Light"
+run/main_scene="res://main.tscn"
 
 [display]
 window/size/viewport_width=714
