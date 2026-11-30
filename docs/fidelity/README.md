@@ -44,7 +44,7 @@ The Blender reference took an hour or two. The bake took about the same: a scrip
 ## Not tested
 
 - **Godot**, Phase 2's planned engine. Its SDFGI and its shadows through transparent materials are expected to have the same limit as Lumen without ray tracing: bounce, but no coloured shadows. The likely route is the same as on the web: a custom glass-light shader plus baked probes. Checking that is milestone 2.1's first job.
-- **A full day of bounce** was added after the spike: 17 bakes of the hall blended by the sun's direction, checked against Cycles at moments no bake holds ([`glass-view-blended-bakes.jpg`](glass-view-blended-bakes.jpg)); see the decisions log. Other rooms aren't baked yet.
+- **A full day of bounce** was added after the spike: 17 bakes blended by the sun's direction, checked against Cycles at moments no bake holds ([`glass-view-blended-bakes.jpg`](glass-view-blended-bakes.jpg)), and then every roofed room ([`rooms-baked.jpg`](rooms-baked.jpg)); see the decisions log.
 - **Generated materials and lit glass:** in the spike plan, not built.
 - **Unreal with hardware ray tracing** (an M3 or later Mac, or a Windows PC). That is Phase 3's own trigger, and coloured translucent shadows would likely work there.
 

@@ -175,19 +175,24 @@ const glassLight = new GlassLight(
   // Buildings shading other rooms' windows; ?nobuildings leaves them out (to compare cost).
   query.has('nobuildings') ? [] : (layout.massing ?? []),
 );
-// ?bake=<name>: a room's indirect light path-traced in Blender at several moments
-// (assets/persia/bakes/<name>.json), blended for the sun's direction, in place of the flat
-// terms there.
+// ?bake=<name>: the roofed rooms' indirect light, path-traced in Blender at several moments
+// (assets/persia/bakes/<name>.json) and blended for the sun, in place of the flat terms.
 let baked: BakedLight | null = null;
 if (query.has('bake')) {
   const bake = await BakedLight.load(`/assets/persia/bakes/${query.get('bake')}`);
-  const index = layout.rooms.findIndex((r) => r.id === bake.meta.room);
-  if (index < 0) console.warn(`bake is for room "${bake.meta.room}", not in this space`);
-  else {
-    glassLight.useBake(bake, zones[index], layout.rooms[index].level ?? 0);
-    baked = bake;
-    console.info(`baked indirect light in the ${bake.meta.room}: ${bake.meta.bakes.length} moments`);
-  }
+  const rooms = bake.meta.rooms.flatMap((grid) => {
+    const index = layout.rooms.findIndex((r) => r.id === grid.id);
+    if (index < 0) {
+      console.warn(`bake has room "${grid.id}", not in this space`);
+      return [];
+    }
+    const room = layout.rooms[index];
+    const floor = room.level ?? 0;
+    return [{ grid, zone: zones[index], floor, top: floor + room.height + 0.5 }];
+  });
+  glassLight.useBake(bake, rooms);
+  baked = bake;
+  console.info(`baked indirect light in ${rooms.map((r) => r.grid.id).join(', ')}: ${bake.meta.bakes.length} moments`);
 }
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 doors.forEach((d, i) => glassLight.panes[windows.length + skies.length + i].setClear(d.rect, d.plane));
@@ -276,7 +281,7 @@ function updateSun(): void {
   const strength = THREE.MathUtils.smoothstep(elev, 0, 8);
   const daylight = THREE.MathUtils.smoothstep(elev, -6, 20);
   glassLight.update(sunDir, strength, daylight);
-  baked?.update(sunDir);
+  baked?.update(sunDir, strength, daylight);
   puzzle?.update(sunDir, strength);
   sky.sunPosition.value.copy(sunDir);
 
