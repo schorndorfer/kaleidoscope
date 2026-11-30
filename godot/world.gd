@@ -80,7 +80,9 @@ func _ready() -> void:
 	walker.setup(layout)
 	for v in layout["views"]:
 		views[v["id"]] = v
-	var view: Dictionary = views.get(args.get("view", "glass"), layout["views"][0])
+	# The view to start at: asked for, or the one the hub's gate leads to.
+	var start: String = args.get("view", Engine.get_meta("start_view", "glass"))
+	var view: Dictionary = views.get(start, layout["views"][0])
 	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
 	walker.current = true
 	if args.has("tour"):

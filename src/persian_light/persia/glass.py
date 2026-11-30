@@ -76,6 +76,25 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
     return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
 
 
+def render_pattern(
+    design: GlassDesign, size_px: tuple[int, int], *, supersample: int = 2
+) -> Image.Image:
+    """The bare pattern, unmasked and unframed: coloured glass and dark lead, filling an
+    image of ``size_px``, centred. For a pierced, glazed lamp shade (the hub's shadow lamp):
+    wrapped round the shade, the glass colours the light and the lead throws its lines."""
+    ss = supersample
+    w, h = size_px
+    W, H = w * ss, h * ss
+    img = Image.new("RGBA", (W, H), (*hex_to_rgb(LEAD), 255))
+    d = ImageDraw.Draw(img)
+    origin = np.array([W / 2, H / 2])
+    if design.tiling == GIRIH:
+        _draw_girih(d, design, W, H, origin, ss)
+    else:
+        _draw_hankin(d, design, W, H, origin, ss)
+    return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
+
+
 def _draw_hankin(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k: float) -> None:
     edge = edge_for_radius(design.tiling, design.star_radius_px * k)
     cells = star_pattern(

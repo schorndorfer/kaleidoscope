@@ -25,6 +25,7 @@ nothing is imported or copied into this folder.
 | `walker.gd` | First-person walking on the layout's walkable area, at its floor's height (levels, the stair), as the web viewer's walker |
 | `world.gd`, `main.tscn` | The walkable scene |
 | `render.gd` | Still renders and frame timing |
+| `hub.tscn`, `hub.gd`, `lamp_light.gdshader`, `lamp_shade.gdshader` | The hub spike: a room at night lit by a shadow lamp whose glazed shade throws the core's pattern across the walls (`Godot --path godot res://hub.tscn`; Q and E turn the shade; line its thrown pattern up with the far wall's inlay and the wall opens into Persia) |
 
 The bakes come from `blender/bake_bounce.py`; how they and the glass work, and how Godot
 compares with the web and Cycles, is in `docs/decisions.md` and `docs/fidelity/`.

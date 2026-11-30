@@ -31,7 +31,7 @@ from persian_light.persia.courtyard import (
 from persian_light.persia.dome import build_dome, dome_tiles
 from persian_light.persia.garden import BedDesign, render_bed
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
-from persian_light.persia.glass import GlassDesign, render_glass
+from persian_light.persia.glass import GlassDesign, render_glass, render_pattern
 from persian_light.persia.glass_hall import (
     HALL_BAYS,
     HALL_COLUMN_ASSET,
@@ -76,6 +76,23 @@ DOME_GLASS_PRESETS: dict[str, GlassDesign] = {
 DRUM_PX_PER_M = 150
 
 SVG_BOUNDS = (0.0, 0.0, 12.0, 8.0)
+
+
+# The hub's shadow lamp (pl-tv7.8.1): its shade's pattern, unmasked, to wrap round it.
+SHADE_PRESETS: dict[str, GlassDesign] = {
+    "shade-8fold-isfahan": GlassDesign("4.8.8", 62, "Isfahan", star_radius_px=46),
+}
+SHADE_SIZE_PX = (1024, 256)  # round the shade by its height: a cylinder 4 radii round
+
+
+def _build_shades(out_dir: Path) -> list[dict[str, Any]]:
+    (out_dir / "glass").mkdir(parents=True, exist_ok=True)
+    assets = []
+    for name, design in SHADE_PRESETS.items():
+        rel = f"glass/{name}.png"
+        render_pattern(design, SHADE_SIZE_PX).save(out_dir / rel, optimize=True)
+        assets.append({"id": name, "kind": "shade", "path": rel, "params": asdict(design)})
+    return assets
 
 
 def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
@@ -504,6 +521,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
     out_dir.mkdir(parents=True, exist_ok=True)
     return (
         _build_glass(out_dir)
+        + _build_shades(out_dir)
         + _build_svgs(out_dir)
         + _build_girih_svgs(out_dir)
         + _build_muqarnas(out_dir)

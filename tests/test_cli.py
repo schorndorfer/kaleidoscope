@@ -24,6 +24,7 @@ def test_build_assets_writes_manifest(tmp_path):
         "wall-texture",
         "bed",
         "texture",
+        "shade",  # the hub's shadow lamp
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
     assert layouts == ["nasir-al-mulk", "first-playable"]  # the default space comes first
