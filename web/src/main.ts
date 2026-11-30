@@ -107,8 +107,12 @@ const backendName = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2'
 canvas.dataset.backend = backendName;
 
 // The sky is physically based and much brighter than 1.0, so tone-map the frame.
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+// ?tonemap=none (with ?exposure=…, in stops, and ?noadapt) shows scene-linear light, to compare with a
+// path tracer's untoned render (blender/reference_render.py --standard).
+const urlQuery = new URLSearchParams(location.search);
+const linear = urlQuery.get('tonemap') === 'none';
+renderer.toneMapping = linear ? THREE.LinearToneMapping : THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 2 ** Number(urlQuery.get('exposure') ?? 0);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);

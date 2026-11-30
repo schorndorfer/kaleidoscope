@@ -8,8 +8,8 @@ glTF viewer want one file. This builds it from the same layout:
 - the layout's placed meshes (vaults, muqarnas, ...), each once, with textured parts (the
   vaults' tiles) as their own primitives;
 - columns as nodes that share one mesh (instancing without extensions);
-- carpets and glass panes (and skylights' glass) as textured quads, the glass with alpha
-  cut-out (MASK);
+- carpets and glass panes (and skylights' glass) as textured quads, and a dome's drum
+  windows as one textured ring, the glass with alpha cut-out (MASK);
 - pools (water surface and stone rim) and garden beds (planting texture in a stone kerb);
 - named nodes, metres, y up, north = +z, and the layout itself (views, walkable area,
   sounds, acoustics) in the scene's ``extras`` under ``persian_light``.
@@ -177,6 +177,13 @@ def space_scene(
                     corners, image, f"glass-{design}", up=plane.normal, alpha_mask=True
                 )
                 scene.add_geometry(quad, node_name=room.skylight.id, geom_name=room.skylight.id)
+        if room.dome is not None and room.dome_glass:
+            design = glass.get(f"{room.id}-drum", room.dome_glass[0])
+            image = textures.get(design)
+            if image is not None:
+                ring = _glass_ring(room.dome, image, f"glass-{design}")
+                name = f"{room.id}-drum-glass"
+                scene.add_geometry(ring, node_name=name, geom_name=name)
 
     scene.metadata["persian_light"] = extras if extras is not None else layout.to_json()
     return scene
@@ -302,6 +309,35 @@ def _textured_quad(
         doubleSided=alpha_mask,
     )
     mesh.visual = trimesh.visual.TextureVisuals(uv=uv, material=material)
+    return mesh
+
+
+def _glass_ring(
+    dome, image: Image.Image, material_name: str, segments: int = 128
+) -> trimesh.Trimesh:
+    """The drum's windows as one textured ring just inside its wall, the texture wrapped
+    round it as the viewer wraps it: x round from +x toward +z, y up from the drum's foot."""
+    (cx, cz), r = dome.center, dome.half - GLASS_OFFSET - 0.01
+    verts, uv, faces = [], [], []
+    for i in range(segments + 1):
+        t = 2 * math.pi * i / segments
+        x, z = cx + r * math.cos(t), cz + r * math.sin(t)
+        verts += [(x, dome.drum_foot, z), (x, dome.drum_top, z)]
+        uv += [(i / segments, 0.0), (i / segments, 1.0)]
+        if i < segments:
+            a = 2 * i
+            faces += [(a, a + 2, a + 1), (a + 1, a + 2, a + 3)]  # facing into the dome
+    mesh = trimesh.Trimesh(np.array(verts), np.array(faces), process=False)
+    material = trimesh.visual.material.PBRMaterial(
+        name=material_name,
+        baseColorTexture=image,
+        metallicFactor=0.0,
+        roughnessFactor=0.9,
+        alphaMode="MASK",
+        alphaCutoff=0.5,
+        doubleSided=True,
+    )
+    mesh.visual = trimesh.visual.TextureVisuals(uv=np.array(uv), material=material)
     return mesh
 
 

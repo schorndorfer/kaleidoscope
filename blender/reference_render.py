@@ -123,6 +123,12 @@ def main(argv: list[str]) -> None:
     ap.add_argument("--samples", type=int, default=128)
     ap.add_argument("--sun", type=float, default=5.0, help="sun strength, W/m²")
     ap.add_argument("--exposure", type=float, default=0.0)
+    ap.add_argument(
+        "--standard",
+        action="store_true",
+        help="no tone curve (Blender's default is AgX): scene-linear values, to compare with "
+        "the viewer's ?tonemap=none",
+    )
     args = ap.parse_args(argv)
 
     scene = load_space(args.glb, args.hour, args.day, args.sun)
@@ -149,6 +155,8 @@ def main(argv: list[str]) -> None:
     scene.cycles.max_bounces = 8
     scene.cycles.transparent_max_bounces = 16
     scene.view_settings.exposure = args.exposure
+    if args.standard:
+        scene.view_settings.view_transform = "Standard"
     scene.render.filepath = args.out
     bpy.ops.render.render(write_still=True)
     print("WROTE", args.out, "sun", tuple(round(c, 3) for c in sun_direction(args.hour, args.day)))

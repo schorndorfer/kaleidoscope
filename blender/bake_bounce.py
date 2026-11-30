@@ -229,6 +229,9 @@ def main(argv: list[str]) -> None:
         help='"day:hour,…" or "day,day@h0-h1/step", e.g. "80,172,355@6-18/2"',
     )
     ap.add_argument("--spacing", type=float, default=0.75)
+    ap.add_argument(
+        "--keep-outside", action="store_true", help="don't refill probes outside their room"
+    )
     ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--sun", type=float, default=5.0, help="sun strength, W/m²")
     ap.add_argument("--out", required=True, help="the manifest is <out>.json, bakes <out>-*.bin")
@@ -268,9 +271,8 @@ def main(argv: list[str]) -> None:
     os.makedirs(folder, exist_ok=True)
 
     def write(values: np.ndarray, name: str) -> str:
-        by_room(fill_outside(values, grids, masks), grids).astype(np.float16).tofile(
-            os.path.join(folder, name)
-        )
+        filled = values if args.keep_outside else fill_outside(values, grids, masks)
+        by_room(filled, grids).astype(np.float16).tofile(os.path.join(folder, name))
         return name
 
     # The sky alone (no sun), once.
