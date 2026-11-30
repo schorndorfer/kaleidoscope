@@ -44,6 +44,7 @@ export interface RoomJSON {
   // shell: a placed mesh is its walls and roof; stair: the stair's mesh has its soffit
   ceiling: 'vaults' | 'open' | 'flat' | 'dome' | 'shell' | 'stair';
   level: number; // floor height, m: wall coordinates are measured from it
+  footsteps?: string; // what feet sound like on its floor: stone, wet, ... (carpets aside)
   // A flight filling the room: its floor climbs `rise` from `foot` along `dir`, between flat
   // landings at either end.
   stair?: { foot: XY; dir: XY; length: number; landing: number; rise: number };
@@ -205,6 +206,22 @@ export function floorHeight(layout: LayoutJSON): (x: number, z: number) => numbe
     const along = (x - s.foot[0]) * s.dir[0] + (z - s.foot[1]) * s.dir[1];
     const t = THREE.MathUtils.clamp((along - s.landing) / (s.length - 2 * s.landing), 0, 1);
     return room.level + s.rise * t;
+  };
+}
+
+const EYE = 1.6; // m above the floor
+
+/** What's underfoot at (x, z) for an eye at height `eyeY`: "carpet" on a carpet (they lie on
+ * the ground floor), else the room's floor sound, in the room whose floor is below the eye. */
+export function footstepsAt(layout: LayoutJSON): (x: number, z: number, eyeY: number) => string | null {
+  return (x, z, eyeY) => {
+    const room = layout.rooms.find((r) => inPolygon(r.floor, x, z) && Math.abs(eyeY - EYE - r.level) < 1.2 + (r.stair?.rise ?? 0));
+    if (!room) return null;
+    const onCarpet = layout.carpets.some(
+      (c) => Math.abs(x - c.center[0]) <= c.width / 2 && Math.abs(z - c.center[1]) <= c.length / 2,
+    );
+    if (onCarpet && Math.abs(room.level) < 0.5) return 'carpet';
+    return room.footsteps ?? 'stone';
   };
 }
 

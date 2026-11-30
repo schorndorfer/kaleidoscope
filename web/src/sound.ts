@@ -1,4 +1,5 @@
-// Sound for a space: a source positioned in 3D, heard through the room's reverb.
+// Sound for a space: sources positioned in 3D (a voice, water, wind, birds), heard through
+// the room's reverb, and footsteps that follow what's underfoot.
 //
 // The direct sound goes through a PannerNode (HRTF), so it comes from where the source is
 // and gets quieter with distance. A copy goes through a ConvolverNode loaded with the
@@ -26,16 +27,59 @@ const PHRASE: Array<[number, number]> = [
 ];
 const G3 = 196.0;
 
+/** A sound source in the layout: `kind` is "voice" (the test phrase) or a looped sound. */
+export interface Source {
+  kind: string;
+  position: [number, number, number];
+}
+
+/** The looped sounds (by kind) and footsteps (by surface) from build-assets. */
+export interface AmbienceAssets {
+  loops: Record<string, string>; // kind -> url
+  steps: Record<string, { url: string; variants: number; seconds: number }>; // surface -> file
+}
+
+// How loud each kind is, how far it carries (the distance at which it starts to fade) and
+// how much of it goes to the room's reverb. Outdoor sounds take little reverb.
+const KIND: Record<string, { gain: number; ref: number; wet: number }> = {
+  voice: { gain: 0.9, ref: 2, wet: 0.5 / 0.9 }, // dry 0.9, wet 0.5, as it always was
+  fountain: { gain: 0.7, ref: 3, wet: 0.15 },
+  water: { gain: 0.45, ref: 1.5, wet: 0.5 }, // the qanat's trickle in the hammam
+  lapping: { gain: 0.4, ref: 1.5, wet: 0.5 },
+  wind: { gain: 0.22, ref: 2.5, wet: 0.2 },
+  birds: { gain: 0.35, ref: 5, wet: 0.08 },
+};
+const STRIDE = 0.75; // metres between footsteps
+const STEP_GAIN = 0.35;
+const JUMP = 1.5; // moved further than this in one frame: a change of view, not a walk
+
 export class SpaceSound {
   private context: AudioContext | null = null;
   private readonly irUrl: string;
-  private readonly position: THREE.Vector3;
+  private readonly sources: Source[];
+  private readonly assets: AmbienceAssets | null;
+  private readonly surfaceAt: ((x: number, z: number, eyeY: number) => string | null) | null;
   private readonly forward = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
+  private steps = new Map<string, AudioBuffer>();
+  private stepBus: GainNode | null = null;
+  private last: THREE.Vector3 | null = null;
+  private walked = 0;
+  private lastVariant = -1;
+  private seed = 4242;
 
-  constructor(irUrl: string, position: THREE.Vector3) {
+  /** `sources` are the layout's; `assets` and `surfaceAt` (what's underfoot) add the
+   * ambient loops and footsteps, and may be left out for the voice alone. */
+  constructor(
+    irUrl: string,
+    sources: Source[],
+    assets: AmbienceAssets | null = null,
+    surfaceAt: ((x: number, z: number, eyeY: number) => string | null) | null = null,
+  ) {
     this.irUrl = irUrl;
-    this.position = position.clone();
+    this.sources = sources;
+    this.assets = assets;
+    this.surfaceAt = surfaceAt;
   }
 
   get playing(): boolean {
@@ -54,7 +98,7 @@ export class SpaceSound {
     return this.playing;
   }
 
-  /** Keep the listener at the camera, facing where it faces. */
+  /** Keep the listener at the camera, facing where it faces; step as it walks. */
   update(camera: THREE.Camera): void {
     if (!this.context || !this.playing) return;
     const l = this.context.listener;
@@ -70,12 +114,92 @@ export class SpaceSound {
     l.upX.value = this.up.x;
     l.upY.value = this.up.y;
     l.upZ.value = this.up.z;
+    this.footsteps(p);
+  }
+
+  private random(): number {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return this.seed / 2147483647;
+  }
+
+  /** A step every STRIDE walked, on whatever is underfoot. */
+  private footsteps(p: THREE.Vector3): void {
+    if (!this.last) {
+      this.last = p.clone();
+      return;
+    }
+    const d = Math.hypot(p.x - this.last.x, p.z - this.last.z);
+    this.last.copy(p);
+    if (d > JUMP) {
+      this.walked = 0;
+      return;
+    }
+    this.walked += d;
+    if (this.walked < STRIDE || !this.surfaceAt || !this.assets || !this.context || !this.stepBus) return;
+    this.walked -= STRIDE;
+    const surface = this.surfaceAt(p.x, p.z, p.y);
+    const file = surface ? (this.assets.steps[surface] ?? this.assets.steps.stone) : undefined;
+    const buffer = file && this.steps.get(file.url);
+    if (!file || !buffer) return;
+    let v = Math.floor(this.random() * file.variants);
+    if (v === this.lastVariant) v = (v + 1) % file.variants; // never the same step twice running
+    this.lastVariant = v;
+    const src = new AudioBufferSourceNode(this.context, { buffer, playbackRate: 0.95 + 0.1 * this.random() });
+    src.connect(this.stepBus);
+    src.start(this.context.currentTime, v * file.seconds, file.seconds);
   }
 
   private async build(ctx: BaseAudioContext): Promise<void> {
     const ir = await loadBuffer(ctx, this.irUrl);
-    connectGraph(ctx, renderPhrase(ctx), ir, this.position);
+    const convolver = new ConvolverNode(ctx, { buffer: ir }); // normalised by its power
+    convolver.connect(ctx.destination);
+    const loops = new Map<string, AudioBuffer>();
+    if (this.assets) {
+      await Promise.all(
+        Object.entries(this.assets.loops).map(async ([kind, url]) => loops.set(kind, await loadBuffer(ctx, url))),
+      );
+      await Promise.all(
+        Object.values(this.assets.steps).map(async (s) => this.steps.set(s.url, await loadBuffer(ctx, s.url))),
+      );
+      // Footsteps: at the listener (not spatialised), a little of them in the room.
+      this.stepBus = new GainNode(ctx, { gain: STEP_GAIN });
+      this.stepBus.connect(ctx.destination);
+      this.stepBus.connect(new GainNode(ctx, { gain: 0.3 })).connect(convolver);
+    }
+    for (const s of this.sources) {
+      const buffer = s.kind === 'voice' ? renderPhrase(ctx) : loops.get(s.kind === 'water' ? 'lapping' : s.kind);
+      if (!buffer) continue;
+      const k = KIND[s.kind] ?? { gain: 0.4, ref: 2, wet: 0.3 };
+      // Loops start at different points, so sources of one kind aren't in unison.
+      const offset = s.kind === 'voice' ? 0 : this.random() * buffer.duration;
+      connectSource(ctx, buffer, convolver, new THREE.Vector3(...s.position), k, offset);
+    }
   }
+}
+
+/** One looping source: through an HRTF panner (fading with distance) to the speakers, and
+ * a copy, which doesn't fade, to the room's reverb. */
+function connectSource(
+  ctx: BaseAudioContext,
+  buffer: AudioBuffer,
+  convolver: ConvolverNode | null,
+  position: THREE.Vector3,
+  k: { gain: number; ref: number; wet: number },
+  offset = 0,
+): void {
+  const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+  const panner = new PannerNode(ctx, {
+    panningModel: 'HRTF',
+    distanceModel: 'inverse',
+    refDistance: k.ref,
+    rolloffFactor: 1,
+    positionX: position.x,
+    positionY: position.y,
+    positionZ: position.z,
+  });
+  source.connect(panner).connect(new GainNode(ctx, { gain: k.gain })).connect(ctx.destination);
+  if (convolver) source.connect(new GainNode(ctx, { gain: k.wet * k.gain })).connect(convolver);
+  source.start(0, offset);
 }
 
 /** The audio graph, shared by live playback and the offline cost measurement. */
@@ -86,22 +210,10 @@ function connectGraph(
   position: THREE.Vector3,
   withReverb = true,
 ): void {
-  const source = new AudioBufferSourceNode(ctx, { buffer: phrase, loop: true });
-  const panner = new PannerNode(ctx, {
-    panningModel: 'HRTF',
-    distanceModel: 'inverse',
-    refDistance: 2,
-    rolloffFactor: 1,
-    positionX: position.x,
-    positionY: position.y,
-    positionZ: position.z,
-  });
-  const dry = new GainNode(ctx, { gain: 0.9 });
-  const convolver = new ConvolverNode(ctx, { buffer: ir }); // normalised by its power
-  const wet = new GainNode(ctx, { gain: 0.5 });
-  source.connect(panner).connect(dry).connect(ctx.destination);
-  if (withReverb) source.connect(convolver).connect(wet).connect(ctx.destination);
-  source.start();
+  const convolver = withReverb ? new ConvolverNode(ctx, { buffer: ir }) : null;
+  convolver?.connect(ctx.destination);
+  // The voice's gains (dry 0.9, wet 0.5), as the measurement has always used.
+  connectSource(ctx, phrase, convolver, position, { gain: 0.9, ref: 2, wet: 0.5 / 0.9 });
 }
 
 async function loadBuffer(ctx: BaseAudioContext, url: string): Promise<AudioBuffer> {

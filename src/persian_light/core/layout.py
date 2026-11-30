@@ -420,6 +420,15 @@ class Layout:
     def room(self, room_id: str) -> Room:
         return next(r for r in self.rooms if r.id == room_id)
 
+    def footsteps(self, room_id: str) -> str:
+        """What feet sound like on a room's floor (renderers find carpets by position): a
+        roofed room holding a pool is a bath, its stone wet; otherwise its floor material."""
+        room = self.room(room_id)
+        bath = not room.open_to_sky and any(
+            room.polygon.contains(Point(*p.center)) and p.base == room.level for p in self.pools
+        )
+        return "wet" if bath else room.materials.get("floor", "stone")
+
     def all_columns(self) -> list[Column]:
         """Free-standing columns plus one at every inner crossing of each room's bays."""
         out = list(self.columns)
@@ -520,7 +529,10 @@ class Layout:
             "name": self.name,
             "units": "m",
             "axes": "y up, north = +z; plan points are [x, z]",
-            "rooms": [_room_json(r, self._sunlit_doors(r)) for r in self.rooms],
+            "rooms": [
+                {**_room_json(r, self._sunlit_doors(r)), "footsteps": self.footsteps(r.id)}
+                for r in self.rooms
+            ],
             "objects": [
                 {
                     "kind": "mesh",

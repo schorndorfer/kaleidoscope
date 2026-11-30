@@ -13,6 +13,8 @@ from PIL import Image
 from shapely.geometry import box
 
 from persian_light.core.acoustics import impulse_response, room_acoustics, write_wav
+from persian_light.core.ambience import SR as AMBIENCE_SR
+from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import space_scene, write_space_glb
@@ -150,7 +152,8 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
 
 @cache
 def _layout() -> Layout:
-    return nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS))
+    """The complex, with the ambient sound its architecture implies (core/ambience.py)."""
+    return with_ambience(nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS)))
 
 
 def _hammam_meshes() -> dict[str, Any]:
@@ -404,6 +407,21 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
 IR_SAMPLE_RATE = 48000
 
 
+def _build_ambience(out_dir: Path) -> list[dict[str, Any]]:
+    """The synthesized ambient loops and footsteps (core/ambience.py), as WAVs."""
+    assets = []
+    for name, samples in sounds().items():
+        rel = f"ambience/{name}.wav"
+        write_wav(out_dir / rel, samples, AMBIENCE_SR)
+        entry: dict[str, Any] = {"id": f"sound-{name}", "kind": "sound", "path": rel}
+        if name.startswith("steps-"):
+            entry["params"] = {"variants": STEP_VARIANTS, "seconds_each": STEP_SECONDS}
+        else:
+            entry["params"] = {"loop": True}
+        assets.append(entry)
+    return assets
+
+
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     """The connected spaces as one layout (vestibule, court, iwan, hall, dome, hammam), its
     acoustics, and the same as one glTF file for other engines and tools."""
@@ -536,6 +554,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_hammam(out_dir)
         + _build_columns(out_dir)
         + _build_carpets(out_dir)
+        + _build_ambience(out_dir)
         + _build_courtyard_textures(out_dir)
         + (layouts := _build_layouts(out_dir))
         + _build_first_playable(out_dir, _connected_json(out_dir, layouts))

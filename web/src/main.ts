@@ -16,6 +16,7 @@ import {
   daylightZones,
   FLOOR,
   floorHeight,
+  footstepsAt,
   innerDoors,
   type LayoutJSON,
   sunlitDoors,
@@ -25,7 +26,7 @@ import {
 } from './layout';
 import { Puzzle } from './puzzle';
 import { LightShafts } from './shafts';
-import { measureAudioCost, SpaceSound } from './sound';
+import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
 import { Walker } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
@@ -441,9 +442,20 @@ for (const [id, carpets] of carpetsByAsset) {
 const irAsset = (layout.acoustics && assetById.get(layout.acoustics.impulse_response)) as
   | { path: string }
   | undefined;
-const voice = layout.sounds[0];
+// The ambient loops and footsteps (build-assets' "sound-*" assets) for every other source.
+const ambience: AmbienceAssets = { loops: {}, steps: {} };
+for (const a of assetById.values()) {
+  const s = a as { id: string; kind: string; path: string; params?: { variants?: number; seconds_each?: number } };
+  if (s.kind !== 'sound') continue;
+  const name = s.id.replace(/^sound-/, '');
+  if (name.startsWith('steps-')) {
+    ambience.steps[name.slice(6)] = { url: `/assets/${s.path}`, variants: s.params?.variants ?? 1, seconds: s.params?.seconds_each ?? 0.45 };
+  } else ambience.loops[name] = `/assets/${s.path}`;
+}
 const sound =
-  irAsset && voice ? new SpaceSound(`/assets/${irAsset.path}`, new THREE.Vector3(...voice.position)) : null;
+  irAsset && layout.sounds.length
+    ? new SpaceSound(`/assets/${irAsset.path}`, layout.sounds, ambience, footstepsAt(layout))
+    : null;
 soundButton.hidden = !sound;
 soundButton.addEventListener('click', async () => {
   if (!sound) return;

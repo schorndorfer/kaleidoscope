@@ -198,7 +198,9 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     assert acoustics["impulse_response"] in assets
     # The voice comes first: it's the one the viewer plays.
     assert data["sounds"][0] == {"id": "niche-voice", "position": [-5.5, 1.5, 0.0], "kind": "voice"}
-    assert [s["kind"] for s in data["sounds"][1:]] == ["water"]  # the qanat, in the hammam
+    # Then the qanat in the hammam, then the ambience the architecture implies.
+    kinds = [s["kind"] for s in data["sounds"][1:]]
+    assert kinds[0] == "water" and {"fountain", "lapping", "wind", "birds"} <= set(kinds)
     assert len(acoustics["rt60_eyring_s"]) == len(acoustics["bands_hz"]) == 6
     assert len(data["columns"]) == 12 + 4 and set(data["columns"][0]) == {  # hall, hammam
         "center",
