@@ -179,11 +179,19 @@ const glassLight = new GlassLight(
   // Buildings shading other rooms' windows; ?nobuildings leaves them out (to compare cost).
   query.has('nobuildings') ? [] : (layout.massing ?? []),
 );
-// ?bake=<name>: the roofed rooms' indirect light, path-traced in Blender at several moments
-// (assets/persia/bakes/<name>.json) and blended for the sun, in place of the flat terms.
+// The roofed rooms' indirect light, path-traced in Blender at several moments
+// (assets/persia/bakes/<name>.json) and blended for the sun, in place of the flat terms: the
+// space's own bake (or the one its layout names) when it has been built, ?bake=<name> for
+// another, ?nobake for the flat terms (to compare).
 let baked: BakedLight | null = null;
-if (query.has('bake')) {
-  const bake = await BakedLight.load(`/assets/persia/bakes/${query.get('bake')}`);
+const bakeName = query.get('bake') ?? layout.bake ?? layout.id;
+const bake = query.has('nobake')
+  ? null
+  : await BakedLight.load(`/assets/persia/bakes/${bakeName}`).catch(() => {
+      console.info(`no baked light for ${bakeName}: the flat terms light it`);
+      return null;
+    });
+if (bake) {
   const rooms = bake.meta.rooms.flatMap((grid) => {
     const index = layout.rooms.findIndex((r) => r.id === grid.id);
     if (index < 0) {

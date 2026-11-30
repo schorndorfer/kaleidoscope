@@ -72,7 +72,9 @@ export class BakedLight {
 
   /** Load the manifest `<url>.json` and every bake it lists (float16 RGB). */
   static async load(url: string): Promise<BakedLight> {
-    const meta = (await (await fetch(`${url}.json`)).json()) as BakeMeta;
+    const res = await fetch(`${url}.json`);
+    if (!res.ok) throw new Error(`no bake at ${url}`);
+    const meta = (await res.json()) as BakeMeta;
     const dir = url.slice(0, url.lastIndexOf('/') + 1);
     const files = [...meta.bakes.map((b) => b.file), meta.sky];
     const sources = await Promise.all(

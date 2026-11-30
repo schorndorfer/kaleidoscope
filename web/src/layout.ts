@@ -107,6 +107,7 @@ export interface LayoutJSON {
   };
   walkable: Walkable[];
   walkable_open?: Walkable[]; // the walkable area once every shut door is open
+  bake?: string; // whose baked light to use (assets/persia/bakes/), if not its own id
   views: ViewJSON[];
   massing?: Solid[]; // building mass, for shadows cast from outside a room
   puzzle?: PuzzleJSON; // the first playable (puzzle.ts)

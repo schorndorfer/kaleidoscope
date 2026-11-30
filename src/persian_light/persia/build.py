@@ -491,6 +491,9 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
     data = layout.to_json()
     data["acoustics"] = connected["acoustics"]
     data["puzzle"] = fp.puzzle_json(layout)
+    # Its rooms are the connected spaces', so their baked light is too (blender/bake_bounce.py
+    # bakes the connected spaces; the viewer loads a space's own bake by default).
+    data["bake"] = _layout().id
     rel = f"layouts/{layout.id}.json"
     (out_dir / rel).write_text(json.dumps(data, indent=2) + "\n")
     return [*assets, {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
