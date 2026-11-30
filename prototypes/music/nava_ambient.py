@@ -3,7 +3,8 @@ gliding between long notes, and sparse santur strokes ringing into a long haze. 
 and the same complex's acoustics as nava.py, with space instead of melody.
 
     uv run python prototypes/music/nava_ambient.py \\
-        --ir web/public/assets/persia/acoustics/nasir-al-mulk-ir.wav --out nava-ambient.wav
+        --ir web/public/assets/persia/acoustics/nasir-al-mulk-ir.wav --out nava-ambient.wav \\
+        [--shots 2,4,6,8,9 --cuts 9,16,23,30,36]  # just some of the tour's shots
 
 The scale (to check in the expert review, docs/references.md) is nava.py's: on G, G, A, B♭,
 C, D, E-koron (~850 cents), F. Each shot of the tour gets a pair of drone notes, a few ney
@@ -123,13 +124,13 @@ def ney(degree: int, seconds: float, level: float, from_degree: int | None, rng)
     return (tone * 0.8 + breath * 0.35) * env * level * 0.22
 
 
-def render(cuts: list[float], seed: int = 11) -> np.ndarray:
+def render(cuts: list[float], shots: list[dict] = SHOTS, seed: int = 11) -> np.ndarray:
     rng = np.random.default_rng(seed)
     total = int((cuts[-1] + 6) * SR)
     out = np.zeros(total)
     starts = [0.0, *cuts[:-1]]
     last = None
-    for shot, start, end in zip(SHOTS, starts, cuts, strict=True):
+    for shot, start, end in zip(shots, starts, cuts, strict=True):
         length = end - start
         out += pad(shot["drone"], start, end, total, shot["level"], rng)
         for degree, at, seconds in shot["ney"]:
@@ -176,9 +177,11 @@ def main() -> None:
     ap.add_argument("--ir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--cuts", default="7,13,22,28,35,41,48,54,61,67,74,81")
+    ap.add_argument("--shots", help="score only these tour shots (indices), e.g. 2,4,6,8,9")
     args = ap.parse_args()
     cuts = [float(c) for c in args.cuts.split(",")]
-    stereo = haze(reverb(render(cuts), args.ir, wet=0.5))
+    shots = [SHOTS[int(i)] for i in args.shots.split(",")] if args.shots else SHOTS
+    stereo = haze(reverb(render(cuts, shots), args.ir, wet=0.5))
     total = int(cuts[-1] * SR)
     stereo = stereo[:total]
     fade = np.ones(total)
