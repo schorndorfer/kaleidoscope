@@ -11,7 +11,9 @@
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
 # long, --shot <png> saves a frame and quits, --clean shows only the time (for recordings).
 # --tour <file> plays a list of shots (godot/tours/), each a view, an hour and a camera move,
-# captioned with the place and time, and quits at the end: record it with --write-movie.
+# captioned with the place and time, and quits at the end. --frames_dir <dir> records it: each
+# frame drawn and saved here, so it works with the window hidden (Godot's --write-movie keeps
+# the last image once macOS stops drawing a window that isn't visible). Use with --fixed-fps.
 extends Node3D
 
 const Space = preload("res://space.gd")
@@ -40,6 +42,7 @@ var tour := []  # --tour: the shots
 var shot := -1  # the shot playing
 var shot_time := 0.0
 var caption := ""  # the place, before the time
+var saved := 0  # --frames: frames written
 
 
 func _ready() -> void:
@@ -100,6 +103,8 @@ func _process(delta: float) -> void:
 	frames += 1
 	if not tour.is_empty():
 		_play_tour(delta)
+		if args.has("frames_dir"):
+			_save_frame()
 		return
 	# Held keys sweep; P plays the day (from dawn again after dusk).
 	var held := 0.0
@@ -184,4 +189,12 @@ func _play_tour(delta: float) -> void:
 	walker._place()
 	hour += float(s.get("hours", 0.0)) / float(s["seconds"]) * delta
 	_update_sun()
+
+
+# Draw this frame now (whether or not the window can be seen) and save it as the next PNG.
+func _save_frame() -> void:
+	RenderingServer.force_draw(false)
+	var image := get_viewport().get_texture().get_image()
+	image.save_png(args["frames_dir"].path_join("frame%06d.png" % saved))
+	saved += 1
 

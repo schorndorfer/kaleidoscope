@@ -12,9 +12,9 @@ nothing is imported or copied into this folder.
 - **Render a still view** (for comparisons with Cycles and the web):
   `Godot --path godot --script render.gd -- --glb … --layout … --view glass --hour 8 --day 172 --out view.png [--bake nasir-al-mulk] [--exposure -2] [--native] [--fps]`.
 
-- **Record a tour:** `godot/tours/nasir-al-mulk.json` lists shots (a view, an hour, a camera move, an exposure). Set the window size in a temporary `godot/override.cfg` (`[display]` `window/size/viewport_width=1280`, `viewport_height=720`), then
-  `Godot --path godot --always-on-top --fixed-fps 30 --write-movie frames/frame.png -- --tour $PWD/godot/tours/nasir-al-mulk.json --clean`
-  (`--always-on-top`, or macOS stops drawing a window that falls behind and the frames freeze). Encode the PNGs with any tool (ffmpeg, or AVFoundation).
+- **Record a tour:** `godot/tours/nasir-al-mulk.json` lists shots (a view, an hour, a camera move, an exposure). Set the window size in a temporary `godot/override.cfg` (`[display]` `window/size/viewport_width=1280`, `viewport_height=720`; it's ignored by git), then
+  `Godot --path godot --fixed-fps 30 -- --tour $PWD/godot/tours/nasir-al-mulk.json --clean --frames_dir <dir>`
+  writes one PNG a frame, each drawn on purpose, so it works with the window hidden (Godot's own `--write-movie` keeps saving the last image once macOS stops drawing a window that isn't visible). Encode the PNGs with any tool (ffmpeg, or AVFoundation).
 
 | File | What it does |
 |---|---|
