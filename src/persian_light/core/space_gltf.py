@@ -46,6 +46,11 @@ MATERIAL_COLORS: dict[str, str] = {
 BED_SINK = 0.03  # the planting sits this far below the top of its kerb
 KERB_WIDTH = 0.15
 GLASS_OFFSET = 0.02  # m in front of the wall, as in the viewer
+# Walls stand this far inside their room. Two rooms sharing a wall would otherwise put two
+# surfaces in one plane, back to back, and a path tracer shading a point on one hits the
+# other at no distance: every shadow ray blocked, the wall black (Cycles drew the Glass
+# Hall's window wall black). Far below anything visible; far above a ray's offset.
+WALL_INSET = 0.01  # m
 CARPET_LIFT = 0.012  # m above the floor
 
 
@@ -220,7 +225,7 @@ def _add_room(scene: trimesh.Scene, room: Room) -> None:
         holes = [Polygon(ring) for o in room.openings.get(i, ()) for ring in o.outlines]
         if holes:
             shape = shape.difference(unary_union(holes))
-        wall = _on_plane(shape, plane)
+        wall = _on_plane(shape, plane, WALL_INSET)
         wall.visual = _plain(room.materials["walls"])
         scene.add_geometry(wall, node_name=f"{room.id}/wall-{i}", geom_name=f"{room.id}/wall-{i}")
 
@@ -262,10 +267,13 @@ def _flat(shape: Polygon | MultiPolygon, y: float) -> trimesh.Trimesh:
     return _facing(v, f, (0, 1, 0))
 
 
-def _on_plane(shape: Polygon | MultiPolygon, plane: WallPlane) -> trimesh.Trimesh:
-    """A wall's 2D shape placed on its plane, facing into the room."""
+def _on_plane(
+    shape: Polygon | MultiPolygon, plane: WallPlane, inset: float = 0.0
+) -> trimesh.Trimesh:
+    """A wall's 2D shape placed on its plane, facing into the room, ``inset`` into it."""
     v2, f = _triangles(shape)
     o, u, vv = (np.asarray(a) for a in (plane.origin, plane.u, plane.v))
+    o = o + inset * np.asarray(plane.normal)
     v = o + np.outer(v2[:, 0], u) + np.outer(v2[:, 1], vv)
     return _facing(v, f, plane.normal)
 

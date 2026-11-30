@@ -8,7 +8,7 @@ from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
 from persian_light.core.gltf import with_vertex_color_material
-from persian_light.core.space_gltf import space_scene
+from persian_light.core.space_gltf import WALL_INSET, space_scene
 from persian_light.persia.columns import ColumnSpec, build_column
 from persian_light.persia.glass_hall import (
     HALL_BAYS,
@@ -87,7 +87,12 @@ def test_surfaces_face_into_the_room(gltf, hall):
     floor = scene.geometry["hall/floor"]
     assert np.all(floor.face_normals[:, 1] > 0.99)  # up
     east = scene.geometry["hall/wall-1"]
-    assert np.allclose(east.face_normals, hall.room("hall").wall_plane(1).normal, atol=1e-9)
+    plane = hall.room("hall").wall_plane(1)
+    assert np.allclose(east.face_normals, plane.normal, atol=1e-9)
+    # A hair inside the room, so a neighbour's wall in the same plane never coincides with it
+    # (a path tracer would shade both black).
+    depth = (east.vertices - np.asarray(plane.origin)) @ np.asarray(plane.normal)
+    assert np.allclose(depth, WALL_INSET)
 
 
 def test_materials_are_sane(gltf):

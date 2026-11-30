@@ -56,3 +56,6 @@ The Blender reference took an hour or two. The bake took about the same: a scrip
 
 ## After the decision: Godot (milestone 2.1)
 The question the spike left for Godot is answered: Godot's own lighting colours nothing (white patches, like Lumen), but with its shadow maps doing the occlusion, a small shader that only tints the sun by the glass gives the coloured patches, and the Blender probes load as on the web. 6.9 ms a frame at 1180 × 888 (Unreal: 21 ms). [`godot-glass-view.jpg`](godot-glass-view.jpg): Godot's own lighting, Godot with the shader and probes, the web, Cycles. Details in the decisions log ("Godot spike").
+
+**A correction (29 Nov):** the Cycles references above showed the hall's window wall black. That was an artifact of two rooms' walls sharing a plane in the exported glTF, since fixed (walls now stand 1 cm inside their room). Redone, Cycles lights that wall from the sunlit floor, and the three renderers agree within about 1.2–1.4×: [`three-renderers-agree.jpg`](three-renderers-agree.jpg). The coloured-light finding is unaffected.
+
