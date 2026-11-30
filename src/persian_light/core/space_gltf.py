@@ -132,9 +132,13 @@ def space_scene(
                 matrix=transform,
             )
         else:
-            hw, hl = carpet.width / 2, carpet.length / 2
+            # The quad covers the image at the carpet's scale: an image taller than the
+            # carpet (its fringes, transparent between the threads) reaches past its ends.
+            hw = carpet.width / 2
+            hl = max(carpet.length, carpet.width * image.height / image.width) / 2
             corners = [(-hw, 0.0, hl), (hw, 0.0, hl), (hw, 0.0, -hl), (-hw, 0.0, -hl)]
-            quad = _textured_quad(corners, image, carpet.asset, up=(0, 1, 0))
+            masked = image.mode == "RGBA"
+            quad = _textured_quad(corners, image, carpet.asset, up=(0, 1, 0), alpha_mask=masked)
             scene.add_geometry(quad, node_name=f"carpet-{i}", geom_name=name, transform=transform)
 
     for i, pool in enumerate(layout.pools):

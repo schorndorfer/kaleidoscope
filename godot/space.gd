@@ -159,6 +159,9 @@ static func light_through_glass(
 			if mat.albedo_texture:
 				sm.set_shader_parameter("albedo_texture", mat.albedo_texture)
 			sm.set_shader_parameter("use_vertex_color", mat.vertex_color_use_as_albedo)
+			sm.set_shader_parameter(
+				"alpha_cut", mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			)
 			if mat.resource_name == "water":
 				sm.set_shader_parameter("roughness", WATER_ROUGHNESS)
 			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):

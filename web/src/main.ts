@@ -419,9 +419,15 @@ for (const [id, carpets] of carpetsByAsset) {
   loader.load(`/assets/${asset.path}`, (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.getMaxAnisotropy(); // carpets are mostly seen at a slant
+    // The plane covers the image at the carpet's scale: the image is taller than the carpet
+    // by its fringes, which are cut where the texture is transparent between the threads.
     const { width, length } = carpets[0];
-    const geometry = new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2);
+    const img = tex.image as { width: number; height: number };
+    const span = Math.max(length, (width * img.height) / img.width);
+    const geometry = new THREE.PlaneGeometry(width, span).rotateX(-Math.PI / 2);
     const material = glassLight.material(texture(tex).rgb);
+    material.opacityNode = texture(tex).a;
+    material.alphaTest = 0.5;
     const rugs = new THREE.InstancedMesh(geometry, material, carpets.length);
     const m = new THREE.Matrix4();
     carpets.forEach((c, i) => rugs.setMatrixAt(i, m.makeTranslation(c.center[0], CARPET_LIFT, c.center[1])));

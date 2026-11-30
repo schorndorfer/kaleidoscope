@@ -17,6 +17,7 @@ render_mode diffuse_lambert, specular_disabled;
 
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool alpha_cut = false; // a glTF MASK material (a carpet's fringe): cut where alpha < 0.5
 uniform bool use_texture = false;
 uniform bool use_vertex_color = false;
 uniform float roughness = 0.9; // matte, but water and polished floors (space.gd) reflect
@@ -100,6 +101,8 @@ void fragment() {
 	if (use_texture) a *= texture(albedo_texture, UV);
 	if (use_vertex_color) a *= COLOR;
 	ALBEDO = a.rgb;
+	ALPHA = alpha_cut ? a.a : 1.0;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = roughness;
 	vec3 N = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 bounce = indirect(world_pos, N);

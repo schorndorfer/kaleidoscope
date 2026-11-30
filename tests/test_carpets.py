@@ -69,3 +69,31 @@ def test_central_aisle_has_one_design_and_side_aisles_alternate():
     sides = [c.asset for c in layout.carpets if c.center[0] != pytest.approx(centre_x)]
     assert centre == {"a"} and set(sides) == {"b", "c"}
     assert hall_carpet_size(HALL_BAYS) == (layout.carpets[0].width, layout.carpets[0].length)
+
+
+def test_finish_adds_fringes_beyond_the_ends_and_keeps_the_design():
+    from persian_light.persia.carpets import FRINGE, finish_carpet
+
+    design = CarpetDesign("isfahan", 2.0, 3.0, px_per_m=100)
+    body = render_carpet(design)
+    done = finish_carpet(body, design)
+    f = round(FRINGE * 100)
+    assert done.mode == "RGBA" and done.size == (200, 300 + 2 * f)
+    a = np.asarray(done)
+    # The body is opaque and still the design (the pile and wear change it only a little).
+    assert (a[f : f + 300, :, 3] == 255).all()
+    assert np.abs(a[f : f + 300, :, :3].astype(float) - np.asarray(body)).mean() < 12
+    # Each fringe: threads with transparent gaps between them, at both ends.
+    for rows in (a[: f // 2], a[-f // 2 :]):
+        coverage = (rows[..., 3] > 0).mean()
+        assert 0.3 < coverage < 0.8
+
+
+def test_finish_is_the_same_every_build():
+    from persian_light.persia.carpets import finish_carpet
+
+    design = CarpetDesign("tabriz", 2.0, 3.0, px_per_m=100)
+    body = render_carpet(design)
+    assert np.array_equal(
+        np.asarray(finish_carpet(body, design)), np.asarray(finish_carpet(body, design))
+    )

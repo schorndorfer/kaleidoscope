@@ -59,7 +59,7 @@ class CarpetDesign:
     palette: str
     width: float  # metres
     length: float
-    px_per_m: int = 256
+    px_per_m: int = 320
     abrash: float = 0.05  # strength of the colour banding; 0 for none
     field: str = "herati"  # the field's pattern: "herati", or "stars" (the first version's)
     herati_unit: float = 0.26  # metres between herati centres
@@ -624,3 +624,79 @@ def palette_rgb(name: str) -> dict[str, tuple[int, int, int]]:
     """Palette colours as RGB, for tests and tools."""
     p = CARPET_PALETTES[name]
     return {k: hex_to_rgb(getattr(p, k)) for k in p.__dataclass_fields__}
+
+
+# --------------------------------------------------------------------------- the finish
+
+FRINGE = 0.07  # metres of fringe beyond each end
+KILIM = 0.012  # the flat-woven band between the pile and the fringe
+FRINGE_PITCH = 0.006  # metres between fringe threads
+WARP = "#e8dcc4"  # undyed wool: the foundation and the fringe
+
+
+def finish_carpet(img: Image.Image, design: CarpetDesign) -> Image.Image:
+    """A rendered design made into a carpet: the pile (outlines softened as knotted wool
+    softens them, a fibre grain along the warp, faint row-to-row variation), wear where feet
+    go (paler, greyer pile and the pale warp showing through, mostly down the middle), and a
+    fringe at each end (a flat-woven band, then knotted warp threads of uneven length).
+
+    Returns RGBA, taller than the design by the fringe at each end (``FRINGE`` metres), with
+    the gaps between fringe threads transparent. Seeded from the design: the same every
+    build."""
+    from zlib import crc32
+
+    from PIL import ImageFilter
+
+    from persian_light.core.materials import periodic_noise
+
+    rng = np.random.default_rng(
+        crc32(f"finish|{design.palette}|{design.width}|{design.length}".encode())
+    )
+    k = design.px_per_m
+    w, h = img.size
+    soft = np.asarray(img.filter(ImageFilter.GaussianBlur(0.0012 * k))).astype(float)
+
+    # Pile: fine grain stretched along the warp (the image's y), and rows of knots a shade
+    # apart (each row beaten down a little differently).
+    grain = rng.normal(0, 1, (h // 3 + 1, w))
+    grain = np.repeat(grain, 3, axis=0)[:h]
+    rows = np.repeat(rng.normal(0, 1, h)[:, None], w, axis=1)
+    pile = 1 + 0.035 * grain + 0.012 * rows
+
+    # Wear: soft patches, likeliest along the carpet's middle (where people walk and kneel).
+    n = max(w, h)
+    patches = periodic_noise(n, k * 0.18, rng)[:h, :w]
+    x = (np.arange(w) - w / 2) / (w / 2)
+    lane = np.exp(-((x / 0.45) ** 2))[None, :]
+    worn = np.clip((patches * 0.8 + lane * 0.5 - 0.5) / 0.6, 0, 1) ** 1.5 * 0.6
+    grey = soft.mean(axis=2, keepdims=True)
+    faded = soft * 0.78 + grey * 0.14 + 255 * 0.05  # flattened: a little paler and duller
+    warp_rgb = np.array(hex_to_rgb(WARP), dtype=float)
+    threads = (np.arange(w) % max(2, round(0.004 * k)) == 0)[None, :, None]  # the warp, every 4 mm
+    faded = np.where(threads & (worn[..., None] > 0.4), faded * 0.6 + warp_rgb * 0.4, faded)
+    rgb = soft * (1 - worn[..., None]) + faded * worn[..., None]
+    rgb *= pile[..., None]
+
+    # Fringe: the design plus FRINGE at each end, transparent but for the threads.
+    f = round(FRINGE * k)
+    band = max(1, round(KILIM * k))
+    out = np.zeros((h + 2 * f, w, 4), dtype=float)
+    out[f : f + h, :, :3] = rgb
+    out[f : f + h, :, 3] = 255
+    pitch = max(2, round(FRINGE_PITCH * k))
+    thread_w = max(1, round(pitch * 0.55))
+    for end in (0, 1):
+        # The flat-woven band: the warp colour, with weft rows across it.
+        y0, y1 = (f - band, f) if end == 0 else (f + h, f + h + band)
+        out[y0:y1, :, :3] = warp_rgb * (0.9 + 0.1 * (np.arange(y1 - y0)[:, None, None] % 2))
+        out[y0:y1, :, 3] = 255
+        for x0 in range(0, w, pitch):
+            length = round((f - band) * rng.uniform(0.75, 1.0))
+            shade = warp_rgb * rng.uniform(0.85, 1.02)
+            if end == 0:
+                ys = slice(f - band - length, f - band)
+            else:
+                ys = slice(f + h + band, f + h + band + length)
+            out[ys, x0 : x0 + thread_w, :3] = shade
+            out[ys, x0 : x0 + thread_w, 3] = 255
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")

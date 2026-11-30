@@ -19,7 +19,12 @@ from persian_light.core.space_gltf import space_scene, write_space_glb
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
 from persian_light.persia import first_playable as fp
-from persian_light.persia.carpets import CARPET_PALETTES, CarpetDesign, render_carpet
+from persian_light.persia.carpets import (
+    CARPET_PALETTES,
+    CarpetDesign,
+    finish_carpet,
+    render_carpet,
+)
 from persian_light.persia.columns import ColumnSpec, build_column
 from persian_light.persia.courtyard import (
     COURT_BED_ASSET,
@@ -369,7 +374,7 @@ def _build_carpets(out_dir: Path) -> list[dict[str, Any]]:
     for asset_id, palette in zip(CARPET_IDS, CARPET_PALETTES, strict=True):
         design = CarpetDesign(palette, width, length)
         rel = f"carpets/{asset_id}.png"
-        render_carpet(design).save(out_dir / rel, optimize=True)
+        finish_carpet(render_carpet(design), design).save(out_dir / rel, optimize=True)
         assets.append({"id": asset_id, "kind": "carpet", "path": rel, "params": asdict(design)})
     return assets
 

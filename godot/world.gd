@@ -86,6 +86,9 @@ func _ready() -> void:
 	# The view to start at: asked for, or the one the hub's gate leads to.
 	var start: String = args.get("view", Engine.get_meta("start_view", "glass"))
 	var view: Dictionary = views.get(start, layout["views"][0])
+	# Or any camera: --eye x,y,z --target x,y,z (metres), for close-up checks.
+	if args.has("eye") and args.has("target"):
+		view = {"eye": _xyz(args["eye"]), "target": _xyz(args["target"])}
 	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
 	walker.current = true
 	if args.has("tour"):
@@ -222,3 +225,7 @@ func _high_quality() -> void:
 			env.glow_bloom = 0.05
 			env.glow_hdr_threshold = 1.2
 
+
+
+func _xyz(text: String) -> Array:
+	return Array(text.split(",")).map(func(s): return float(s))
