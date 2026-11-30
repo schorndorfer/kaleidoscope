@@ -358,3 +358,9 @@ The glass was drawn unlit, each pane one brightness, so it glowed evenly. Now it
 - v0.1 "The Glass Hall": https://claude.ai/artifact/X1cj4wYwnnowyBJTqBY8pd (source in `prototypes/glass-hall/`)
   - Three south-facing pointed-arch windows; glass generated live with Hankin's polygons-in-contact (8/12/6-fold), contact-angle slider, Shiraz/Isfahan/Kashan palettes.
   - Exact sun-through-glass lighting on floor/walls via a per-fragment ray to the window plane; optional volumetric light shafts.
+
+## Carpets: curvilinear motifs and a herati field (pl-73x.1, pl-73x.2)
+
+30 Nov 2026. The owner asked for the Glass Hall's carpets to read as rich Persian carpets (pl-73x). First the vocabulary, `persia/motifs.py`: Bézier curves, logarithmic spirals and tapered stems, and on them a leaf, a rosette, the *shah abbasi* palmette (three nested scalloped fans with a crown, heart and calyx leaves; a first version built from petals round an upright body read wrong), the *islimi* split-leaf and a scrolling vine with alternating leaves. Shapes are geometry in metres tagged by role, so carpets colour them by role (sheet: `docs/carpets/motifs.png`).
+
+Then the field (`carpets.py`, `field="herati"`, the default): a lattice of diamonds in thin stems round rosettes, a leaf toward each side, a palmette where diamonds meet, a small rosette in each gap, every 26 cm, centred on the carpet and clipped to the field (`docs/carpets/herati.png`). It must keep the carpet mirror-symmetric both ways, as a woven carpet is; the first draft's pinwheel of leaves and palmettes all facing one way broke that (the existing symmetry test caught it), so leaves lie on the diagonals and palmettes point away from the centre lines. The star field stays as `field="stars"`. Carpets are now 256 px/m (from 160). Next: the medallion and corners (pl-73x.3), the borders (pl-73x.4).

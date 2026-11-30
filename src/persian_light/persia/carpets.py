@@ -22,6 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from persian_light.core.geometry import regular_polygon
+from persian_light.persia import motifs
 from persian_light.persia.hankin import hankin
 from persian_light.persia.palettes import hex_to_rgb
 
@@ -58,8 +59,10 @@ class CarpetDesign:
     palette: str
     width: float  # metres
     length: float
-    px_per_m: int = 160
+    px_per_m: int = 256
     abrash: float = 0.05  # strength of the colour banding; 0 for none
+    field: str = "herati"  # the field's pattern: "herati", or "stars" (the first version's)
+    herati_unit: float = 0.26  # metres between herati centres
 
     @property
     def size_px(self) -> tuple[int, int]:
@@ -131,8 +134,21 @@ def render_carpet(design: CarpetDesign, supersample: int = 2) -> Image.Image:
                 d = (ax + t2 * (bx - ax), ay + t2 * (by - ay))
                 draw.polygon(px(regular_polygon(d, 4, BORDER * 0.14)), fill=p.guard)
 
-    # Field: a quiet lattice of small four-pointed stars.
     fw, fl = W - 2 * f0, L - 2 * f0
+    if design.field == "herati":
+        _herati_field(img, design, p, (f0, f0, W - f0, L - f0), s)
+    else:
+        _star_field(draw, p, f0, fw, fl, px)
+    _corners_and_medallion(img, draw, design, p, f0, fw, fl, s, px)
+
+    img = img.resize((w, h), Image.Resampling.LANCZOS)
+    if design.abrash > 0:
+        img = _abrash(img, design)
+    return img
+
+
+def _star_field(draw, p: CarpetPalette, f0: float, fw: float, fl: float, px) -> None:
+    """The first version's field: a quiet lattice of small four-pointed stars."""
     step = 0.3
     nx, ny = max(1, round(fw / step)), max(1, round(fl / step))
     for i in range(nx):
@@ -144,6 +160,80 @@ def render_carpet(design: CarpetDesign, supersample: int = 2) -> Image.Image:
                 fill=p.accent if (min(i, nx - 1 - i) + min(j, ny - 1 - j)) % 2 else p.guard,
             )
 
+
+def herati_unit(centre: tuple[float, float], u: float) -> list[motifs.Shape]:
+    """One herati: a rosette in a diamond whose points lie u/2 from the centre, four long
+    leaves toward the diamond's sides, and the diamond's sides as thin stems."""
+    cx, cy = centre
+    shapes = motifs.rosette(centre, u * 0.16, petals=8, heart=0.4)
+    points = [(cx + u / 2, cy), (cx, cy + u / 2), (cx - u / 2, cy), (cx, cy - u / 2)]
+    for k in range(4):
+        a, b = np.asarray(points[k]), np.asarray(points[(k + 1) % 4])
+        mid = (a + b) / 2
+        inward = (np.asarray(centre) - mid) * 0.12
+        stem = motifs.bezier(
+            tuple(a),
+            tuple(a + (b - a) * 0.33 + inward),
+            tuple(a + (b - a) * 0.66 + inward),
+            tuple(b),
+            24,
+        )
+        shapes.append(motifs.Shape(motifs.thicken(stem, u * 0.022, u * 0.022), "stem"))
+        # A leaf toward this side's middle (on the diagonal), so the unit is mirror-symmetric
+        # both ways (a carpet is woven mirrored from its centre lines).
+        c = np.asarray(centre)
+        shapes.append(motifs.leaf(tuple(c + (mid - c) * 0.3), tuple(c + (mid - c) * 0.9), u * 0.09))
+    return shapes
+
+
+def _herati_field(img: Image.Image, design: CarpetDesign, p: CarpetPalette, box, s: float) -> None:
+    """The field as a herati lattice centred on the carpet: diamonds round rosettes, small
+    palmettes where neighbouring diamonds meet, rosettes in the gaps; clipped to the field."""
+    x0, y0, x1, y1 = box
+    u = design.herati_unit
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    nx, ny = math.ceil((x1 - x0) / u / 2) + 1, math.ceil((y1 - y0) / u / 2) + 1
+    layer = img.copy()
+    draw = ImageDraw.Draw(layer)
+    colours = {
+        "petal": p.medallion,
+        "heart": p.star,
+        "stem": p.accent,
+        "leaf": p.accent,
+        "body": p.border,
+        "inner": p.medallion,
+        "crown": p.medallion,
+    }
+
+    def fill(shapes: list[motifs.Shape]) -> None:
+        for sh in shapes:
+            pts = [(x * s, y * s) for x, y in sh.polygon.exterior.coords]
+            draw.polygon(pts, fill=colours.get(sh.role, p.accent), outline=p.outline)
+
+    for i in range(-nx, nx + 1):
+        for j in range(-ny, ny + 1):
+            c = (cx + i * u, cy + j * u)
+            fill(herati_unit(c, u))
+            # Where this diamond meets its right and lower neighbours: a palmette each, and a
+            # small rosette in the gap between four diamonds.
+            # Each palmette points away from the carpet's centre lines, keeping the mirror.
+            right, below = (c[0] + u / 2, c[1]), (c[0], c[1] + u / 2)
+            fill(
+                motifs.palmette(
+                    right, u * 0.24, lobes=5, turn=-math.pi / 2 if right[0] > cx else math.pi / 2
+                )
+            )
+            fill(motifs.palmette(below, u * 0.24, lobes=5, turn=0.0 if below[1] > cy else math.pi))
+            fill(motifs.rosette((c[0] + u / 2, c[1] + u / 2), u * 0.09, petals=6))
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).rectangle([x0 * s, y0 * s, x1 * s, y1 * s], fill=255)
+    img.paste(layer, mask=mask)
+
+
+def _corners_and_medallion(
+    img, draw, design: CarpetDesign, p: CarpetPalette, f0, fw, fl, s, px
+) -> None:
+    W, L = design.width, design.length
     # Corner quarter-medallions (lachak), clipped to the field by drawing them on a layer.
     cx, cy = W / 2, L / 2
     corner = Image.new("L", img.size, 0)
@@ -166,11 +256,6 @@ def render_carpet(design: CarpetDesign, supersample: int = 2) -> Image.Image:
     draw.polygon(px(star8((cx, cy), mr * 0.86)), fill=p.star)
     draw.polygon(px(star8((cx, cy), mr * 0.42, 60)), fill=p.guard)
     draw.polygon(px(regular_polygon((cx, cy), 8, mr * 0.14, math.pi / 8)), fill=p.field)
-
-    img = img.resize((w, h), Image.Resampling.LANCZOS)
-    if design.abrash > 0:
-        img = _abrash(img, design)
-    return img
 
 
 def _abrash(img: Image.Image, design: CarpetDesign) -> Image.Image:

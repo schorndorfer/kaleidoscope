@@ -52,6 +52,7 @@ Reference photos are for study only and are never shipped (see the plan's licens
 ### Carpets
 - **General**: the lachak-toranj ("corners and medallion") layout of Kashan, Isfahan and Tabriz carpets.
 - **Ours**: the designs and palettes; the eight-fold star in the medallion is the glass's geometry, not a carpet motif we've sourced.
+- **General** (the motifs the carpets are being rebuilt from, `persia/motifs.py`, pl-73x): the scrolling *islimi* vine with leaves and buds; the *shah abbasi* palmette (a fan-shaped bloom in layers, here three nested scalloped fans with a crown and calyx leaves); the rosette; the *islimi* split-leaf arabesque. Common across Safavid and later carpets of Isfahan, Kashan and Tabriz; our drawings are simplified geometric constructions of the general forms, not copies of any carpet. To check in the expert review (pl-pqa), with the names.
 
 ## Geometry
 
