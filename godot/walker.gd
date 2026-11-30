@@ -64,7 +64,11 @@ func walk(ahead: float, side: float, delta: float, hurry: bool = false) -> void:
 	var speed := WALK_SPEED * (RUN_FACTOR if hurry else 1.0)
 	var forward := Vector2(-sin(yaw), -cos(yaw))
 	var right := Vector2(cos(yaw), -sin(yaw))
-	var step := (forward * ahead + right * side).normalized() * speed * delta
+	# Full speed for keys (±1); fractions (a tour's slow walk) slower. Diagonals no faster.
+	var dir := forward * ahead + right * side
+	if dir.length() > 1.0:
+		dir = dir.normalized()
+	var step := dir * speed * delta
 	var x := feet.x
 	var z := feet.z
 	if inside(x + step.x, z + step.y):

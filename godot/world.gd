@@ -9,7 +9,9 @@
 # follow (Space.set_sun).
 #
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
-# long, --shot <png> saves a frame and quits.
+# long, --shot <png> saves a frame and quits, --clean shows only the time (for recordings).
+# --tour <file> plays a list of shots (godot/tours/), each a view, an hour and a camera move,
+# captioned with the place and time, and quits at the end: record it with --write-movie.
 extends Node3D
 
 const Space = preload("res://space.gd")
@@ -28,10 +30,16 @@ var frames := 0
 var hour := 9.0
 var day := 172.0
 var playing := false
+var played := 0.0  # seconds of --play so far
 var sun: DirectionalLight3D
 var lit := {}  # Space.light_through_glass's materials and bakes
 var label: Label
 var shown := ""  # the hour and day last given to the sun
+var views := {}  # the layout's views by id
+var tour := []  # --tour: the shots
+var shot := -1  # the shot playing
+var shot_time := 0.0
+var caption := ""  # the place, before the time
 
 
 func _ready() -> void:
@@ -67,12 +75,14 @@ func _ready() -> void:
 	walker.near = 0.1
 	add_child(walker)
 	walker.setup(layout)
-	var view: Dictionary = layout["views"][0]
 	for v in layout["views"]:
-		if v["id"] == args.get("view", "glass"):
-			view = v
+		views[v["id"]] = v
+	var view: Dictionary = views.get(args.get("view", "glass"), layout["views"][0])
 	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
 	walker.current = true
+	if args.has("tour"):
+		tour = JSON.parse_string(FileAccess.get_file_as_string(args["tour"]))["shots"]
+		_start_shot(0)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -88,6 +98,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	frames += 1
+	if not tour.is_empty():
+		_play_tour(delta)
+		return
 	# Held keys sweep; P plays the day (from dawn again after dusk).
 	var held := 0.0
 	held += float(Input.is_key_pressed(KEY_BRACKETRIGHT)) - float(Input.is_key_pressed(KEY_BRACKETLEFT))
@@ -100,7 +113,8 @@ func _process(delta: float) -> void:
 		hour += PLAY_HOURS_PER_SECOND * delta
 		if hour > 19.0:
 			hour = 5.0
-		if args.has("play") and frames * delta > float(args["play"]):
+		played += delta
+		if args.has("play") and played >= float(args["play"]):
 			playing = false
 	hour = clampf(hour, 4.0, 20.0)
 	day = wrapf(day, 1.0, 366.0)
@@ -124,7 +138,9 @@ func _update_sun() -> void:
 	Space.set_sun(sun, lit["materials"], lit["bakes"], Space.sun_direction(hour, int(day)))
 	var h := int(floor(hour))
 	var m := int(round((hour - h) * 60.0)) % 60
-	label.text = "%d:%02d · %s\n[ ] hour   , . date   P play the day   click to look, WASD to walk" % [h, m, _date(int(day))]
+	label.text = caption + "%d:%02d · %s" % [h, m, _date(int(day))]
+	if not args.has("clean"):
+		label.text += "\n[ ] hour   , . date   P play the day   click to look, WASD to walk"
 
 
 static func _date(day_of_year: int) -> String:
@@ -134,4 +150,38 @@ static func _date(day_of_year: int) -> String:
 			return "%d %s" % [d, MONTHS[i]]
 		d -= MONTH_DAYS[i]
 	return "31 December"
+
+
+func _start_shot(i: int) -> void:
+	shot = i
+	shot_time = 0.0
+	var s: Dictionary = tour[i]
+	var view: Dictionary = views[s["view"]]
+	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
+	walker._place()
+	hour = float(s["hour"])
+	day = float(s["day"])
+	caption = "%s   " % s.get("name", view["name"])
+	for child in get_children():  # eyes adapting: each shot its own exposure
+		if child is WorldEnvironment:
+			child.environment.tonemap_exposure = pow(2.0, float(s.get("exposure", args.get("exposure", "0"))))
+	_update_sun()
+
+
+# Advance the tour's shot: its walk or pan, and its sun; on to the next, or quit at the end.
+func _play_tour(delta: float) -> void:
+	var s: Dictionary = tour[shot]
+	shot_time += delta
+	if shot_time >= float(s["seconds"]):
+		if shot + 1 < tour.size():
+			_start_shot(shot + 1)
+		else:
+			get_tree().quit()
+		return
+	walker.yaw += deg_to_rad(float(s.get("pan", 0.0))) * delta
+	walker.pitch += deg_to_rad(float(s.get("tilt", 0.0))) * delta
+	walker.walk(float(s.get("walk", 0.0)), 0.0, delta)
+	walker._place()
+	hour += float(s.get("hours", 0.0)) / float(s["seconds"]) * delta
+	_update_sun()
 
