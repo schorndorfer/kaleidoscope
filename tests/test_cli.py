@@ -26,6 +26,8 @@ def test_build_assets_writes_manifest(tmp_path):
         "texture",
         "shade",  # the hub's shadow lamp
         "sound",  # ambient loops and footsteps (core/ambience.py)
+        "book-page",  # the Book's manuscript pages (persia/manuscript.py)
+        "book-layout",  # where their text goes
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
     assert layouts == ["nasir-al-mulk", "first-playable"]  # the default space comes first

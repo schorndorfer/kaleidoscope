@@ -57,6 +57,7 @@ from persian_light.persia.hammam import (
     render_oculi,
 )
 from persian_light.persia.iwan import build_iwan, dims, iwan_tiles
+from persian_light.persia.manuscript import PageDesign, render_page
 from persian_light.persia.muqarnas import build_mesh
 from persian_light.persia.nasir_al_mulk import DOME, DOME_ASSET, IWAN, IWAN_ASSET, nasir_al_mulk
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
@@ -406,6 +407,36 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
 
 IR_SAMPLE_RATE = 48000
 
+# The Book's pages (pl-eg7): an opening page on the right (a Persian book opens right to left),
+# then text pages for either side of a spread.
+BOOK_PAGES = {
+    "opening-right": PageDesign("opening", "right"),
+    "text-right": PageDesign("text", "right"),
+    "text-left": PageDesign("text", "left"),
+}
+
+
+def _build_book(out_dir: Path) -> list[dict[str, Any]]:
+    """The Book's pages without their text, and where the text goes (pages.json), for the
+    renderer to write the calligraphy in (persia/manuscript.py)."""
+    (out_dir / "book").mkdir(parents=True, exist_ok=True)
+    assets, layout = [], {}
+    for name, design in BOOK_PAGES.items():
+        image, boxes = render_page(design)
+        rel = f"book/page-{name}.png"
+        image.save(out_dir / rel, optimize=True)
+        layout[name] = {
+            "image": rel,
+            "size_m": [design.width, design.height],
+            "boxes": [asdict(b) for b in boxes],
+        }
+        assets.append(
+            {"id": f"book-page-{name}", "kind": "book-page", "path": rel, "params": asdict(design)}
+        )
+    (out_dir / "book" / "pages.json").write_text(json.dumps(layout, indent=1))
+    assets.append({"id": "book-pages", "kind": "book-layout", "path": "book/pages.json"})
+    return assets
+
 
 def _build_ambience(out_dir: Path) -> list[dict[str, Any]]:
     """The synthesized ambient loops and footsteps (core/ambience.py), as WAVs."""
@@ -555,6 +586,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_columns(out_dir)
         + _build_carpets(out_dir)
         + _build_ambience(out_dir)
+        + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
         + (layouts := _build_layouts(out_dir))
         + _build_first_playable(out_dir, _connected_json(out_dir, layouts))
