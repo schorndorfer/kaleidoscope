@@ -6,6 +6,9 @@ extends RefCounted
 
 const SHIRAZ_LATITUDE := 29.6
 const SKY_COLOR := Color(0.45, 0.62, 1.0)
+# The light-shaft haze's density (per metre) when set (>= 0): render.gd's --fog, so stills can
+# be compared with Cycles, which renders without haze. Below 0: the shader's own (0.03).
+static var fog_density := -1.0
 const WATER_ROUGHNESS := 0.03  # still water: nearly a mirror
 const POLISHED_ROUGHNESS := 0.12  # a polished stone floor: soft reflections
 
@@ -24,7 +27,10 @@ static func add_sky(parent: Node, toward_sun: Vector3, exposure: float = 0.0) ->
 	# A uniform sky (a Sky resource, not a flat background colour: with volumetric fog on, a
 	# flat colour came out squared, the sky far too dark).
 	var sky_material := ProceduralSkyMaterial.new()
-	var sky_color := SKY_COLOR * 0.8
+	# SKY_COLOR * 0.8 is the sky's radiance in linear light (as in the shader's sky term and
+	# Cycles' sky); a Color here is read as sRGB, so give it the sRGB encoding of that radiance
+	# (passing it as it was made the sky 0.44 as bright as Cycles').
+	var sky_color := (SKY_COLOR * 0.8).linear_to_srgb()
 	sky_material.sky_top_color = sky_color
 	sky_material.sky_horizon_color = sky_color
 	sky_material.ground_horizon_color = sky_color
@@ -186,6 +192,8 @@ static func light_through_glass(
 		fm.shader = shafts
 		for k in params:
 			fm.set_shader_parameter(k, params[k])
+		if fog_density >= 0.0:
+			fm.set_shader_parameter("density", fog_density)
 		fog.material = fm
 		scene.add_child(fog)
 		materials.append(fm)

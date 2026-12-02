@@ -10,7 +10,7 @@ nothing is imported or copied into this folder.
   `--`: `--space nasir-al-mulk`, `--view glass` (a view id from the layout), `--hour 9`,
   `--day 172`, `--bake <name>` (default: the space's own bake, if built), `--exposure <stops>`.
 - **Render a still view** (for comparisons with Cycles and the web):
-  `Godot --path godot --script render.gd -- --glb … --layout … --view glass --hour 8 --day 172 --out view.png [--bake nasir-al-mulk] [--exposure -2] [--native] [--fps]`.
+  `Godot --path godot --script render.gd -- --glb … --layout … --view glass --hour 8 --day 172 --out view.png [--bake nasir-al-mulk] [--exposure -2] [--fog 0] [--native] [--fps]`. `--fog 0` turns off the light-shaft haze, for comparisons with Cycles (which renders without it).
 
 - **Record a tour:** `godot/tours/nasir-al-mulk.json` lists shots (a view, an hour, a camera move, an exposure). Set the window size in a temporary `godot/override.cfg` (`[display]` `window/size/viewport_width=1280`, `viewport_height=720`; it's ignored by git), then
   `Godot --path godot --fixed-fps 30 -- --tour $PWD/godot/tours/nasir-al-mulk.json --clean --frames_dir <dir>`

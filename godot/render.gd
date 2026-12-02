@@ -1,7 +1,7 @@
 # Render a view of a core-exported space in Godot, for the Godot spike (pl-s35.1).
 #
 #   Godot --path godot --script render.gd -- --glb <space.glb> --layout <layout.json> \
-#       --view glass --hour 8 --day 172 --out /tmp/godot.png [--frames 120] [--bake <name>] [--exposure <stops>] [--native] [--fps]
+#       --view glass --hour 8 --day 172 --out /tmp/godot.png [--frames 120] [--bake <name>] [--exposure <stops>] [--fog <density>] [--native] [--fps]
 #
 # The glTF is loaded at runtime (no editor import), so the core's file is used as is; its
 # axes are Godot's (y up, metres). The sun comes from the same low-precision formula as the
@@ -31,6 +31,7 @@ func _initialize() -> void:
 	var scene := Space.load_space(args["glb"])
 	if not args.has("native"):
 		var assets_dir: String = args["glb"].get_base_dir().get_base_dir().get_base_dir() + "/"
+		Space.fog_density = float(args.get("fog", "-1"))
 		Space.light_through_glass(scene, layout, toward_sun, assets_dir, args.get("bake", ""))
 	root.add_child(scene)
 	var view: Dictionary = {}
