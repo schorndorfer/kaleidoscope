@@ -115,7 +115,19 @@ void fragment() {
 		a.rgb *= 1.0 - grime * clamp(dark + 0.6 * foot, 0.0, 1.0);
 		ALBEDO = a.rgb;
 	}
-	EMISSION = a.rgb * bounce;
+	// Every surface also reflects a little of the room's light, most at grazing angles (Schlick's
+	// Fresnel, damped by roughness as in Lazarov's approximation): the probes' light from the
+	// mirror direction. Without it rough dark surfaces read far too dark against Cycles (a carpet
+	// seen across the floor reflects about as much as it scatters). Glossy surfaces (water,
+	// polished floors) take their reflections from SSR instead, so it fades out on them.
+	vec3 V = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 R = reflect(-V, N);
+	float f0 = 0.04;
+	float grazing = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
+	float fresnel = f0 + (max(1.0 - roughness, f0) - f0) * grazing;
+	float rough = smoothstep(0.3, 0.6, roughness);
+	vec3 sheen = indirect(world_pos, R) * fresnel * rough;
+	EMISSION = a.rgb * bounce * (1.0 - fresnel * rough) + sheen;
 }
 
 void light() {

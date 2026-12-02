@@ -100,6 +100,11 @@ def probe_mesh(grids, spacing: float):
 def bake(obj, scene, passes: set[str], samples: int) -> np.ndarray:
     """Bake diffuse lighting (no surface colour) into the probes' corners; one RGB per face."""
     scene.cycles.samples = samples
+    # Trace light as the reference render does (reference_render.py), so the bake and the
+    # ground truth agree: the windows' glass is alpha-masked, and each layer a path crosses
+    # counts as a transparent bounce (Cycles' default allows 8).
+    scene.cycles.max_bounces = 8
+    scene.cycles.transparent_max_bounces = 16
     bpy.ops.object.bake(type="DIFFUSE", pass_filter=passes, target="VERTEX_COLORS")
     colours = np.empty(len(obj.data.vertices) * 4, np.float32)
     obj.data.color_attributes["light"].data.foreach_get("color", colours)

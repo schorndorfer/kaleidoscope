@@ -129,9 +129,21 @@ def main(argv: list[str]) -> None:
         help="no tone curve (Blender's default is AgX): scene-linear values, to compare with "
         "the viewer's ?tonemap=none",
     )
+    ap.add_argument(
+        "--diffuse-only",
+        action="store_true",
+        help="no specular reflection on any surface, as the viewers draw them (Godot's shader is "
+        "diffuse only): to compare the diffuse light alone",
+    )
     args = ap.parse_args(argv)
 
     scene = load_space(args.glb, args.hour, args.day, args.sun)
+    if args.diffuse_only:
+        for mat in bpy.data.materials:
+            if mat.use_nodes and not mat.name.startswith("glass"):
+                for node in mat.node_tree.nodes:
+                    if node.type == "BSDF_PRINCIPLED":
+                        node.inputs["Specular IOR Level"].default_value = 0.0
 
     # The camera at the layout's view: the viewer's 60° vertical field of view.
     with open(args.layout) as f:
