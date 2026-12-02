@@ -171,3 +171,16 @@ def test_generated_surfaces_tile_seamlessly_at_true_scale(gltf):
     # UVs are metres over the tile's size: a 2 m tile repeats every 2 m.
     span = np.ptp(wall.vertices, axis=0).max()
     assert np.ptp(wall.visual.uv, axis=0).max() == pytest.approx(span / 2.0, rel=0.01)
+
+
+def test_plain_colours_are_written_linear():
+    """glTF's baseColorFactor is linear: a plain material's sRGB colour is converted, as
+    textures and vertex colours are, so flat and textured surfaces match (pl-0md)."""
+    from persian_light.core.space_gltf import MATERIAL_COLORS, _plain
+
+    for name, hexcolor in MATERIAL_COLORS.items():
+        srgb = np.array([int(hexcolor.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)]) / 255
+        expected = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+        factor = np.asarray(_plain(name).material.baseColorFactor, dtype=float)[:3]
+        factor = factor / 255 if factor.max() > 1 else factor
+        assert factor == pytest.approx(expected, abs=1 / 255), name

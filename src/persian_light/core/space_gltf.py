@@ -31,7 +31,12 @@ from PIL import Image
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.ops import unary_union
 
-from persian_light.core.gltf import to_trimesh, to_trimeshes, with_vertex_color_material
+from persian_light.core.gltf import (
+    srgb_to_linear_u8,
+    to_trimesh,
+    to_trimeshes,
+    with_vertex_color_material,
+)
 from persian_light.core.layout import Layout, Room, WallPlane
 from persian_light.core.materials import Tile, paving, plaster
 from persian_light.core.mesh import Mesh
@@ -384,8 +389,11 @@ def _surface(material: str, coords_m: np.ndarray) -> trimesh.visual.TextureVisua
 
 
 def _plain(material: str) -> trimesh.visual.TextureVisuals:
+    # glTF's baseColorFactor is linear; our colours are sRGB, as textures and vertex colours
+    # are (both converted on the way in), so convert this one too (pl-0md).
     h = MATERIAL_COLORS.get(material, "#808080").lstrip("#")
-    rgba = [int(h[i : i + 2], 16) for i in (0, 2, 4)] + [255]
+    srgb = np.array([[int(h[i : i + 2], 16) for i in (0, 2, 4)] + [255]], dtype=np.uint8)
+    rgba = [int(v) for v in srgb_to_linear_u8(srgb)[0]]
     return trimesh.visual.TextureVisuals(
         material=trimesh.visual.material.PBRMaterial(
             name=material, baseColorFactor=rgba, metallicFactor=0.0, roughnessFactor=0.9
