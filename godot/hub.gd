@@ -28,6 +28,8 @@ var frames := 0
 var gate_material: ShaderMaterial
 var opening := 0.0  # seconds since the mosaic completed (0: not yet)
 var hint: Label
+var book: Node3D  # the Divan on its lectern (book.gd)
+const LECTERN := Vector3(1.35, 0.0, -0.85)
 
 
 func _ready() -> void:
@@ -119,6 +121,26 @@ func _ready() -> void:
 	shade.material_override = shade_material
 	add_child(shade)
 
+	# The Book: a Divan of Hafez on a lectern beside the lamp, turned toward the room.
+	book = (load("res://book.gd") as GDScript).new()
+	book.position = LECTERN
+	book.rotation.y = atan2(-LECTERN.x, 0.8 - LECTERN.z)
+	add_child(book)
+	var lamp_params := {
+		"lamp_position": LAMP, "shade_radius": SHADE_RADIUS, "shade_height": SHADE_HEIGHT,
+		"shade_glass": glass, "shade_turn": turn,
+	}
+	await book.build(assets, lamp_params)
+	materials.append_array(book.materials)
+	if args.has("book_spread"):
+		book.spread = int(args["book_spread"])
+		book._show()
+	if args.has("book_hold"):
+		book.hold(float(args["book_hold"]))
+	if args.has("book_pages"):  # save the drawn pages, to check the calligraphy's layout
+		for i in range(book.pages.size()):
+			book.pages[i].get_image().save_png(String(args["book_pages"]).path_join("page%d.png" % i))
+
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.0, 0.0, 0.0)
@@ -133,7 +155,7 @@ func _ready() -> void:
 
 	var layer := CanvasLayer.new()
 	hint = Label.new()
-	hint.text = "Q and E turn the lamp's shade"
+	hint.text = "Q and E turn the lamp's shade · ← → turn the Book's pages"
 	hint.position = Vector2(14, 10)
 	hint.add_theme_color_override("font_color", Color(0.96, 0.9, 0.78, 0.8))
 	layer.add_child(hint)
@@ -144,11 +166,23 @@ func _ready() -> void:
 	camera.position = Vector3(-1.6, 1.45, 1.5)
 	yaw = deg_to_rad(float(args.get("yaw", "-35")))
 	add_child(camera)
+	if args.get("view", "") == "book":  # stand at the lectern, looking down at the open book
+		var facing := Basis(Vector3.UP, book.rotation.y)
+		camera.position = LECTERN + facing * Vector3(0, 1.36, 0.42)
+		camera.look_at(LECTERN + Vector3(0, 1.0, 0) + facing * Vector3(0, 0, 0.02))
+		yaw = camera.rotation.y
+		pitch = camera.rotation.x
 	_place()
 	_set_turn()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# A Persian book: the next spread comes from the left page turning over to the right.
+	if event is InputEventKey and event.pressed and not event.echo and book:
+		if event.keycode == KEY_RIGHT:
+			book.turn(1)
+		elif event.keycode == KEY_LEFT:
+			book.turn(-1)
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		yaw -= event.relative.x * 0.004
 		pitch = clampf(pitch - event.relative.y * 0.004, -1.3, 1.3)
