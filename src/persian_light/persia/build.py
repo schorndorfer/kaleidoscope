@@ -35,6 +35,8 @@ from persian_light.persia.courtyard import (
     courtyard,
     render_facade,
 )
+from persian_light.persia.divan import check as check_divan
+from persian_light.persia.divan import load as load_divan
 from persian_light.persia.dome import build_dome, dome_tiles
 from persian_light.persia.garden import BedDesign, render_bed
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
@@ -435,6 +437,14 @@ def _build_book(out_dir: Path) -> list[dict[str, Any]]:
         )
     (out_dir / "book" / "pages.json").write_text(json.dumps(layout, indent=1))
     assets.append({"id": "book-pages", "kind": "book-layout", "path": "book/pages.json"})
+    # The text the renderer writes in them: ghazals of Hafez, checked (persia/divan.py).
+    divan = load_divan()
+    problems = check_divan(divan)
+    assert not problems, problems
+    (out_dir / "book" / "divan.json").write_text(
+        json.dumps(divan, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    assets.append({"id": "book-divan", "kind": "book-text", "path": "book/divan.json"})
     return assets
 
 
