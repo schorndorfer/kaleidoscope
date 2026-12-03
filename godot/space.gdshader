@@ -99,7 +99,12 @@ vec3 indirect(vec3 P, vec3 N) {
 void fragment() {
 	vec4 a = albedo_color;
 	if (use_texture) a *= texture(albedo_texture, UV);
-	if (use_vertex_color) a *= COLOR;
+	// Vertex colours (columns, muqarnas): glTF's are linear, but Godot's importer stores them
+	// sRGB-encoded, so decode them (measured: the columns then match Cycles exactly).
+	if (use_vertex_color) {
+		vec3 c = COLOR.rgb;
+		a.rgb *= mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+	}
 	ALBEDO = a.rgb;
 	ALPHA = alpha_cut ? a.a : 1.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

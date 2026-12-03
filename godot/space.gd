@@ -164,7 +164,11 @@ static func light_through_glass(
 			sm.set_shader_parameter("use_texture", mat.albedo_texture != null)
 			if mat.albedo_texture:
 				sm.set_shader_parameter("albedo_texture", mat.albedo_texture)
-			sm.set_shader_parameter("use_vertex_color", mat.vertex_color_use_as_albedo)
+			# A surface with vertex colours is coloured by them (the columns, the muqarnas): glTF has
+			# no flag saying so, so Godot's importer leaves vertex_color_use_as_albedo off, and the
+			# surfaces came out white.
+			var has_colours: bool = (m.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR) != 0
+			sm.set_shader_parameter("use_vertex_color", mat.vertex_color_use_as_albedo or has_colours)
 			sm.set_shader_parameter(
 				"alpha_cut", mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			)

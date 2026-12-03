@@ -11,6 +11,7 @@ const TILT := deg_to_rad(28.0)  # the lectern's slope toward the reader
 const TURN_SECONDS := 1.1
 const INK := Color("#1d1712")
 const RUBRIC := Color("#b23a2c")  # a ghazal's heading, in red as manuscripts mark one
+const READER := Color(1.0, 0.82, 0.58) * 0.06  # the reading lamp's warm intensity, W/sr
 
 var pages: Array[Texture2D] = []  # in reading order: spread k's right page is 2k, its left 2k+1
 var spread := 0
@@ -23,6 +24,7 @@ var _leaf: ShaderMaterial
 var _leaf_mesh: MeshInstance3D
 var _size := Vector2(0.22, 0.32)
 var _lamp := {}
+var _reader: Node3D
 
 
 ## Build the lectern and the book; `lamp` holds the hub lamp's shader parameters.
@@ -94,6 +96,26 @@ func build(assets: String, lamp: Dictionary) -> void:
 	cover.material = _plain(Color(0.24, 0.09, 0.06), _lamp)
 	top.add_child(cover)
 
+	# The reading lamp: a small oil lamp at the head of the lectern, its flame lighting the pages.
+	var oil := CSGCylinder3D.new()
+	oil.radius = 0.035
+	oil.height = 0.03
+	oil.position = Vector3(-_size.x - 0.02, 0.03, -_size.y / 2 - 0.01)
+	oil.material = _plain(Color(0.55, 0.4, 0.2), _lamp)
+	top.add_child(oil)
+	var flame := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.008
+	sphere.height = 0.026
+	flame.mesh = sphere
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.0, 0.75, 0.4)
+	flame.material_override = glow
+	flame.position = oil.position + Vector3(0, 0.03, 0)
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	top.add_child(flame)
+	_reader = flame
 	_left = _page_material(lamp, false)
 	_right = _page_material(lamp, false)
 	_leaf = _page_material(lamp, true)
@@ -115,6 +137,9 @@ func build(assets: String, lamp: Dictionary) -> void:
 	_leaf_mesh.material_override = _leaf
 	_leaf_mesh.visible = false
 	top.add_child(_leaf_mesh)
+	for m in [_left, _right, _leaf]:
+		m.set_shader_parameter("reader_position", _reader.global_position)
+		m.set_shader_parameter("reader_color", Vector3(READER.r, READER.g, READER.b))
 	_show()
 
 
