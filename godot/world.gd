@@ -9,7 +9,8 @@
 # follow (Space.set_sun).
 #
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
-# long, --shot <png> saves a frame and quits, --clean shows only the time (for recordings).
+# long, --shot <png> saves a frame and quits, --mute starts with the sound off (M toggles it; shots
+# and recordings are silent), --clean shows only the time (for recordings).
 # --quality high renders for a film rather than for play: supersampled 2× each way, sharper and
 # softer shadows, ambient occlusion, a little bloom, a finer fog. --tour <file> plays a list of shots (godot/tours/), each a view, an hour and a camera move,
 # captioned with the place and time, and quits at the end. --frames_dir <dir> records it: each
@@ -19,6 +20,7 @@ extends Node3D
 
 const Space = preload("res://space.gd")
 const Walker = preload("res://walker.gd")
+const Sound = preload("res://sound.gd")
 
 const HOURS_PER_SECOND := 1.0  # holding [ or ]
 const DAYS_PER_SECOND := 10.0  # holding , or .
@@ -44,6 +46,7 @@ var shot := -1  # the shot playing
 var shot_time := 0.0
 var caption := ""  # the place, before the time
 var saved := 0  # --frames: frames written
+var sound: Node  # the sources and footsteps (sound.gd)
 
 
 func _ready() -> void:
@@ -91,6 +94,10 @@ func _ready() -> void:
 		view = {"eye": _xyz(args["eye"]), "target": _xyz(args["target"])}
 	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
 	walker.current = true
+	# Sound: on for play; --mute (and recordings, shots) start it off. M toggles it.
+	sound = Sound.new()
+	add_child(sound)
+	sound.setup(layout, assets, args.has("mute") or args.has("shot") or args.has("frames_dir"))
 	if args.has("tour"):
 		tour = JSON.parse_string(FileAccess.get_file_as_string(args["tour"]))["shots"]
 		_start_shot(0)
@@ -135,6 +142,7 @@ func _process(delta: float) -> void:
 	if args.has("walk") and frames * delta < float(args["walk"]):
 		walker.walk(1.0, 0.0, delta)
 		walker._place()
+	sound.walk_to(walker.feet)
 	if args.has("shot") and frames == int(args.get("frames", "90")):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(args["shot"])
@@ -153,7 +161,7 @@ func _update_sun() -> void:
 	var m := int(round((hour - h) * 60.0)) % 60
 	label.text = caption + "%d:%02d · %s" % [h, m, _date(int(day))]
 	if not args.has("clean"):
-		label.text += "\n[ ] hour   , . date   P play the day   click to look, WASD to walk"
+		label.text += "\n[ ] hour   , . date   P play the day   click to look, WASD to walk   M sound"
 
 
 static func _date(day_of_year: int) -> String:
