@@ -36,6 +36,7 @@ from persian_light.core.gltf import (
     to_trimesh,
     to_trimeshes,
     with_vertex_color_material,
+    with_webp_textures,
 )
 from persian_light.core.layout import Layout, Room, WallPlane
 from persian_light.core.materials import Tile, paving, plaster
@@ -210,9 +211,12 @@ def space_scene(
     return scene
 
 
-def write_space_glb(path: Path, scene: trimesh.Scene) -> None:
+def write_space_glb(path: Path, scene: trimesh.Scene, webp: dict[str, bytes] | None = None) -> None:
+    """Write ``scene``; ``webp`` gives WebP bytes to embed for textures (by material name)
+    in place of trimesh's PNGs."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(with_vertex_color_material(scene.export(file_type="glb")))
+    glb = with_vertex_color_material(scene.export(file_type="glb"))
+    path.write_bytes(with_webp_textures(glb, webp or {}))
 
 
 # --------------------------------------------------------------------------- rooms

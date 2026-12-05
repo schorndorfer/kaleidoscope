@@ -379,8 +379,11 @@ def _build_carpets(out_dir: Path) -> list[dict[str, Any]]:
     assets = []
     for asset_id, palette in zip(CARPET_IDS, CARPET_PALETTES, strict=True):
         design = CarpetDesign(palette, width, length)
-        rel = f"carpets/{asset_id}.png"
-        finish_carpet(render_carpet(design), design).save(out_dir / rel, optimize=True)
+        # Lossy WebP: the pile grain is noise PNG can't compress (2 MB a carpet, ~0.4 MB so);
+        # its alpha (the fringes) stays lossless.
+        rel = f"carpets/{asset_id}.webp"
+        (out_dir / f"carpets/{asset_id}.png").unlink(missing_ok=True)  # the old format's
+        finish_carpet(render_carpet(design), design).save(out_dir / rel, quality=90, method=6)
         assets.append({"id": asset_id, "kind": "carpet", "path": rel, "params": asdict(design)})
     return assets
 
@@ -482,6 +485,8 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         for folder in ("glass", "carpets", "courtyard")
         for p in (out_dir / folder).glob("*.png")
     }
+    carpet_webp = {p.stem: p.read_bytes() for p in (out_dir / "carpets").glob("*.webp")}
+    textures |= {stem: Image.open(out_dir / f"carpets/{stem}.webp") for stem in carpet_webp}
     space_rel = f"spaces/{layout.id}.glb"
     scene = space_scene(
         layout,
@@ -494,7 +499,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
             IWAN_ASSET: _iwan_textures(),
         },
     )
-    write_space_glb(out_dir / space_rel, scene)
+    write_space_glb(out_dir / space_rel, scene, webp=carpet_webp)
     return [
         {
             "id": f"{layout.id}-space",

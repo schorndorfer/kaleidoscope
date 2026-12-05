@@ -184,3 +184,49 @@ def test_plain_colours_are_written_linear():
         factor = np.asarray(_plain(name).material.baseColorFactor, dtype=float)[:3]
         factor = factor / 255 if factor.max() > 1 else factor
         assert factor == pytest.approx(expected, abs=1 / 255), name
+
+
+def test_carpets_can_ride_as_webp(hall):
+    """with_webp_textures swaps a carpet's PNG for WebP bytes and keeps the file valid:
+    every buffer view inside the binary chunk, and the extension declared required."""
+    import io
+
+    from persian_light.core.gltf import with_webp_textures
+
+    textures = {k: Image.new("RGBA", (64, 64), (200, 50, 50, 255)) for k in ("glass-x", *CARPETS)}
+    for k in CARPETS:  # a transparent fringe at the top
+        textures[k].paste((0, 0, 0, 0), (0, 0, 64, 8))
+    meshes = {
+        "muqarnas-niche": build_mesh(HALL_NICHE),
+        HALL_VAULTS_ASSET: build_vaults(HALL_BAYS, n=4),
+        HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring), segments=8, rows=4),
+    }
+    glb = with_vertex_color_material(space_scene(hall, meshes, textures).export(file_type="glb"))
+    webp = {}
+    for k in CARPETS:
+        b = io.BytesIO()
+        textures[k].save(b, "WEBP", quality=90)
+        webp[k] = b.getvalue()
+    out = with_webp_textures(glb, webp)
+    length = struct.unpack_from("<I", out, 12)[0]
+    doc = json.loads(out[20 : 20 + length])
+    bin_length, kind = struct.unpack_from("<I4s", out, 20 + length)
+    binary = out[28 + length : 28 + length + bin_length]
+    assert kind == b"BIN\0" and struct.unpack_from("<I", out, 8)[0] == len(out)
+    assert "EXT_texture_webp" in doc["extensionsRequired"]
+    for view in doc["bufferViews"]:
+        assert view["byteOffset"] % 4 == 0
+        assert view["byteOffset"] + view["byteLength"] <= len(binary)
+    by_name = {m["name"]: m for m in doc["materials"]}
+    for k in CARPETS:
+        tex = doc["textures"][by_name[k]["pbrMetallicRoughness"]["baseColorTexture"]["index"]]
+        image = doc["images"][tex["extensions"]["EXT_texture_webp"]["source"]]
+        view = doc["bufferViews"][image["bufferView"]]
+        data = binary[view["byteOffset"] : view["byteOffset"] + view["byteLength"]]
+        assert image["mimeType"] == "image/webp" and data == webp[k]
+        decoded = Image.open(io.BytesIO(data)).convert("RGBA")
+        assert decoded.getpixel((5, 2))[3] == 0 and decoded.getpixel((5, 40))[3] == 255
+    # The glass keeps its PNG.
+    glass_info = by_name["glass-glass-x"]["pbrMetallicRoughness"]["baseColorTexture"]
+    glass = doc["textures"][glass_info["index"]]
+    assert "source" in glass and doc["images"][glass["source"]]["mimeType"] == "image/png"

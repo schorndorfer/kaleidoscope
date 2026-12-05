@@ -128,6 +128,75 @@ VERTEX_COLOR_MATERIAL = {
 }
 
 
+def _split_glb(glb: bytes) -> tuple[dict, bytes]:
+    length = struct.unpack_from("<I", glb, 12)[0]
+    doc = json.loads(glb[20 : 20 + length])
+    rest = glb[20 + length :]
+    binary = b""
+    if len(rest) >= 8:
+        bin_length = struct.unpack_from("<I", rest, 0)[0]
+        binary = rest[8 : 8 + bin_length]
+    return doc, binary
+
+
+def _join_glb(doc: dict, binary: bytes) -> bytes:
+    chunk = json.dumps(doc, separators=(",", ":")).encode()
+    chunk += b" " * (-len(chunk) % 4)  # JSON chunks are padded with spaces to 4 bytes
+    binary += b"\0" * (-len(binary) % 4)
+    total = 12 + 8 + len(chunk) + (8 + len(binary) if binary else 0)
+    out = struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<I4s", len(chunk), b"JSON") + chunk
+    if binary:
+        out += struct.pack("<I4s", len(binary), b"BIN\0") + binary
+    return out
+
+
+def with_webp_textures(glb: bytes, webp: Mapping[str, bytes]) -> bytes:
+    """Swap the PNG behind each material named in ``webp`` for those WebP bytes
+    (EXT_texture_webp, required: no PNG fallback, which would keep the weight).
+
+    For textures whose fine noise PNG can't compress (the carpets' pile grain): lossy WebP
+    is a fifth of the size and keeps alpha lossless, so the fringes' MASK cut is exact.
+    three.js, Godot and Blender's glTF importer all read the extension."""
+    if not webp:
+        return glb
+    doc, binary = _split_glb(glb)
+    textures = doc.get("textures", [])
+    images = doc.get("images", [])
+    replace: dict[int, bytes] = {}  # image index -> its WebP bytes
+    for m in doc.get("materials", []):
+        data = webp.get(m.get("name", ""))
+        info = m.get("pbrMetallicRoughness", {}).get("baseColorTexture")
+        if data is None or info is None:
+            continue
+        tex = textures[info["index"]]
+        source = tex.pop("source", None)
+        if source is None:  # already swapped (materials sharing a texture)
+            continue
+        tex.setdefault("extensions", {})["EXT_texture_webp"] = {"source": source}
+        replace[source] = data
+    if not replace:
+        return glb
+    view_of = {images[i]["bufferView"]: i for i in replace}
+    for i in replace:
+        images[i]["mimeType"] = "image/webp"
+    # Rebuild the binary chunk, each view's bytes (new ones for the swapped images) aligned
+    # to 4 bytes, as accessors need.
+    out = bytearray()
+    for v, view in enumerate(doc.get("bufferViews", [])):
+        start = view.get("byteOffset", 0)
+        data = replace[view_of[v]] if v in view_of else binary[start : start + view["byteLength"]]
+        out += b"\0" * (-len(out) % 4)
+        view["byteOffset"] = len(out)
+        view["byteLength"] = len(data)
+        out += data
+    doc["buffers"][0]["byteLength"] = len(out)
+    for key in ("extensionsUsed", "extensionsRequired"):
+        names = doc.setdefault(key, [])
+        if "EXT_texture_webp" not in names:
+            names.append("EXT_texture_webp")
+    return _join_glb(doc, bytes(out))
+
+
 def with_vertex_color_material(glb: bytes) -> bytes:
     """Give every primitive that has COLOR_0 but no material a matte, double-sided one."""
     length = struct.unpack_from("<I", glb, 12)[0]
