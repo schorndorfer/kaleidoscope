@@ -17,7 +17,7 @@ from persian_light.core.ambience import SR as AMBIENCE_SR
 from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS, Layout
-from persian_light.core.space_gltf import space_scene, write_space_glb
+from persian_light.core.space_gltf import SURFACE_TILES, space_scene, write_space_glb
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
 from persian_light.persia import first_playable as fp
@@ -585,6 +585,30 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
     return [*assets, {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
 
 
+def _build_surfaces(out_dir: Path) -> list[dict[str, Any]]:
+    """The generated plaster and stone paving (core/materials.py) as seamless tiles for the
+    web viewer, which builds its own rooms (the space glb carries them already). Lossy WebP,
+    as the carpets: their fine grain is noise PNG can't compress."""
+    (out_dir / "textures").mkdir(parents=True, exist_ok=True)
+    assets = []
+    for material, make in SURFACE_TILES.items():
+        tile = make()
+        rel = f"textures/surface-{material}.webp"
+        tile.image.save(out_dir / rel, quality=90, method=6)
+        note = f"{material}: a seamless tile, {tile.metres} m each way (UVs in metres / metres)"
+        params = {"material": material, "metres": tile.metres}
+        assets.append(
+            {
+                "id": f"surface-{material}",
+                "kind": "surface",
+                "path": rel,
+                "params": params,
+                "note": note,
+            }
+        )
+    return assets
+
+
 def build_assets(out_dir: Path) -> list[dict[str, Any]]:
     """Write this world's assets into ``out_dir`` and return their manifest entries."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -603,6 +627,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_ambience(out_dir)
         + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
+        + _build_surfaces(out_dir)
         + (layouts := _build_layouts(out_dir))
         + _build_first_playable(out_dir, _connected_json(out_dir, layouts))
     )

@@ -21,6 +21,7 @@ import {
   type LayoutJSON,
   sunlitDoors,
   WATER,
+  type SurfaceTile,
   type WallTexture,
   windowsOf,
 } from './layout';
@@ -291,6 +292,21 @@ await Promise.all(
     wallTextures.set(asset.id, { texture: tex, period: asset.params.period });
   }),
 );
+// The generated plaster and paving (build-assets' "surface" assets), tiled on rooms' walls,
+// ceilings and floors.
+const surfaces = new Map<string, SurfaceTile>();
+await Promise.all(
+  [...assetById.values()]
+    .filter((a) => a.kind === 'surface')
+    .map(async (a) => {
+      const s = a as unknown as { path: string; params: { material: string; metres: number } };
+      const tex = await loader.loadAsync(`/assets/${s.path}`);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = renderer.getMaxAnisotropy(); // floors are mostly seen at a slant
+      surfaces.set(s.params.material, { texture: tex, metres: s.params.metres });
+    }),
+);
 await Promise.all(
   [...new Set(layout.beds.map((b) => b.asset))].map(async (id) => {
     const asset = assetById.get(id) as BedAsset | undefined;
@@ -301,7 +317,7 @@ await Promise.all(
     bedTextures.set(id, tex);
   }),
 );
-scene.add(buildRooms(layout, glassLight, floor?.material, wallTextures));
+scene.add(buildRooms(layout, glassLight, floor?.material, wallTextures, surfaces));
 scene.add(buildGarden(layout, glassLight, waterAt, bedTextures));
 for (const pane of glassLight.panes.slice(0, windows.length)) scene.add(pane.mesh);
 // Each dome's drum gets its first glass design.

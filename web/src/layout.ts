@@ -4,7 +4,7 @@
 // Plan points are [x, z] in metres. Walls are planes: wall point (x, y) is at
 // origin + x·u + y·v, with the normal u × v pointing into the room.
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec2 } from 'three/tsl';
+import { texture, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Column, DaylightZone, GlassLight, PanelRect, Solid, WallPlane } from './glassLight';
 import type { PuzzleJSON } from './puzzle';
@@ -243,6 +243,12 @@ const PAVING = new THREE.Color('#b9a485'); // courtyard paving, paler in the ope
 const WALL = new THREE.Color('#8a7560');
 const STONE = new THREE.Color('#c8b8a0');
 
+/** A generated surface (plaster, stone paving): a seamless tile `metres` across each way. */
+export interface SurfaceTile {
+  texture: THREE.Texture;
+  metres: number;
+}
+
 /** A texture that repeats every `period` metres [along, up] a wall. */
 export interface WallTexture {
   texture: THREE.Texture;
@@ -259,12 +265,22 @@ export function buildRooms(
   light: GlassLight,
   polishedFloor?: THREE.Material,
   wallTextures: Map<string, WallTexture> = new Map(),
+  surfaces: Map<string, SurfaceTile> = new Map(),
 ): THREE.Group {
   const group = new THREE.Group();
-  const floorMat = light.material(FLOOR);
-  const pavingMat = light.material(PAVING);
-  const plainWall = light.material(WALL);
-  const ceilingMat = light.material(WALL);
+  // The core's generated plaster and stone paving where they're loaded, else plain colours.
+  // Every floor, wall and ceiling here has UVs in metres, so a tile repeats at true scale.
+  // The court's paving is the stone tile made paler (the plain colours' ratio).
+  const tiled = (material: string, plain: THREE.Color, tint?: THREE.Color) => {
+    const tile = surfaces.get(material);
+    if (!tile) return light.material(tint ?? plain);
+    const rgb = texture(tile.texture, uv().div(tile.metres)).rgb;
+    return light.material(tint ? rgb.mul(vec3(tint.r / plain.r, tint.g / plain.g, tint.b / plain.b)) : rgb);
+  };
+  const floorMat = tiled('stone', FLOOR);
+  const pavingMat = tiled('stone', FLOOR, PAVING);
+  const plainWall = tiled('plaster', WALL);
+  const ceilingMat = plainWall;
   for (const room of layout.rooms) {
     const floor = room.polished_floor && polishedFloor ? polishedFloor : room.sky ? pavingMat : floorMat;
     const look = room.wall_texture ? wallTextures.get(room.wall_texture) : undefined;

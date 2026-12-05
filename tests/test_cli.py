@@ -29,6 +29,7 @@ def test_build_assets_writes_manifest(tmp_path):
         "book-page",  # the Book's manuscript pages (persia/manuscript.py)
         "book-layout",  # where their text goes
         "book-text",  # the Hafez it holds (persia/divan.py)
+        "surface",  # the generated plaster and paving tiles (core/materials.py)
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
     assert layouts == ["nasir-al-mulk", "first-playable"]  # the default space comes first
