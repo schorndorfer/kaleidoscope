@@ -266,11 +266,17 @@ class Pane {
     this.mesh.scale.set(rect.x1 - rect.x0, rect.y1 - rect.y0, 1);
   }
 
-  /** Make this pane a clear opening (no glass) over `rect`: an open doorway to the sky. */
-  setClear(rect: PanelRect, plane: WallPlane): void {
+  /** Make this pane a clear opening (no glass) over `rect`: an open doorway to the sky.
+   * `outlines` (the opening's shape, wall coordinates) mask it, so the sun passes through
+   * the arch and not through the solid corners of its bounding rectangle. */
+  setClear(rect: PanelRect, plane: WallPlane, outlines: Array<Array<[number, number]>> = []): void {
     this.setSky(rect, plane);
     this.sky = false; // a doorway is bounded by its wall, like a window
     this.doorway = true;
+    if (outlines.length === 0) return;
+    const [mask, coverage] = openingMask(rect, outlines);
+    this.glass.value = mask;
+    this.coverage = coverage;
   }
 
   /** Make this pane an open top to the sky: clear "glass" over `rect`. Call before any
@@ -873,4 +879,48 @@ function averageColor(tex: THREE.Texture): [THREE.Color, number] {
   }
   if (alpha > 0) c.multiplyScalar(1 / alpha);
   return [c, alpha / (w * h)];
+}
+
+// Mask resolution for a doorway: 32 px a metre, each pixel's coverage from 2×2 samples, so
+// the arch's edge is soft over ~3 cm (linear filtering) rather than stepped.
+const MASK_PX_PER_M = 32;
+
+/** A doorway's clear "glass": SKY_SUN where the opening is, transparent elsewhere in its
+ * bounding rectangle; and the share of the rectangle that's open. Row 0 is the rectangle's
+ * foot (uv.y = 0), as the pane's lookup reads it. */
+export function openingMask(rect: PanelRect, outlines: Array<Array<[number, number]>>): [THREE.DataTexture, number] {
+  const w = Math.max(2, Math.ceil((rect.x1 - rect.x0) * MASK_PX_PER_M));
+  const h = Math.max(2, Math.ceil((rect.y1 - rect.y0) * MASK_PX_PER_M));
+  const data = new Uint8Array(w * h * 4);
+  const v = Math.round(SKY_SUN * 255);
+  let open = 0;
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      let inside = 0;
+      for (const [sx, sy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+        const x = rect.x0 + ((i + sx) / w) * (rect.x1 - rect.x0);
+        const y = rect.y0 + ((j + sy) / h) * (rect.y1 - rect.y0);
+        if (outlines.some((ring) => inRing(ring, x, y))) inside++;
+      }
+      const k = (j * w + i) * 4;
+      data[k] = data[k + 1] = data[k + 2] = v;
+      data[k + 3] = Math.round((inside / 4) * 255);
+      open += inside / 4;
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return [tex, open / (w * h)];
+}
+
+function inRing(ring: Array<[number, number]>, x: number, y: number): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
 }

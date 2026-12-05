@@ -210,7 +210,7 @@ if (bake) {
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 doors.forEach((d, i) => {
   const pane = glassLight.panes[windows.length + skies.length + i];
-  pane.setClear(d.rect, d.plane);
+  pane.setClear(d.rect, d.plane, d.outlines);
   if (d.shut) pane.opened.value = 0; // a shut door: no light until it opens
 });
 

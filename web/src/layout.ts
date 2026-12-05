@@ -143,7 +143,9 @@ export function daylightZones(layout: LayoutJSON): DaylightZone[] {
 
 /** Doors from a roofed room out to the sky, with the rectangle of each doorway: the
  * light model treats them as clear panes. */
-export function sunlitDoors(layout: LayoutJSON): Array<{ id: string; rect: PanelRect; plane: WallPlane; shut: boolean }> {
+export function sunlitDoors(
+  layout: LayoutJSON,
+): Array<{ id: string; rect: PanelRect; outlines: XY[][]; plane: WallPlane; shut: boolean }> {
   return layout.rooms.flatMap((r) =>
     r.walls.flatMap((w) =>
       w.openings
@@ -153,7 +155,7 @@ export function sunlitDoors(layout: LayoutJSON): Array<{ id: string; rect: Panel
           const xs = pts.map(([x]) => x);
           const ys = pts.map(([, y]) => y);
           const rect = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-          return { id: o.id, rect, plane: w.plane, shut: o.shut ?? false };
+          return { id: o.id, rect, outlines: o.outlines, plane: w.plane, shut: o.shut ?? false };
         }),
     ),
   );
