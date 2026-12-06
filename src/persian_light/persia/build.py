@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image
 from shapely.geometry import box
 
-from persian_light.core.acoustics import impulse_response, room_acoustics, write_wav
+from persian_light.core.acoustics import Acoustics, impulse_response, room_acoustics, write_wav
 from persian_light.core.ambience import SR as AMBIENCE_SR
 from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
 from persian_light.core.gltf import write_glb
@@ -492,7 +492,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     """The connected spaces as one layout (vestibule, court, iwan, hall, dome, hammam), its
     acoustics, and the same as one glTF file for other engines and tools."""
     layout = _layout()
-    # One reverb for now: the hall's, where the voice is (pl-tv7.6 gives each space its own).
+    # The space's reverb is the hall's, where the voice is; each room also gets its own.
     data, entries = _write_layout(out_dir, layout, acoustics_rooms={"hall"})
     meshes = {
         "muqarnas-niche": build_mesh(HALL_NICHE),
@@ -541,23 +541,40 @@ def _write_layout(
     """Write a layout's JSON with its acoustics and the impulse response for its reverb.
     Returns the JSON and the manifest entries."""
     (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
+    entries: list[dict[str, Any]] = []
+
+    def write_ir(ir_id: str, acoustics: Acoustics) -> None:
+        ir_rel = f"acoustics/{ir_id}.wav"
+        write_wav(out_dir / ir_rel, impulse_response(acoustics, IR_SAMPLE_RATE), IR_SAMPLE_RATE)
+        entries.append(
+            {
+                "id": ir_id,
+                "kind": "impulse-response",
+                "path": ir_rel,
+                "params": {"sample_rate": IR_SAMPLE_RATE, "channels": 2},
+            }
+        )
+
     acoustics = room_acoustics(layout, rooms=acoustics_rooms)
     ir_id = f"{layout.id}-ir"
-    ir_rel = f"acoustics/{ir_id}.wav"
-    write_wav(out_dir / ir_rel, impulse_response(acoustics, IR_SAMPLE_RATE), IR_SAMPLE_RATE)
+    write_ir(ir_id, acoustics)
     data = layout.to_json()
     data["acoustics"] = {**acoustics.to_json(), "impulse_response": ir_id}
+    # And each room its own, for renderers that change the reverb as you walk between them
+    # (a ringing dome, a close, wet hammam, an open court; pl-tv7.6). A room the space's own
+    # reverb already describes shares its impulse response.
+    rooms = {}
+    for room in layout.rooms:
+        same = acoustics_rooms == {room.id} or (acoustics_rooms is None and len(layout.rooms) == 1)
+        own = acoustics if same else room_acoustics(layout, rooms={room.id})
+        room_ir = ir_id if same else f"{layout.id}-{room.id}-ir"
+        if not same:
+            write_ir(room_ir, own)
+        rooms[room.id] = {**own.to_json(), "impulse_response": room_ir}
+    data["acoustics"]["rooms"] = rooms
     rel = f"layouts/{layout.id}.json"
     (out_dir / rel).write_text(json.dumps(data, indent=2) + "\n")
-    return data, [
-        {
-            "id": ir_id,
-            "kind": "impulse-response",
-            "path": ir_rel,
-            "params": {"sample_rate": IR_SAMPLE_RATE, "channels": 2},
-        },
-        {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name},
-    ]
+    return data, [*entries, {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
 
 
 def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict[str, Any]]:

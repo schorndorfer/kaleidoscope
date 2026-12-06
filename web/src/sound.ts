@@ -7,6 +7,12 @@
 // room's reverberation. The reverb doesn't fade with distance, so walking away from the
 // source changes the balance from close and clear to distant and roomy, as in a real hall.
 //
+// Each room has its own impulse response (layout.acoustics.rooms): the copies all go to one
+// bus, which feeds every room's reverb, and the reverb of the room you're in is the one you
+// hear, crossfaded over about a second as you walk from one to the next (a ringing dome, a
+// close, wet hammam, an open court). The sources stay where they are; only the room's
+// answer changes.
+//
 // The test source is a plucked phrase synthesized with the Karplus–Strong algorithm (a
 // burst of noise recirculating through a short, slightly damped delay line), in the manner
 // of dastgāh Shur, whose second degree (koron) is approximated here as a quarter tone flat.
@@ -52,6 +58,7 @@ const KIND: Record<string, { gain: number; ref: number; wet: number }> = {
 const STRIDE = 0.75; // metres between footsteps
 const STEP_GAIN = 0.35;
 const JUMP = 1.5; // moved further than this in one frame: a change of view, not a walk
+const ROOM_FADE = 0.35; // s: the time constant of the crossfade between rooms' reverbs
 
 export class SpaceSound {
   private context: AudioContext | null = null;
@@ -67,19 +74,33 @@ export class SpaceSound {
   private walked = 0;
   private lastVariant = -1;
   private seed = 4242;
+  private readonly roomIrs: Record<string, string>;
+  private readonly roomOf: ((x: number, z: number, eyeY: number) => string | null) | null;
+  // Impulse response url -> its level, its convolver and how long its tail rings.
+  private readonly reverbs = new Map<string, { level: GainNode; convolver: ConvolverNode; tail: number }>();
+  private readonly idle = new Map<string, number>(); // reverbs fading out: when to unplug them
+  private wet: GainNode | null = null;
+  private heard: string;
 
   /** `sources` are the layout's; `assets` and `surfaceAt` (what's underfoot) add the
-   * ambient loops and footsteps, and may be left out for the voice alone. */
+   * ambient loops and footsteps, and may be left out for the voice alone. `roomIrs` (room
+   * id -> impulse response url) and `roomOf` (the room at a point) give each room its own
+   * reverb; `irUrl` is heard anywhere else. */
   constructor(
     irUrl: string,
     sources: Source[],
     assets: AmbienceAssets | null = null,
     surfaceAt: ((x: number, z: number, eyeY: number) => string | null) | null = null,
+    roomIrs: Record<string, string> = {},
+    roomOf: ((x: number, z: number, eyeY: number) => string | null) | null = null,
   ) {
     this.irUrl = irUrl;
     this.sources = sources;
     this.assets = assets;
     this.surfaceAt = surfaceAt;
+    this.roomIrs = roomIrs;
+    this.roomOf = roomOf;
+    this.heard = irUrl;
   }
 
   get playing(): boolean {
@@ -115,6 +136,46 @@ export class SpaceSound {
     l.upY.value = this.up.y;
     l.upZ.value = this.up.z;
     this.footsteps(p);
+    this.listenIn(p);
+  }
+
+  /** Crossfade to the reverb of the room at `p`. */
+  private listenIn(p: THREE.Vector3): void {
+    if (!this.context || !this.roomOf) return;
+    const room = this.roomOf(p.x, p.z, p.y);
+    const url = (room && this.roomIrs[room]) || this.irUrl;
+    if (url === this.heard) return;
+    const now = this.context.currentTime;
+    // Only the reverb heard, and the one fading out, are plugged in: the audio graph runs
+    // every convolver wired to the speakers, fed or not, turned up or not (seven cost a
+    // sixth of a core in an offline render, one 6 %). A reverb leaving is unplugged, input
+    // and output, once its fade and then its tail have run their course.
+    const leaving = this.heard;
+    const old = this.reverbs.get(leaving);
+    if (old) {
+      old.level.gain.setTargetAtTime(0, now, ROOM_FADE);
+      const timer = window.setTimeout(() => {
+        this.idle.delete(leaving);
+        if (leaving === this.heard) return;
+        this.wet?.disconnect(old.level);
+        old.convolver.disconnect();
+      }, (ROOM_FADE * 6 + old.tail) * 1000);
+      this.idle.set(leaving, timer);
+    }
+    const next = this.reverbs.get(url);
+    if (next) {
+      const pending = this.idle.get(url);
+      if (pending !== undefined) {
+        window.clearTimeout(pending); // still plugged in, fading out: turn it back up
+        this.idle.delete(url);
+      } else {
+        next.level.gain.setValueAtTime(0, now);
+        next.convolver.connect(this.context.destination);
+        this.wet?.connect(next.level);
+      }
+      next.level.gain.setTargetAtTime(1, now, ROOM_FADE);
+    }
+    this.heard = url;
   }
 
   private random(): number {
@@ -150,9 +211,22 @@ export class SpaceSound {
   }
 
   private async build(ctx: BaseAudioContext): Promise<void> {
-    const ir = await loadBuffer(ctx, this.irUrl);
-    const convolver = new ConvolverNode(ctx, { buffer: ir }); // normalised by its power
-    convolver.connect(ctx.destination);
+    // Every room's reverb (each impulse response once), fed from one bus; only the one
+    // heard is turned up.
+    const wet = new GainNode(ctx);
+    this.wet = wet;
+    const urls = [...new Set([this.irUrl, ...Object.values(this.roomIrs)])];
+    const irs = await Promise.all(urls.map((u) => loadBuffer(ctx, u)));
+    urls.forEach((u, i) => {
+      const level = new GainNode(ctx, { gain: u === this.heard ? 1 : 0 });
+      const convolver = new ConvolverNode(ctx, { buffer: irs[i] }); // normalised by its power
+      level.connect(convolver);
+      if (u === this.heard) {
+        wet.connect(level); // the others wait unplugged (listenIn)
+        convolver.connect(ctx.destination);
+      }
+      this.reverbs.set(u, { level, convolver, tail: irs[i].duration });
+    });
     const loops = new Map<string, AudioBuffer>();
     if (this.assets) {
       await Promise.all(
@@ -164,7 +238,7 @@ export class SpaceSound {
       // Footsteps: at the listener (not spatialised), a little of them in the room.
       this.stepBus = new GainNode(ctx, { gain: STEP_GAIN });
       this.stepBus.connect(ctx.destination);
-      this.stepBus.connect(new GainNode(ctx, { gain: 0.3 })).connect(convolver);
+      this.stepBus.connect(new GainNode(ctx, { gain: 0.3 })).connect(wet);
     }
     for (const s of this.sources) {
       const buffer = s.kind === 'voice' ? renderPhrase(ctx) : loops.get(s.kind === 'water' ? 'lapping' : s.kind);
@@ -172,17 +246,17 @@ export class SpaceSound {
       const k = KIND[s.kind] ?? { gain: 0.4, ref: 2, wet: 0.3 };
       // Loops start at different points, so sources of one kind aren't in unison.
       const offset = s.kind === 'voice' ? 0 : this.random() * buffer.duration;
-      connectSource(ctx, buffer, convolver, new THREE.Vector3(...s.position), k, offset);
+      connectSource(ctx, buffer, wet, new THREE.Vector3(...s.position), k, offset);
     }
   }
 }
 
 /** One looping source: through an HRTF panner (fading with distance) to the speakers, and
- * a copy, which doesn't fade, to the room's reverb. */
+ * a copy, which doesn't fade, to the room's reverb (`wet`: a convolver, or the rooms' bus). */
 function connectSource(
   ctx: BaseAudioContext,
   buffer: AudioBuffer,
-  convolver: ConvolverNode | null,
+  wet: AudioNode | null,
   position: THREE.Vector3,
   k: { gain: number; ref: number; wet: number },
   offset = 0,
@@ -198,7 +272,7 @@ function connectSource(
     positionZ: position.z,
   });
   source.connect(panner).connect(new GainNode(ctx, { gain: k.gain })).connect(ctx.destination);
-  if (convolver) source.connect(new GainNode(ctx, { gain: k.wet * k.gain })).connect(convolver);
+  if (wet) source.connect(new GainNode(ctx, { gain: k.wet * k.gain })).connect(wet);
   source.start(0, offset);
 }
 

@@ -122,6 +122,8 @@ export interface LayoutJSON {
     bands_hz: number[];
     rt60_eyring_s: number[];
     impulse_response: string; // asset id of the room's impulse response (WAV)
+    /** Each room's own (pl-tv7.6), by room id: the reverb changes as you walk between them. */
+    rooms?: Record<string, { rt60_eyring_s: number[]; impulse_response: string }>;
   };
   walkable: Walkable[];
   walkable_open?: Walkable[]; // the walkable area once every shut door is open
@@ -230,11 +232,18 @@ export function floorHeight(layout: LayoutJSON): (x: number, z: number) => numbe
 
 const EYE = 1.6; // m above the floor
 
+/** The room an eye at height `eyeY` stands in at (x, z): the one whose floor is below it. */
+export function roomAt(layout: LayoutJSON): (x: number, z: number, eyeY: number) => RoomJSON | null {
+  return (x, z, eyeY) =>
+    layout.rooms.find((r) => inPolygon(r.floor, x, z) && Math.abs(eyeY - EYE - r.level) < 1.2 + (r.stair?.rise ?? 0)) ?? null;
+}
+
 /** What's underfoot at (x, z) for an eye at height `eyeY`: "carpet" on a carpet (they lie on
  * the ground floor), else the room's floor sound, in the room whose floor is below the eye. */
 export function footstepsAt(layout: LayoutJSON): (x: number, z: number, eyeY: number) => string | null {
+  const at = roomAt(layout);
   return (x, z, eyeY) => {
-    const room = layout.rooms.find((r) => inPolygon(r.floor, x, z) && Math.abs(eyeY - EYE - r.level) < 1.2 + (r.stair?.rise ?? 0));
+    const room = at(x, z, eyeY);
     if (!room) return null;
     const onCarpet = layout.carpets.some(
       (c) => Math.abs(x - c.center[0]) <= c.width / 2 && Math.abs(z - c.center[1]) <= c.length / 2,

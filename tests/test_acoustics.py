@@ -94,3 +94,52 @@ def test_wav_round_trip(tmp_path):
             SR,
             100,
         )
+
+
+def test_a_room_alone_loses_sound_through_its_doors():
+    """Taken alone, a room's doorway to another room absorbs (what leaves doesn't return),
+    so a small vestibule doesn't ring like a sealed stone box; taken with its neighbour,
+    the doorway between them absorbs nothing; a shut door is wood (pl-tv7.6)."""
+    from persian_light.persia.build import _layout
+
+    layout = _layout()
+    vestibule = room_acoustics(layout, rooms={"vestibule"})
+    doors = sum(
+        o.polygon.area
+        for i in range(len(layout.room("vestibule").walls()))
+        for o in layout.room("vestibule").openings.get(i, ())
+        if o.kind == "door"
+    )
+    assert vestibule.surfaces["open"] == pytest.approx(doors)
+    assert vestibule.eyring[BANDS.index(500)] < 2.5  # it was 7.7 s with the doors as nothing
+    together = room_acoustics(layout, rooms={"vestibule", "court"})
+    open_court = room_acoustics(layout, rooms={"court"}).surfaces["open"]
+    alone_open = vestibule.surfaces["open"] + open_court
+    assert together.surfaces["open"] < alone_open  # the door between them no longer counts
+    shut = next(
+        (o for r in layout.rooms for i in range(len(r.walls())) for o in r.openings.get(i, ())
+         if o.kind == "door" and o.shut),
+        None,
+    )  # fmt: skip
+    if shut is not None:
+        assert "wood" in room_acoustics(layout).surfaces
+
+
+def test_every_room_of_the_connected_spaces_has_its_own_reverb(tmp_path):
+    """The build gives each room its acoustics and impulse response; the dome rings longer
+    than the open court, and the hall (the space's own reverb) shares its file."""
+    import json
+
+    from persian_light.cli import build_assets
+
+    manifest_path = build_assets(tmp_path / "assets")
+    root = manifest_path.parent
+    ids = {a["id"]: a for a in json.loads(manifest_path.read_text())["assets"]}
+    data = json.loads((root / ids["nasir-al-mulk"]["path"]).read_text())
+    rooms = data["acoustics"]["rooms"]
+    assert set(rooms) == {r["id"] for r in data["rooms"]}
+    for r in rooms.values():
+        assert (root / ids[r["impulse_response"]]["path"]).is_file()
+    mid = BANDS.index(1000)
+    assert rooms["dome"]["rt60_eyring_s"][mid] > 3 * rooms["court"]["rt60_eyring_s"][mid]
+    assert rooms["hall"]["impulse_response"] == data["acoustics"]["impulse_response"]

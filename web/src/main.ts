@@ -17,6 +17,7 @@ import {
   FLOOR,
   floorHeight,
   footstepsAt,
+  roomAt,
   innerDoors,
   type LayoutJSON,
   sunlitDoors,
@@ -536,9 +537,16 @@ for (const a of assetById.values()) {
     ambience.steps[name.slice(6)] = { url: `/assets/${s.path}`, variants: s.params?.variants ?? 1, seconds: s.params?.seconds_each ?? 0.45 };
   } else ambience.loops[name] = `/assets/${s.path}`;
 }
+// Each room's own reverb, crossfaded as you walk between rooms.
+const roomIrs: Record<string, string> = {};
+for (const [room, a] of Object.entries(layout.acoustics?.rooms ?? {})) {
+  const asset = assetById.get(a.impulse_response) as { path: string } | undefined;
+  if (asset) roomIrs[room] = `/assets/${asset.path}`;
+}
+const inRoom = roomAt(layout);
 const sound =
   irAsset && layout.sounds.length
-    ? new SpaceSound(`/assets/${irAsset.path}`, layout.sounds, ambience, footstepsAt(layout))
+    ? new SpaceSound(`/assets/${irAsset.path}`, layout.sounds, ambience, footstepsAt(layout), roomIrs, (x, z, y) => inRoom(x, z, y)?.id ?? null)
     : null;
 soundButton.hidden = !sound;
 soundButton.addEventListener('click', async () => {

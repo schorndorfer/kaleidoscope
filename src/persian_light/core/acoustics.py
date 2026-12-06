@@ -97,8 +97,10 @@ def room_acoustics(layout: Layout, samples: int = 16, rooms: set[str] | None = N
     """Volume and surfaces of every room in a layout, by material, and their reverberation.
 
     Rooms are roofed by their vaults where they have a bay grid, by a flat ceiling at wall
-    height otherwise; a courtyard's open top absorbs everything. A courtyard isn't a closed
-    room, so its reverberation is only a rough guide (sound escapes upward fastest).
+    height otherwise; a courtyard's open top absorbs everything, as does a doorway to a room
+    not counted with it (sound that leaves doesn't return); a shut door is wood. A courtyard
+    isn't a closed room, so its reverberation is only a rough guide (sound escapes upward
+    fastest).
     ``rooms`` limits it to those rooms: one reverb per space, in a layout of several.
     """
     surfaces: dict[str, float] = {}
@@ -108,6 +110,7 @@ def room_acoustics(layout: Layout, samples: int = 16, rooms: set[str] | None = N
 
     volume = 0.0
     chosen = [r for r in layout.rooms if rooms is None or r.id in rooms]
+    chosen_ids = {r.id for r in chosen}
     columns = [
         c for c in layout.all_columns() if any(r.polygon.contains(Point(c.center)) for r in chosen)
     ]
@@ -131,6 +134,12 @@ def room_acoustics(layout: Layout, samples: int = 16, rooms: set[str] | None = N
                 wall -= hole
                 if o.kind in ("window", "opening"):  # an opening is another room's glass
                     add("glass", hole)
+                elif o.kind == "door" and o.shut:
+                    add("wood", hole)
+                elif o.kind == "door" and o.to not in chosen_ids:
+                    # Sound that leaves through it doesn't come back: a room taken alone loses
+                    # it there, as through the open top of a court.
+                    add("open", hole)
                 elif o.kind == "niche":
                     add(m["walls"], hole * NICHE_SURFACE_FACTOR)
             add(m["walls"], wall)
