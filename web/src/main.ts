@@ -28,6 +28,7 @@ import {
 } from './layout';
 import { Puzzle } from './puzzle';
 import { LightShafts } from './shafts';
+import { DustMotes } from './dust';
 import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
 import { Walker } from './walker';
@@ -667,6 +668,13 @@ const shafts = new LightShafts(
   query.has('shaftsteps') ? Number(query.get('shaftsteps')) : undefined,
 );
 shaftsInput.checked = !query.has('noshafts');
+// Dust motes glinting in the beams (dust.ts): with the shafts, unless ?nodust; ?dust=<n>
+// sets how bright a sunlit mote is.
+const dust = query.has('nodust') ? null : new DustMotes(glassLight);
+if (dust) {
+  if (query.has('dust')) dust.brightness.value = Number(query.get('dust'));
+  scene.add(dust.sprite);
+}
 
 // Eyes adapt: exposure eases toward the level of the room you're in (from its daylight),
 // quickly when it gets brighter, slowly when it gets darker. Stepping from the dim
@@ -697,6 +705,7 @@ renderer.setAnimationLoop((now) => {
   baked?.step(); // one grid of a pending blend a frame
   if (adapt) adaptExposure(dt);
   sound?.update(camera);
+  if (dust) dust.sprite.visible = shaftsInput.checked && glassLight.strength.value > 0;
   // No sun, no shafts: skip the pass at night.
   if (shaftsInput.checked && glassLight.strength.value > 0) shafts.render();
   else renderer.render(scene, camera);
