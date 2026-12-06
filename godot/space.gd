@@ -116,6 +116,8 @@ static func light_through_glass(
 			var sk: Dictionary = room["skylight"]
 			panes.append({"plane": sk["plane"], "panel": sk["panel"], "glass": sk["glass"][0]})
 	var shader := load("res://space.gdshader") as Shader
+	# Double-sided glTF materials (the importer turns culling off for them) keep both sides.
+	var two_sided := load("res://space_two_sided.gdshader") as Shader
 	var params := {"sun_dir": toward_sun, "pane_count": mini(panes.size(), 4)}
 	params["sky_radiance"] = sky_radiance(toward_sun)
 	var origins := []; var us := []; var vs := []; var ns := []; var rects := []
@@ -159,7 +161,7 @@ static func light_through_glass(
 			if mat == null or mat.resource_name.begins_with("glass-"):
 				continue
 			var sm := ShaderMaterial.new()
-			sm.shader = shader
+			sm.shader = two_sided if mat.cull_mode == BaseMaterial3D.CULL_DISABLED else shader
 			sm.set_shader_parameter("albedo_color", mat.albedo_color)
 			sm.set_shader_parameter("use_texture", mat.albedo_texture != null)
 			if mat.albedo_texture:

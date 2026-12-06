@@ -1,0 +1,154 @@
+// Every opaque surface of a core-exported space, lit through the stained glass: the body of
+// space.gdshader (one-sided, the default) and space_two_sided.gdshader (a glTF material marked
+// double-sided, as the dome's shell is: seen from outside, its back faces are its exterior).
+//
+// Godot's own shadow map decides whether the sun reaches a point at all (the walls, columns
+// and buildings block it; the window openings are cut in the walls). This shader adds what
+// Godot can't: the colour. Toward the sun from the point, where the ray crosses a window's
+// plane (or leaves the dome's drum), the glass texture there tints the light, as the web
+// viewer's per-pixel trace does (web/src/glassLight.ts). Glass alpha below one half is
+// clear (a doorway in the panel, the gaps between arches, which the walls shadow anyway).
+//
+// Indirect light comes from probes baked in Blender (blender/bake_bounce.py) and is added as
+// emission (Godot's ambient is off). Each bake (a moment of the day, or the sky) is one 3D
+// texture: the rooms' atlas, its six directions (+x, −x, +y, −y, +z, −z) stacked in depth.
+// The shader blends up to three moments and the sky by weights the CPU sets as the sun moves
+// (space.gd), so moving the sun costs nothing but four numbers.
+
+uniform vec4 albedo_color : source_color = vec4(1.0);
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool alpha_cut = false; // a glTF MASK material (a carpet's fringe): cut where alpha < 0.5
+uniform bool use_texture = false;
+uniform bool use_vertex_color = false;
+uniform float roughness = 0.9; // matte, but water and polished floors (space.gd) reflect
+// Grime where light reaches least (the baked light is low: corners, the backs of niches,
+// under vaults) and a faint band along the foot of a wall.
+uniform float grime = 0.18; // the most it darkens a surface
+
+#include "res://glass_light.gdshaderinc"
+
+
+// Baked indirect light: probes in an atlas, one texture per direction.
+uniform bool has_probes = false;
+uniform float probe_scale = 1.0; // the bake (E/π) to radiance on a white surface
+uniform float probe_spacing = 0.75;
+uniform vec3 probe_atlas = vec3(1.0); // cells along x, y, z
+const int MAX_ROOMS = 8;
+uniform int room_count = 0;
+uniform vec4 room_zone[MAX_ROOMS]; // x0, x1, z0, z1 in plan
+uniform vec2 room_height[MAX_ROOMS]; // floor, top
+uniform vec3 room_origin[MAX_ROOMS];
+uniform vec3 room_size[MAX_ROOMS];
+uniform vec3 room_offset[MAX_ROOMS];
+uniform sampler3D probe_0 : filter_linear; // the three nearest moments, then the sky
+uniform sampler3D probe_1 : filter_linear;
+uniform sampler3D probe_2 : filter_linear;
+uniform sampler3D probe_3 : filter_linear;
+uniform vec4 probe_weight = vec4(0.0); // each one's share: the moments' times the sun's strength, the sky's by daylight
+// Outdoors (outside every baked room): the open sky's light, scaled by how much sky a
+// surface faces (its shading by buildings is left out). No light from the ground: a tree's
+// crown sees its own shaded lawn below, and Cycles keeps its underside dark (pl-9oz).
+uniform vec3 sky_radiance = vec3(0.0);
+
+vec3 sky(vec3 N) {
+	return sky_radiance * (0.5 + 0.5 * N.y);
+}
+
+varying vec3 world_pos;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+// Direction d's light at atlas coordinate `cell` (in cells), blended over the bakes.
+vec3 probe(int d, vec3 cell) {
+	// Direction d's atlas is the d-th block of the texture's depth.
+	vec3 uvw = vec3(cell.xy / probe_atlas.xy, (float(d) * probe_atlas.z + cell.z) / (6.0 * probe_atlas.z));
+	vec3 sum = vec3(0.0);
+	if (probe_weight.x > 0.0) sum += probe_weight.x * texture(probe_0, uvw).rgb;
+	if (probe_weight.y > 0.0) sum += probe_weight.y * texture(probe_1, uvw).rgb;
+	if (probe_weight.z > 0.0) sum += probe_weight.z * texture(probe_2, uvw).rgb;
+	if (probe_weight.w > 0.0) sum += probe_weight.w * texture(probe_3, uvw).rgb;
+	return sum;
+}
+
+// The floor height of the baked room holding P (or 0 outside them).
+float room_floor(vec3 P) {
+	for (int i = 0; i < room_count; i++) {
+		vec4 z = room_zone[i];
+		vec2 h = room_height[i];
+		if (P.x >= z.x && P.x <= z.y && P.z >= z.z && P.z <= z.w && P.y >= h.x - 0.05 && P.y <= h.y) return h.x;
+	}
+	return 0.0;
+}
+
+// Baked indirect light at P facing N (zero outside every baked room).
+vec3 indirect(vec3 P, vec3 N) {
+	if (!has_probes) return sky(N);
+	for (int i = 0; i < room_count; i++) {
+		vec4 z = room_zone[i];
+		vec2 h = room_height[i];
+		if (P.x < z.x || P.x > z.y || P.z < z.z || P.z > z.w || P.y < h.x - 0.05 || P.y > h.y) continue;
+		vec3 q = P + N * probe_spacing * 0.5;
+		vec3 cell = clamp((q - room_origin[i]) / probe_spacing, vec3(0.0), room_size[i] - 1.0);
+		vec3 at = room_offset[i] + cell + 0.5; // cell centre i sits at (i + 0.5) / n
+		vec3 n2 = N * N;
+		vec3 x = N.x > 0.0 ? probe(0, at) : probe(1, at);
+		vec3 y = N.y > 0.0 ? probe(2, at) : probe(3, at);
+		vec3 zz = N.z > 0.0 ? probe(4, at) : probe(5, at);
+		return (x * n2.x + y * n2.y + zz * n2.z) * probe_scale;
+	}
+	return sky(N);
+}
+
+void fragment() {
+	vec4 a = albedo_color;
+	if (use_texture) a *= texture(albedo_texture, UV);
+	// Vertex colours (columns, muqarnas, trees): glTF's are linear and Godot's importer keeps
+	// them so (its mesh arrays hold the file's bytes), so they're used as they are. Decoding
+	// them again from sRGB, as this once did, drew dark colours near black: the trees' leaves
+	// at a fifth of Cycles' or less (pl-9oz).
+	if (use_vertex_color) {
+		a.rgb *= COLOR.rgb;
+	}
+	ALBEDO = a.rgb;
+	ALPHA = alpha_cut ? a.a : 1.0;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ROUGHNESS = roughness;
+	vec3 N = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// A two-sided shell's back face is its outside (Godot has already turned NORMAL to face the
+	// eye): it takes the open sky's light, not the probes baked inside the room it closes.
+	bool outside = false;
+#ifdef TWO_SIDED
+	outside = !FRONT_FACING;
+#endif
+	vec3 bounce = outside ? sky(N) : indirect(world_pos, N);
+	if (has_probes && !outside) {
+		// Dim where the baked light is dim (its brightness against a well-lit room's), and
+		// a little at the foot of walls, where feet and damp reach.
+		float lit = dot(bounce, vec3(0.2126, 0.7152, 0.0722));
+		float dark = 1.0 - smoothstep(0.004, 0.03, lit);
+		float foot = (1.0 - smoothstep(0.0, 0.35, world_pos.y - room_floor(world_pos))) * step(abs(N.y), 0.5);
+		a.rgb *= 1.0 - grime * clamp(dark + 0.6 * foot, 0.0, 1.0);
+		ALBEDO = a.rgb;
+	}
+	// Every surface also reflects a little of the room's light, most at grazing angles (Schlick's
+	// Fresnel, damped by roughness as in Lazarov's approximation): the probes' light from the
+	// mirror direction. Without it rough dark surfaces read far too dark against Cycles (a carpet
+	// seen across the floor reflects about as much as it scatters). Glossy surfaces (water,
+	// polished floors) take their reflections from SSR instead, so it fades out on them.
+	vec3 V = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 R = reflect(-V, N);
+	float f0 = 0.04;
+	float grazing = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
+	float fresnel = f0 + (max(1.0 - roughness, f0) - f0) * grazing;
+	float rough = smoothstep(0.3, 0.6, roughness);
+	vec3 sheen = (outside ? sky(R) : indirect(world_pos, R)) * fresnel * rough;
+	EMISSION = a.rgb * bounce * (1.0 - fresnel * rough) + sheen;
+}
+
+void light() {
+	// Lambert, as Godot's own: LIGHT_COLOR carries energy times PI.
+	float n_dot_l = max(dot(NORMAL, LIGHT), 0.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * n_dot_l / PI * glass_tint(world_pos);
+}
