@@ -2,7 +2,7 @@
 # small lamp in a pierced, glazed shade whose pattern (built by the core) is thrown across the
 # walls. Grey-box: the room, a low table, the lamp.
 #
-#   Godot --path godot res://hub.tscn -- [--turn <degrees>] [--shot <png> --frames 60]
+#   Godot --path godot res://hub.tscn -- [--turn <degrees>] [--shot <png> --frames 60] [--english]
 #
 # Click and drag to look round; Q and E turn the shade. The far wall carries the pattern's lead
 # lines as an inlay: turn the shade until its thrown lines fall on them and the mosaic
@@ -29,6 +29,8 @@ var gate_material: ShaderMaterial
 var opening := 0.0  # seconds since the mosaic completed (0: not yet)
 var hint: Label
 var book: Node3D  # the Divan on its lectern (book.gd)
+var english: PanelContainer  # Bell's English for the open spread, toggled with T
+var english_columns: VBoxContainer
 const LECTERN := Vector3(1.35, 0.0, -0.85)
 
 
@@ -155,10 +157,29 @@ func _ready() -> void:
 
 	var layer := CanvasLayer.new()
 	hint = Label.new()
-	hint.text = "Q and E turn the lamp's shade · ← → turn the Book's pages"
+	hint.text = "Q and E turn the lamp's shade · ← → turn the Book's pages · T Bell's English"
 	hint.position = Vector2(14, 10)
 	hint.add_theme_color_override("font_color", Color(0.96, 0.9, 0.78, 0.8))
 	layer.add_child(hint)
+	# Bell's English (1897), never on the Book's pages: T lays it over the scene to read, one
+	# column per ghazal on the open spread, following the pages as they turn; T again returns
+	# to the Book (pl-eg7.6). (The window is portrait and the open book fills its width, so a
+	# panel beside it would cover it anyway.)
+	english = PanelContainer.new()
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.07, 0.05, 0.04, 0.9)
+	panel.set_content_margin_all(18)
+	panel.set_corner_radius_all(4)
+	english.add_theme_stylebox_override("panel", panel)
+	english.set_anchors_preset(Control.PRESET_FULL_RECT)
+	english.offset_left = 14; english.offset_right = -14
+	english.offset_top = 40; english.offset_bottom = -14
+	english_columns = VBoxContainer.new()
+	english.add_child(english_columns)
+	english.visible = args.has("english")
+	layer.add_child(english)
+	book.spread_shown.connect(func(_g: Array) -> void: _show_english())
+	_show_english()
 	add_child(layer)
 
 	camera = Camera3D.new()
@@ -183,6 +204,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			book.turn(1)
 		elif event.keycode == KEY_LEFT:
 			book.turn(-1)
+		elif event.keycode == KEY_T:
+			english.visible = not english.visible
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		yaw -= event.relative.x * 0.004
 		pitch = clampf(pitch - event.relative.y * 0.004, -1.3, 1.3)
@@ -216,6 +239,35 @@ func _process(delta: float) -> void:
 		get_viewport().get_texture().get_image().save_png(args["shot"])
 		print("PL shot ", args["shot"])
 		get_tree().quit()
+
+
+func _show_english() -> void:
+	for c in english_columns.get_children():
+		c.queue_free()
+	var poems: Array = book.english_open()
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 24)
+	english_columns.add_child(row)
+	# 12 px: Bell's longest poem (32 lines in five stanzas) fits the portrait window's height,
+	# and most of her lines its half-width, without wrapping.
+	for p in poems:
+		row.add_child(_english_label(p["title"] + "\n\n" + p["text"], 12))
+	if poems.is_empty():
+		row.add_child(_english_label("No ghazal on these pages.", 12))
+	else:
+		english_columns.add_child(_english_label("— " + book.english_credit(), 11))
+
+
+func _english_label(text: String, size: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN  # columns start level, at the top
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", Color(0.96, 0.9, 0.78))
+	return label
 
 
 func _set_turn() -> void:

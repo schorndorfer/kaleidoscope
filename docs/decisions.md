@@ -445,3 +445,7 @@ A ground-bounce term for outdoor surfaces (the sunlit paving's light from below)
 
 The same renders caught a fault in pl-kyy: every two-sided back face was lit as outside, so the far side of an open arch strip in the hall glowed with sky light. Before pl-kyy those faces were culled. A back face now counts as outside only when the camera is not in the same baked room as the surface. The dome seen from the court still qualifies (exterior 0.63 of Cycles, interior unchanged), and the hall's arch is lit by the hall again.
 
+## Bell's English in the Book (pl-eg7.6)
+
+6 Dec 2026. Bell's English (pl-eg7.5) is never written on the Book's pages: a Persian manuscript doesn't carry an English translation, and her verse is too loose to set line against couplet anyway (28 lines for 7 couplets). Pressing T at the lectern lays it over the scene to read: one column per ghazal on the open spread, each her whole poem under its ghazal and her number, with her credit and the edition beneath. It follows the pages as they turn (`book.gd` records which ghazals each spread holds and signals the change), and T again returns to the Book. It covers the scene rather than sitting beside it because the window is portrait (714 × 888) and the open book at the lectern fills its width, so any side panel would cover the pages anyway. At 12 px both poems fit the window side by side without scrolling, and most of Bell's lines fit a column without wrapping.
+

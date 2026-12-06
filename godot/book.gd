@@ -5,7 +5,12 @@
 # page drawn once into a texture. A Persian book reads right to left: a spread's right page
 # comes first, and turning a page lifts the left-hand leaf and lays it over onto the right.
 # The pages take the lamp's light like every surface in the hub (book_page.gdshader).
+# Bell's English (divan.json, pl-eg7.5) is never written on the pages: the book says which
+# ghazals the open spread holds (spread_shown), and the hub shows her version beside it.
 extends Node3D
+
+## The open spread changed: the numbers of the ghazals on its two pages, in reading order.
+signal spread_shown(ghazals: Array)
 
 const TILT := deg_to_rad(28.0)  # the lectern's slope toward the reader
 const TURN_SECONDS := 1.1
@@ -15,6 +20,9 @@ const READER := Color(1.0, 0.82, 0.58) * 0.06  # the reading lamp's warm intensi
 
 var pages: Array[Texture2D] = []  # in reading order: spread k's right page is 2k, its left 2k+1
 var spread := 0
+var english := {}  # ghazal number -> Bell's version ({bell_number, stanzas})
+var translation := {}  # the edition Bell's English comes from
+var _spread_ghazals: Array = []  # per spread, the ghazals on its pages
 var turning := 0  # +1 forward, -1 back, 0 still
 var t := 0.0  # the turning leaf: 0 lying on the left, 1 on the right
 var materials: Array[ShaderMaterial] = []
@@ -43,10 +51,14 @@ func build(assets: String, lamp: Dictionary) -> void:
 	# wouldn't fit, and a book has an even number of pages.
 	var flow := []  # one entry per page: {"kind": layout key, "rows": [...], "title": String}
 	var page := {"kind": "opening-right", "rows": [], "title": "دیوان حافظ"}
+	translation = divan.get("translation", {})
 	for g in divan["ghazals"]:
-		var rows: Array = [{"heading": "غزل %s" % _persian_digits(int(g["number"]))}]
+		var number := int(g["number"])
+		if g.has("english"):
+			english[number] = g["english"]
+		var rows: Array = [{"heading": "غزل %s" % _persian_digits(number), "ghazal": number}]
 		for c in g["couplets"]:
-			rows.append({"couplet": c})
+			rows.append({"couplet": c, "ghazal": number})
 		for i in range(rows.size()):
 			var room: int = _rows(layout, page["kind"]) - page["rows"].size()
 			if i == 0 and room < 3 and not page["rows"].is_empty():
@@ -63,6 +75,13 @@ func build(assets: String, lamp: Dictionary) -> void:
 	flow.append({"kind": _next_kind(flow.size()), "rows": [], "title": ""})
 	for p in flow:
 		pages.append(await _draw_page(book_dir, layout, p, font))
+	for k in range(flow.size() / 2):  # which ghazals each spread shows
+		var on := []
+		for p in [flow[2 * k], flow[2 * k + 1]]:
+			for row in p["rows"]:
+				if not on.has(row["ghazal"]):
+					on.append(row["ghazal"])
+		_spread_ghazals.append(on)
 
 	# The lectern: a square base, a post, and a sloping top the book lies on.
 	var wood := _wood()
@@ -187,6 +206,34 @@ func _process(delta: float) -> void:
 func _show() -> void:
 	_right.set_shader_parameter("front", pages[2 * spread])
 	_left.set_shader_parameter("front", pages[2 * spread + 1])
+	spread_shown.emit(ghazals_open())
+
+
+## The ghazals on the open spread, in reading order.
+func ghazals_open() -> Array:
+	return _spread_ghazals[spread] if spread < _spread_ghazals.size() else []
+
+
+## Bell's English for the ghazals on the open spread: one {title, text} per ghazal that has
+## hers, in reading order.
+func english_open() -> Array:
+	var out := []
+	for n in ghazals_open():
+		if not english.has(n):
+			continue
+		var e: Dictionary = english[n]
+		var stanzas := []
+		for s in e["stanzas"]:
+			stanzas.append("\n".join(s))
+		out.append({"title": "Ghazal %d  ·  Bell's %s" % [n, e["bell_number"]], "text": "\n\n".join(stanzas)})
+	return out
+
+
+## Where Bell's English comes from, for its credit line.
+func english_credit() -> String:
+	return "Gertrude Bell, %s (%s). Her verse is loose, not couplet for couplet." % [
+		translation.get("title", ""), translation.get("edition", "")
+	]
 
 
 func _rows(layout: Dictionary, kind: String) -> int:
