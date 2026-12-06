@@ -37,7 +37,50 @@
      "حضوری گر همی خواهی از او غایب مشو حافظ",
      "مَتیٰ ما تَلْقَ مَنْ تَهْویٰ دَعِ الدُّنْیا وَ اَهْمِلْها"
     ]
-   ]
+   ],
+   "english": {
+    "bell_number": "I",
+    "stanzas": [
+     [
+      "Arise, oh Cup-bearer, rise! and bring",
+      "To lips that are thirsting the bowl they praise,",
+      "For it seemed that love was an easy thing,",
+      "But my feet have fallen on difficult ways.",
+      "I have prayed the wind o’er my heart to fling",
+      "The fragrance of musk in her hair that sleeps—",
+      "In the night of her hair—yet no fragrance stays",
+      "The tears of my heart’s blood my sad heart weeps."
+     ],
+     [
+      "Hear the Tavern-keeper who counsels you:",
+      "“With wine, with red wine your prayer carpet dye!”",
+      "There was never a traveller like him but knew",
+      "The ways of the road and the hostelry.",
+      "Where shall I rest, when the still night through,",
+      "Beyond thy gateway, oh Heart of my heart,",
+      "The bells of the camels lament and cry:",
+      "“Bind up thy burden again and depart!”"
+     ],
+     [
+      "The waves run high, night is clouded with fears,",
+      "And eddying whirlpools clash and roar;",
+      "How shall my drowning voice strike their ears",
+      "Whose light-freighted vessels have reached the shore?"
+     ],
+     [
+      "I sought mine own; the unsparing years",
+      "Have brought me mine own, a dishonoured name.",
+      "What cloak shall cover my misery o’er",
+      "When each jesting mouth has rehearsed my shame!"
+     ],
+     [
+      "Oh Hafiz, seeking an end to strife,",
+      "Hold fast in thy mind what the wise have writ:",
+      "“If at last thou attain the desire of thy life,",
+      "Cast the world aside, yea, abandon it!”"
+     ]
+    ]
+   }
   },
   {
    "number": 3,
@@ -80,8 +123,63 @@
      "غزل گفتی و دُر سُفتی بیا و خوش بخوان حافظ",
      "که بر نظمِ تو اَفشانَد فَلَک عِقد ثُریّا را"
     ]
-   ]
+   ],
+   "english": {
+    "bell_number": "V",
+    "stanzas": [
+     [
+      "Oh Turkish maid of Shiraz! in thy hand",
+      "If thou’lt take my heart, for the mole on thy cheek",
+      "I would barter Bokhara and Samarkand.",
+      "Bring, Cup-bearer, all that is left of thy wine!",
+      "In the Garden of Paradise vainly thou’lt seek",
+      "The lip of the fountain of Ruknabad,",
+      "And the bowers of Mosalla where roses twine."
+     ],
+     [
+      "They have filled the city with blood and broil,",
+      "Those soft-voiced Lulis for whom we sigh;",
+      "As Turkish robbers fall on the spoil,",
+      "They have robbed and plundered the peace of my heart.",
+      "Dowered is my mistress, a beggar am I;",
+      "What shall I bring her? a beautiful face",
+      "Needs nor jewel nor mole nor the tiring-maid’s art."
+     ],
+     [
+      "Brave tales of singers and wine relate,",
+      "The key to the Hidden ’twere vain to seek;",
+      "No wisdom of ours has unlocked that gate,",
+      "And locked to our wisdom it still shall be.",
+      "But of Joseph’s beauty the lute shall speak;",
+      "And the minstrel knows that Zuleika came forth,",
+      "Love parting the curtains of modesty."
+     ],
+     [
+      "When thou spokest ill of thy servant ’twas well—",
+      "God pardon thee! for thy words were sweet;",
+      "Not unwelcomed the bitterest answer fell",
+      "From lips where the ruby and sugar lay.",
+      "But, fair Love, let good counsel direct thy feet;",
+      "Far dearer to youth than dear life itself",
+      "Are the warnings of one grown wise—and grey!"
+     ],
+     [
+      "The song is sung and the pearl is strung;",
+      "Come hither, oh Hafiz, and sing again!",
+      "And the listening Heavens above thee hung",
+      "Shall loose o’er thy verse the Pleiades’ chain."
+     ]
+    ]
+   }
   }
  ],
- "printed_source": "Divan of Hafez, ed. Mohammad Qazvini and Qasem Ghani, calligraphy by Hasan Zarrin-khatt, Zavvar, Tehran, Mordad 1320 SH (1941) (Ganjoor's paper source; ghazal 1 on page image 132)"
+ "printed_source": "Divan of Hafez, ed. Mohammad Qazvini and Qasem Ghani, calligraphy by Hasan Zarrin-khatt, Zavvar, Tehran, Mordad 1320 SH (1941) (Ganjoor's paper source; ghazal 1 on page image 132)",
+ "translation": {
+  "translator": "Gertrude Lowthian Bell",
+  "title": "Poems from the Divan of Hafiz",
+  "edition": "London: Heinemann, 1897",
+  "source": "https://www.gutenberg.org/ebooks/74883",
+  "transcription": "Project Gutenberg eBook #74883 (released 12 Dec 2024; proofread by the Online Distributed Proofreading Team from Internet Archive scans), extracted from its HTML by script, 6 Dec 2026; not retyped",
+  "note": "Bell renders each ghazal loosely, as a poem in rhymed stanzas, not couplet for couplet (ghazal 1's 7 couplets are her 28 lines, ghazal 3's 9 her 32); her numbering is her own selection's."
+ }
 }

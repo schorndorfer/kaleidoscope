@@ -5,6 +5,11 @@ publishes it (``texts/divan.json`` records where each poem came from). ``check``
 copying can't: every couplet two half-lines, Persian script only (letters, harakat,
 half-spaces), each couplet ending in the poem's refrain (radif). The text is to be checked
 by the expert reviewer (docs/expert-review.md).
+
+Each ghazal's English is Gertrude Bell's (*Poems from the Divan of Hafiz*, 1897, public
+domain), extracted by script from Project Gutenberg's text, never retyped: her poem's number
+and its stanzas of lines. Her verse is loose, not couplet for couplet, so nothing pairs a
+line with a couplet; ``check`` only guards that it's there, whole and in Latin script.
 """
 
 from __future__ import annotations
@@ -45,6 +50,16 @@ def check(divan: dict) -> list[str]:
                     )
             if not couplet[1].rstrip("؟?! ").endswith(g["radif"]):
                 problems.append(f"ghazal {n}, couplet {i}: doesn't end in the radif {g['radif']}")
+        english = g.get("english")
+        if english is not None:
+            stanzas = english.get("stanzas") or []
+            lines = [line for s in stanzas for line in s]
+            if not divan.get("translation", {}).get("source"):
+                problems.append(f"ghazal {n}: English without a recorded source")
+            if not stanzas or not all(stanzas) or not all(line.strip() for line in lines):
+                problems.append(f"ghazal {n}: English has an empty stanza or line")
+            if any("ARABIC" in unicodedata.name(c, "") for line in lines for c in line):
+                problems.append(f"ghazal {n}: English has Persian script in it")
         # The opening couplet of a ghazal rhymes in both half-lines.
         first = g["couplets"][0][0].rstrip("؟?! ")
         if not first.endswith(g["radif"]):
