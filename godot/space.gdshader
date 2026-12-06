@@ -46,7 +46,8 @@ uniform sampler3D probe_2 : filter_linear;
 uniform sampler3D probe_3 : filter_linear;
 uniform vec4 probe_weight = vec4(0.0); // each one's share: the moments' times the sun's strength, the sky's by daylight
 // Outdoors (outside every baked room): the open sky's light, scaled by how much sky a
-// surface faces (its shading by buildings is left out).
+// surface faces (its shading by buildings is left out). No light from the ground: a tree's
+// crown sees its own shaded lawn below, and Cycles keeps its underside dark (pl-9oz).
 uniform vec3 sky_radiance = vec3(0.0);
 
 varying vec3 world_pos;
@@ -99,11 +100,12 @@ vec3 indirect(vec3 P, vec3 N) {
 void fragment() {
 	vec4 a = albedo_color;
 	if (use_texture) a *= texture(albedo_texture, UV);
-	// Vertex colours (columns, muqarnas): glTF's are linear, but Godot's importer stores them
-	// sRGB-encoded, so decode them (measured: the columns then match Cycles exactly).
+	// Vertex colours (columns, muqarnas, trees): glTF's are linear and Godot's importer keeps
+	// them so (its mesh arrays hold the file's bytes), so they're used as they are. Decoding
+	// them again from sRGB, as this once did, drew dark colours near black: the trees' leaves
+	// at a fifth of Cycles' or less (pl-9oz).
 	if (use_vertex_color) {
-		vec3 c = COLOR.rgb;
-		a.rgb *= mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+		a.rgb *= COLOR.rgb;
 	}
 	ALBEDO = a.rgb;
 	ALPHA = alpha_cut ? a.a : 1.0;
