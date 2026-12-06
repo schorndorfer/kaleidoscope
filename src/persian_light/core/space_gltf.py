@@ -106,6 +106,21 @@ def space_scene(
                     matrix=transform,
                 )
 
+    # Trees, like columns, share one mesh per kind (a tree without its mesh is left out).
+    for i, t in enumerate(layout.trees):
+        if t.asset not in meshes:
+            continue
+        node = f"tree-{i}"
+        transform = _translate((t.center[0], t.base, t.center[1]))
+        if t.asset in scene.geometry:
+            scene.graph.update(
+                frame_to=node, frame_from=scene.graph.base_frame, geometry=t.asset, matrix=transform
+            )
+        else:
+            scene.add_geometry(
+                to_trimesh(meshes[t.asset]), geom_name=t.asset, node_name=node, transform=transform
+            )
+
     # Columns share one mesh per kind: added once, then referenced by further nodes.
     for i, c in enumerate(layout.all_columns()):
         node = f"column-{i}"

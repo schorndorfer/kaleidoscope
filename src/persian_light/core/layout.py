@@ -369,6 +369,28 @@ class GardenBed:
 
 
 @dataclass(frozen=True)
+class Tree:
+    """A tree standing in a bed (metres): a trunk, then a crown that renderers' light traces
+    treat as an upright ellipsoid (``crown_radius`` across, ``crown_half_height`` up and
+    down from ``crown_y``, heights above ``base``); ``asset`` is its generated mesh."""
+
+    kind: str  # "cypress", "orange"
+    center: Plan
+    trunk_radius: float
+    trunk_height: float
+    crown_y: float
+    crown_radius: float
+    crown_half_height: float
+    asset: str
+    base: float = 0.0  # the ground it stands on, m (y)
+    density: float = 0.85  # the share of sunlight the crown stops (foliage lets some through)
+
+    @property
+    def top(self) -> float:
+        return self.base + self.crown_y + self.crown_half_height
+
+
+@dataclass(frozen=True)
 class Solid:
     """A box of building mass (plan x and z, height y, metres): what the rooms look like from
     outside, for shadows cast across a court onto another room's windows."""
@@ -413,6 +435,7 @@ class Layout:
     carpets: tuple[Carpet, ...] = ()
     pools: tuple[Pool, ...] = ()
     beds: tuple[GardenBed, ...] = ()
+    trees: tuple[Tree, ...] = ()
     sounds: tuple[SoundSource, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
     solids: tuple[Solid, ...] = ()  # building mass beyond the rooms' own (an iwan's pishtaq)
@@ -577,6 +600,21 @@ class Layout:
                     "kerb_height": b.kerb_height,
                 }
                 for b in self.beds
+            ],
+            "trees": [
+                {
+                    "kind": t.kind,
+                    "center": list(t.center),
+                    "base": t.base,
+                    "trunk_radius": t.trunk_radius,
+                    "trunk_height": t.trunk_height,
+                    "crown_y": t.crown_y,
+                    "crown_radius": t.crown_radius,
+                    "crown_half_height": t.crown_half_height,
+                    "density": t.density,
+                    "asset": t.asset,
+                }
+                for t in self.trees
             ],
             "sounds": [
                 {"id": s.id, "position": list(s.position), "kind": s.kind} for s in self.sounds

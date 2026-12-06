@@ -8,7 +8,7 @@ import { abs, float, fract, mix, step, texture, uv, vec3, vertexColor } from 'th
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
-import { type Column, GlassLight } from './glassLight';
+import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
 import { ReflectiveSurface } from './floor';
 import {
   buildGarden,
@@ -22,6 +22,7 @@ import {
   sunlitDoors,
   WATER,
   type SurfaceTile,
+  type TreeJSON,
   type WallTexture,
   windowsOf,
 } from './layout';
@@ -172,6 +173,36 @@ const skies = layout.rooms.flatMap((r) => (r.sky ? [r.sky] : []));
 const doors = sunlitDoors(layout);
 const zones = daylightZones(layout);
 const domes = layout.rooms.flatMap((r) => (r.dome ? [r.dome] : []));
+// Trees shade the sun as their trunks (columns) and crowns (ellipsoids), grouped by bed so a
+// ray tests a bed's trees only if it passes through their box; ?notrees leaves them out of the
+// trace (to compare cost), though they're still drawn.
+const trees = query.has('notrees') ? [] : (layout.trees ?? []);
+const groves: Grove[] = layout.beds
+  .map((bed) => {
+    const mine = trees.filter(
+      (t) => Math.abs(t.center[0] - bed.center[0]) <= bed.width / 2 && Math.abs(t.center[1] - bed.center[1]) <= bed.length / 2,
+    );
+    const box: Solid = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+    for (const t of mine) {
+      box[0] = Math.min(box[0], t.center[0] - t.crown_radius);
+      box[1] = Math.max(box[1], t.center[0] + t.crown_radius);
+      box[2] = Math.min(box[2], t.base);
+      box[3] = Math.max(box[3], t.base + t.crown_y + t.crown_half_height);
+      box[4] = Math.min(box[4], t.center[1] - t.crown_radius);
+      box[5] = Math.max(box[5], t.center[1] + t.crown_radius);
+    }
+    return {
+      box,
+      trunks: mine.map((t) => ({ center: t.center, radius: t.trunk_radius, height: t.trunk_height, base: t.base })),
+      crowns: mine.map((t) => ({
+        center: [t.center[0], t.base + t.crown_y, t.center[1]] as [number, number, number],
+        radius: t.crown_radius,
+        halfHeight: t.crown_half_height,
+        density: t.density,
+      })),
+    };
+  })
+  .filter((g) => g.crowns.length > 0);
 const glassLight = new GlassLight(
   windows.length + skies.length + doors.length,
   layout.columns,
@@ -180,6 +211,7 @@ const glassLight = new GlassLight(
   innerDoors(layout),
   // Buildings shading other rooms' windows; ?nobuildings leaves them out (to compare cost).
   query.has('nobuildings') ? [] : (layout.massing ?? []),
+  groves,
 );
 // The roofed rooms' indirect light, path-traced in Blender at several moments
 // (assets/persia/bakes/<name>.json) and blended for the sun, in place of the flat terms: the
@@ -419,6 +451,30 @@ for (const [id, columns] of columnsByAsset) {
     const instances = new THREE.InstancedMesh(geometry, material, columns.length);
     const m = new THREE.Matrix4();
     columns.forEach((c, i) => instances.setMatrixAt(i, m.makeTranslation(c.center[0], c.base ?? 0, c.center[1])));
+    scene.add(instances);
+  });
+}
+
+// Trees: one instanced draw per kind, each turned a different way so they don't repeat.
+const treesByAsset = new Map<string, TreeJSON[]>();
+for (const t of layout.trees ?? []) treesByAsset.set(t.asset, [...(treesByAsset.get(t.asset) ?? []), t]);
+for (const [id, group] of treesByAsset) {
+  const asset = assetById.get(id) as MeshAsset | undefined;
+  if (!asset) continue;
+  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
+    let source: THREE.Mesh | undefined;
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if (!source && o instanceof THREE.Mesh) source = o;
+    });
+    if (!source) return;
+    const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld);
+    const instances = new THREE.InstancedMesh(geometry, glassLight.material(vertexColor().rgb), group.length);
+    const m = new THREE.Matrix4();
+    group.forEach((t, i) => {
+      m.makeRotationY(i * 2.39996).setPosition(t.center[0], t.base, t.center[1]); // the golden angle
+      instances.setMatrixAt(i, m);
+    });
     scene.add(instances);
   });
 }

@@ -75,6 +75,22 @@ export interface PoolJSON {
   base: number; // the paving it stands on, m
 }
 
+/** A tree in a bed (core/layout.py Tree): a trunk, then a crown the light trace treats as
+ * an upright ellipsoid (`crown_radius` across, `crown_half_height` above and below
+ * `crown_y`, heights above `base`). */
+export interface TreeJSON {
+  kind: string;
+  center: XY;
+  base: number;
+  trunk_radius: number;
+  trunk_height: number;
+  crown_y: number;
+  crown_radius: number;
+  crown_half_height: number;
+  density: number;
+  asset: string;
+}
+
 export interface BedJSON {
   center: XY;
   width: number;
@@ -100,6 +116,7 @@ export interface LayoutJSON {
   carpets: Array<{ center: XY; width: number; length: number; asset: string }>;
   pools: PoolJSON[];
   beds: BedJSON[];
+  trees?: TreeJSON[];
   sounds: Array<{ id: string; position: Vec3; kind: string }>;
   acoustics?: {
     bands_hz: number[];

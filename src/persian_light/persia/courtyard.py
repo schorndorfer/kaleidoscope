@@ -29,6 +29,7 @@ from persian_light.core.bays import arch_rise
 from persian_light.core.layout import GardenBed, Layout, Pool, Room, View
 from persian_light.persia.palettes import hex_to_rgb
 from persian_light.persia.tiles import TileDesign, render_tile
+from persian_light.persia.trees import bed_trees
 
 # The courtyard's plan: east of the Glass Hall, sharing its glass wall.
 COURT_X0 = 6.5
@@ -85,7 +86,8 @@ def courtyard() -> Layout:
         name="The Courtyard",
         rooms=(room,),
         pools=(POOL,),
-        beds=courtyard_beds(),
+        beds=(beds := courtyard_beds()),
+        trees=bed_trees(beds),
         views=(
             View("pool", "Pool", (cx, 1.6, -half + 2.0), (cx, 1.0, 8.0)),
             View("garden", "Garden", (COURT_X1 - 1.2, 1.6, half - 1.2), (cx - 2.0, 0.6, 0.0)),

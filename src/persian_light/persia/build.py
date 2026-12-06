@@ -65,6 +65,7 @@ from persian_light.persia.nasir_al_mulk import DOME, DOME_ASSET, IWAN, IWAN_ASSE
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.persia.tiles import render_tile
+from persian_light.persia.trees import CYPRESS, CYPRESS_ASSET, ORANGE, ORANGE_ASSET, tree_mesh
 from persian_light.persia.vaults import build_vaults, vault_tiles
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
@@ -351,6 +352,27 @@ def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def _build_trees(out_dir: Path) -> list[dict[str, Any]]:
+    """The garden's cypress and orange tree, each drawn once per tree."""
+    assets = []
+    for spec in (CYPRESS, ORANGE):
+        mesh = tree_mesh(spec)
+        rel = f"trees/{spec.asset}.glb"
+        write_glb(mesh, out_dir / rel)
+        assets.append(
+            {
+                "id": spec.asset,
+                "kind": "mesh",
+                "path": rel,
+                "units": "m",
+                "faces": len(mesh.faces),
+                "params": asdict(spec),
+                "note": "y up; standing at the origin on the ground; drawn once per tree",
+            }
+        )
+    return assets
+
+
 def _build_columns(out_dir: Path) -> list[dict[str, Any]]:
     spec = ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)
     mesh = build_column(spec)
@@ -479,6 +501,8 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         DOME_ASSET: build_dome(DOME),
         IWAN_ASSET: build_iwan(IWAN),
         **_hammam_meshes(),
+        CYPRESS_ASSET: tree_mesh(CYPRESS),
+        ORANGE_ASSET: tree_mesh(ORANGE),
     }
     textures = {
         p.stem: Image.open(p)
@@ -623,6 +647,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_iwan(out_dir)
         + _build_hammam(out_dir)
         + _build_columns(out_dir)
+        + _build_trees(out_dir)
         + _build_carpets(out_dir)
         + _build_ambience(out_dir)
         + _build_book(out_dir)

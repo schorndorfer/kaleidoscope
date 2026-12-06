@@ -13,6 +13,7 @@
 // a bake (bakedLight.ts, ?bake=…), it is path-traced light stored in probes.
 import * as THREE from 'three/webgpu';
 import {
+  Fn,
   If,
   atan,
   cameraPosition,
@@ -27,6 +28,7 @@ import {
   positionWorld,
   floor,
   select,
+  smoothstep,
   texture,
   uniform,
   vec2,
@@ -61,6 +63,26 @@ export interface Column {
   height: number;
   base?: number; // the floor it stands on, m (0 if unset)
   asset?: string | null; // a generated mesh to draw instead of a plain cylinder
+}
+
+/** A tree's crown as the light trace sees it: an upright ellipsoid (`radius` across,
+ * `halfHeight` up and down from `center`), stopping up to `density` of the sun, most where
+ * the ray's path through it is longest (foliage thins toward the crown's edge). */
+export interface Crown {
+  center: [number, number, number];
+  radius: number;
+  halfHeight: number;
+  density: number;
+}
+
+/** The trees of one bed, for the light trace: a ray from a point toward the sun is tested
+ * against their bounding box `box` first, and only one passing through it tests the trees
+ * (in a branch: the trees need no texture lookups, so the GPU can skip them). Without that
+ * every pixel of a court tested every tree, and they cost more than the rest of its light. */
+export interface Grove {
+  box: Solid;
+  crowns: Crown[];
+  trunks: Column[];
 }
 
 /** Columns standing evenly spaced on a line parallel to a pane's wall (a row of a hall's
@@ -122,6 +144,8 @@ class Pane {
   /** Columns that can shade this pane's light: those in the room it opens into. Unset, all
    * of them. Fixed when the shaders are built (each one is a test per pixel). */
   occluders?: Column[];
+  /** Trees that can shade it (all of them until assignRooms ties it to a room). */
+  groves?: Grove[];
   /** Rows of columns parallel to its wall (see ColumnRow), tested in place of the columns
    * they hold: two tests a row however long the row is. */
   rows: ColumnRow[] = [];
@@ -196,10 +220,12 @@ class Pane {
     P: Node<'vec3'> = positionWorld,
     mipLevel?: number,
     occluders: Column[] = [],
+    groves: Grove[] = [],
   ): Node<'vec3'> {
     const toWall = dot(this.origin.sub(P), this.n).div(dot(sun, this.n));
     let visible: Node<'float'> = float(1);
     for (const c of occluders) visible = visible.mul(columnClear(P, sun, toWall, c));
+    for (const g of groves) visible = visible.mul(groveClear(P, sun, toWall, g));
     for (const row of this.rows) visible = visible.mul(rowClear(P, sun, toWall, row));
     // (Branching these by room and by on/off was tried: no faster, see docs/performance.md.)
     for (const { box, on } of this.solids) {
@@ -431,6 +457,7 @@ export class GlassLight {
   readonly panes: Pane[];
   readonly drums: Drum[];
   private readonly occluders: Column[];
+  private readonly groves: Grove[];
   /** Each room's own bounce and entering direction: light bounced in one room stays there. */
   private readonly zones: Array<
     DaylightZone & {
@@ -461,7 +488,9 @@ export class GlassLight {
     drums: DrumSpec[] = [],
     relays: Array<{ plane: WallPlane }> = [],
     massing: Solid[] = [],
+    groves: Grove[] = [],
   ) {
+    this.groves = groves;
     this.relays = relays;
     this.massing = massing;
     this.panes = Array.from({ length: paneCount }, () => new Pane(this.sun));
@@ -482,7 +511,7 @@ export class GlassLight {
       // On surfaces every pane is traced: filtered texture lookups can't sit in a branch.
       let sum: Node<'vec3'> = vec3(0);
       for (const p of this.panes) {
-        if (sky || !p.sky) sum = sum.add(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders));
+        if (sky || !p.sky) sum = sum.add(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders, p.groves ?? this.groves));
       }
       for (const d of this.drums) sum = sum.add(d.through(this.sun, P, mipLevel));
       return sum;
@@ -495,7 +524,7 @@ export class GlassLight {
     for (const p of this.panes) {
       if (!sky && p.sky) continue;
       const add = () => {
-        sum.addAssign(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders));
+        sum.addAssign(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders, p.groves ?? this.groves));
       };
       if (p.within) If(inBox(p.within), add);
       else add();
@@ -528,6 +557,7 @@ export class GlassLight {
       const { rows, rest } = axis ? columnRows(mine, axis) : { rows: [], rest: mine };
       pane.rows = rows;
       pane.occluders = rest;
+      pane.groves = this.groves.filter((g) => zoneOf((g.box[0] + g.box[1]) / 2, (g.box[4] + g.box[5]) / 2) === zone);
       // Buildings that stand at least partly outside the pane's wall can shade it.
       pane.solids = this.massing
         .filter((b) => corners(b).some(([x, y, z]) => (x - ox) * nx + (y - plane.origin[1]) * plane.normal[1] + (z - oz) * nz < -0.01))
@@ -539,7 +569,7 @@ export class GlassLight {
   /** Sunlight arriving at P through pane `i` alone, before N·L and sun strength. */
   throughPane(i: number, P: Node<'vec3'> = positionWorld): Node<'vec3'> {
     const p = this.panes[i];
-    return p.through(this.sun, P, undefined, p.occluders ?? this.occluders);
+    return p.through(this.sun, P, undefined, p.occluders ?? this.occluders, p.groves ?? this.groves);
   }
 
   /** Index of the zone whose box holds plan point (x, z), or -1. */
@@ -820,6 +850,52 @@ function rowClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, row: Co
     visible = visible.mul(columnClear(P, L, tMax, { center: [cx, cz], radius: row.radius, height: row.height, base: row.base }));
   }
   return visible;
+}
+
+/** The share of sun left after the ray from P toward it passes grove `g`'s trees: 1 unless
+ * the ray passes through the grove's box (before the glass, at `tMax`), else each trunk
+ * and crown tested. */
+function groveClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, g: Grove): Node<'float'> {
+  return Fn(() => {
+    const b = g.box;
+    const inv = vec3(1).div(L.add(vec3(1e-7)));
+    const a = vec3(b[0], b[2], b[4]).sub(P).mul(inv);
+    const c = vec3(b[1], b[3], b[5]).sub(P).mul(inv);
+    const enter = max(max(min(a, c).x, min(a, c).y), min(a, c).z);
+    const leave = min(min(max(a, c).x, max(a, c).y), max(a, c).z);
+    const visible = float(1).toVar();
+    If(leave.greaterThan(max(enter, 0)).and(enter.lessThan(tMax)), () => {
+      let v: Node<'float'> = float(1);
+      for (const t of g.trunks) v = v.mul(columnClear(P, L, tMax, t));
+      for (const e of g.crowns) v = v.mul(crownClear(P, L, tMax, e));
+      visible.assign(v);
+    });
+    return visible;
+  })();
+}
+
+/**
+ * The share of sun left after the ray from P toward it (as far as the glass, `tMax`) passes
+ * crown `e`. In the ellipsoid's own space (scaled to a unit sphere) solve |d + t·l|² = 1;
+ * the length of the ray inside it, past P and before the glass (0 at the silhouette, 2
+ * straight through the middle), sets how much of `density` the crown stops: the shadow is
+ * soft-edged, and the crown's own sunlit side (the ray leaves at once) stays lit while its
+ * far side is shaded by the foliage between.
+ */
+function crownClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, e: Crown): Node<'float'> {
+  const scale = vec3(1 / e.radius, 1 / e.halfHeight, 1 / e.radius);
+  const d = P.sub(vec3(...e.center)).mul(scale);
+  const l = L.mul(scale);
+  const a = dot(l, l);
+  const b = dot(d, l);
+  const c = dot(d, d).sub(1);
+  const disc = b.mul(b).sub(a.mul(c));
+  const root = disc.max(0).sqrt();
+  const t1 = b.negate().sub(root).div(a);
+  const t2 = b.negate().add(root).div(a);
+  const inside = max(min(t2, tMax).sub(max(t1, 0)), 0).mul(a.sqrt());
+  const depth = smoothstep(0, 1, inside);
+  return select(disc.greaterThan(0), float(1).sub(depth.mul(e.density)), float(1));
 }
 
 /**
