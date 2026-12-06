@@ -392,6 +392,10 @@ function updateSun(): void {
   dayOut.textContent = formatDay(clock.day);
 }
 
+// Each window's design as shown, and the window the picker is choosing for.
+const chosen: string[] = windows.map((w) => w.opening.glass[0]);
+let picked = 0;
+
 /** Show glass design `id` in window `index`. */
 function showGlass(index: number, id: string): void {
   const asset = assetById.get(id) as GlassAsset | undefined;
@@ -405,7 +409,14 @@ function showGlass(index: number, id: string): void {
     pane.set(tex, opening.panel, plane);
     updateSun(); // the bounce light depends on the glass colour
   });
-  if (index !== 0) return; // the status line describes the picker's window
+  chosen[index] = id;
+  if (index === picked) describe(index); // the status line describes the picker's window
+}
+
+/** The status line: window `index`'s design. */
+function describe(index: number): void {
+  const asset = assetById.get(chosen[index]) as GlassAsset | undefined;
+  if (!asset) return;
   const { tiling, contact_angle, palette } = asset.params;
   status.textContent = `${tiling} tiling · contact angle ${contact_angle}° · ${palette} · ${backendName}`;
 }
@@ -609,15 +620,57 @@ if (layout.puzzle) {
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.
-if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors });
+if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors, __windowInView: windowInView });
 
-// The picker chooses the design for the first window; more windows get their own later.
+// The picker chooses the design for one window at a time: the one you last looked at that
+// has designs to choose between (the first such, to begin with). Looking at another, the
+// picker follows it; looking away, it stays. Each window keeps the design chosen for it.
+const choosable = windows.flatMap((w, i) => (w.opening.glass.length > 1 ? [i] : []));
+function pickWindow(index: number): void {
+  picked = index;
+  const { opening } = windows[index];
+  picker.innerHTML = opening.glass.map((id) => `<option value="${id}">${id}</option>`).join('');
+  picker.value = chosen[index];
+  picker.setAttribute('aria-label', `Glass design for ${opening.id}`);
+  picker.title = opening.id;
+  describe(index);
+}
+/** The choosable window whose panel the view's centre falls on, nearest first; or -1. */
+function windowInView(): number {
+  const eye = camera.position;
+  const look = camera.getWorldDirection(new THREE.Vector3());
+  let best = -1;
+  let bestT = 40; // m: farther than any room
+  for (const i of choosable) {
+    const { opening, plane } = windows[i];
+    const n = new THREE.Vector3(...plane.normal);
+    const o = new THREE.Vector3(...plane.origin);
+    const facing = look.dot(n);
+    if (Math.abs(facing) < 1e-3) continue;
+    const t = o.clone().sub(eye).dot(n) / facing;
+    if (t <= 0 || t >= bestT) continue;
+    const q = eye.clone().addScaledVector(look, t).sub(o);
+    const x = q.dot(new THREE.Vector3(...plane.u));
+    const y = q.dot(new THREE.Vector3(...plane.v));
+    const r = opening.panel;
+    if (x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) {
+      best = i;
+      bestT = t;
+    }
+  }
+  return best;
+}
 if (windows.length) {
-  const designs = windows[0].opening.glass;
-  picker.innerHTML = designs.map((id) => `<option value="${id}">${id}</option>`).join('');
-  picker.hidden = designs.length < 2; // nothing to choose between
-  picker.addEventListener('change', () => showGlass(0, picker.value));
   windows.forEach((w, i) => showGlass(i, w.opening.glass[0]));
+  picker.hidden = choosable.length === 0; // nothing to choose between
+  if (choosable.length) pickWindow(choosable[0]);
+  picker.addEventListener('change', () => showGlass(picked, picker.value));
+  if (choosable.length > 1) {
+    setInterval(() => {
+      const i = windowInView();
+      if (i >= 0 && i !== picked) pickWindow(i);
+    }, 250);
+  }
 } else {
   status.textContent = `${layout.name} · ${backendName}`;
 }
