@@ -24,13 +24,22 @@ def build_assets(out_dir: Path) -> Path:
     """Regenerate every world's assets into ``out_dir/<world>/`` and write one manifest.
 
     Each manifest entry gets its ``world``, and its ``path`` becomes relative to
-    ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``).
+    ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``), as do the paths in a
+    façade's ``recess``.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     assets = []
     for world, build in WORLDS.items():
         for entry in build(out_dir / world):
-            assets.append({**entry, "world": world, "path": f"{world}/{entry['path']}"})
+            entry = {**entry, "world": world, "path": f"{world}/{entry['path']}"}
+            if "recess" in entry:  # a façade's second and third images (pl-psu.19)
+                r = entry["recess"]
+                entry["recess"] = {
+                    **r,
+                    "albedo": f"{world}/{r['albedo']}",
+                    "mask": f"{world}/{r['mask']}",
+                }
+            assets.append(entry)
     manifest = {
         "generator": "persian-light",
         "version": __version__,

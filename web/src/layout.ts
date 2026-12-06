@@ -4,7 +4,8 @@
 // Plan points are [x, z] in metres. Walls are planes: wall point (x, y) is at
 // origin + x·u + y·v, with the normal u × v pointing into the room.
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec2, vec3 } from 'three/tsl';
+import type { Node } from 'three/webgpu';
+import { cameraPosition, dot, float, max, positionWorld, select, texture, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Column, DaylightZone, GlassLight, PanelRect, Solid, WallPlane } from './glassLight';
 import type { PuzzleJSON } from './puzzle';
@@ -275,10 +276,13 @@ export interface SurfaceTile {
   metres: number;
 }
 
-/** A texture that repeats every `period` metres [along, up] a wall. */
+/** A texture that repeats every `period` metres [along, up] a wall. `recess`, where given:
+ * its arches are set back `depth` metres, drawn with their depth (`recessedWall`) from the
+ * texture with its recesses unpainted and their mask (white inside an opening). */
 export interface WallTexture {
   texture: THREE.Texture;
   period: [number, number];
+  recess?: { albedo: THREE.Texture; mask: THREE.Texture; depth: number };
 }
 
 /** Floors and walls (with their openings cut out) for every room, lit by the glass.
@@ -327,7 +331,10 @@ export function buildRooms(
     }
     for (const wall of room.walls) {
       // A shell room's walls are its placed mesh; its walls here only hold its openings.
-      if (room.ceiling !== 'shell') group.add(wallMesh(wall, wall.textured ? wallMat : plainWall));
+      if (room.ceiling !== 'shell') {
+        const mat = !wall.textured ? plainWall : look?.recess ? recessedWall(light, look, wall.plane) : wallMat;
+        group.add(wallMesh(wall, mat));
+      }
       for (const o of wall.openings) {
         if (o.kind === 'niche') group.add(nicheFloor(wall.plane, o, floor));
       }
@@ -439,6 +446,51 @@ function wallMesh(wall: WallJSON, mat: THREE.Material): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, mat);
   placeOnWall(mesh, wall.plane);
   return mesh;
+}
+
+/** A wall whose arches are set back behind its face (the court's arcades, pl-psu.19), lit
+ * as if they were: no geometry, but every pixel asks what's really there. The wall's own
+ * frame is along (u), up and out of the wall (n, into the room); positions on it are its UVs,
+ * metres along and up. A pixel inside an opening looks into the recess: the eye's ray,
+ * carried back the recess's depth, lands on its back wall if it's still inside the opening
+ * there (an arch is convex), else it met a side wall (a jamb or the soffit) on the way. A
+ * point on the back is in sun where its ray toward the sun, carried forward to the face,
+ * lands inside the opening; a side wall is taken at half depth. A recess sees less of the
+ * sky, so its indirect light is less: about half on the back, more on the sides. */
+function recessedWall(light: GlassLight, look: WallTexture, plane: WallPlane): THREE.Material {
+  const r = look.recess!;
+  const period = vec2(...look.period);
+  const u = vec3(...plane.u);
+  const up = vec3(0, 1, 0);
+  const n = vec3(...plane.normal);
+  // One node per image, sampled where needed: the surfaces already trace every pane's glass
+  // (14 textures in the court), and a fragment shader may bind only 16.
+  const maskTex = texture(r.mask);
+  const albedoTex = texture(r.albedo);
+  const mask = (p: Node<'vec2'>) => maskTex.sample(p.div(period)).r;
+  const P = uv(); // metres along and up the wall
+  const V = positionWorld.sub(cameraPosition).normalize(); // eye to the wall
+  const along = vec2(dot(V, u), dot(V, up)).div(max(dot(V, n).negate(), 0.05)); // per metre deep
+  const back = P.add(along.mul(r.depth));
+  const side = P.add(along.mul(r.depth / 2));
+  const L = light.sun;
+  const facing = dot(L, n);
+  const toSun = vec2(dot(L, u), dot(L, up)).div(max(facing, 0.05)); // per metre deep
+  const lit = facing.greaterThan(0); // the sun in front of the wall at all
+  const sunOnBack = select(lit, mask(back.add(toSun.mul(r.depth))), float(0));
+  const sunOnSide = select(lit, mask(side.add(toSun.mul(r.depth / 2))), float(0));
+  const direct = light.direct();
+  const indirect = light.indirect();
+  // The face from the unpainted image too (it differs from the painted only in the recesses):
+  // one texture fewer, and these walls sit at the limit.
+  const face = direct.add(indirect).mul(albedoTex.sample(P.div(period)).rgb);
+  const backColour = albedoTex.sample(back.div(period)).rgb;
+  const recessBack = direct.mul(sunOnBack).add(indirect.mul(0.5)).mul(backColour);
+  const recessSide = direct.mul(sunOnSide).add(indirect.mul(0.7)).mul(albedoTex.sample(P.div(period)).rgb);
+  const inside = mask(P).greaterThan(0.5);
+  const mat = new THREE.MeshBasicNodeMaterial();
+  mat.colorNode = select(inside, select(mask(back).greaterThan(0.5), recessBack, recessSide), face);
+  return mat;
 }
 
 /** The semicircular floor of a niche, behind its wall. */

@@ -125,3 +125,55 @@ def test_courtyard_space_gltf_has_its_pool_and_beds(court):
     footprint = unary_union([court.pools[0].footprint])
     assert rim.bounds[0][0] == pytest.approx(footprint.bounds[0])
     assert rim.bounds[1][1] == pytest.approx(court.pools[0].rim_height)
+
+
+def test_the_recess_mask_is_where_the_painted_shadows_are():
+    """The façade's recess mask (pl-psu.19) covers the arches the painted texture shades,
+    and nothing else: the renderer that lights the depth uses the unpainted texture, which
+    matches the painted one off the mask."""
+    import numpy as np
+
+    from persian_light.persia.courtyard import (
+        FacadeDesign,
+        render_facade,
+        render_facade_recess,
+    )
+
+    d = FacadeDesign()
+    painted = np.asarray(render_facade(d)).astype(int)
+    unpainted = np.asarray(render_facade(d, painted=False)).astype(int)
+    mask = np.asarray(render_facade_recess(d))
+    assert mask.shape == painted.shape[:2]
+    inside = mask > 250
+    assert painted[inside].mean() < 0.5 * unpainted[inside].mean()  # shaded only when painted
+    # The face is the same, away from the few anti-aliased pixels at the arches' edges.
+    near = mask > 5
+    for _ in range(3):  # grow the mask three pixels each way
+        near = (
+            near
+            | np.roll(near, 1, 0)
+            | np.roll(near, -1, 0)
+            | np.roll(near, 1, 1)
+            | np.roll(near, -1, 1)
+        )
+    face = ~near
+    assert np.abs(painted[face] - unpainted[face]).max() == 0
+    assert 0.2 < inside.mean() < 0.5  # two arches in the bay, not the whole wall
+    # Mirror-symmetric about the bay's centre, as the arches are.
+    assert np.abs(mask.astype(int) - mask[:, ::-1].astype(int)).mean() < 2
+
+
+def test_the_facade_asset_carries_its_recess_images(tmp_path):
+    import json
+
+    from persian_light.cli import build_assets
+
+    manifest = build_assets(tmp_path / "assets")
+    facade = next(
+        a for a in json.loads(manifest.read_text())["assets"] if a["id"] == "courtyard-facade"
+    )
+    r = facade["recess"]
+    assert r["depth"] > 0
+    for key in ("albedo", "mask"):
+        assert r[key].startswith(f"{facade['world']}/")  # as the asset's own path is
+        assert (manifest.parent / r[key]).is_file()

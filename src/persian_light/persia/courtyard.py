@@ -114,6 +114,7 @@ class FacadeDesign:
     band: tuple[float, float] = (4.75, 5.0)  # tile band between the storeys
     cornice: float = 0.3  # tile band along the top
     frame: float = 0.18  # the tile frame round each arch's rectangle (alfiz)
+    recess: float = 0.4  # how deep the arches are set back behind the wall face
     px_per_m: int = 128
 
     @property
@@ -123,12 +124,19 @@ class FacadeDesign:
 
 BRICK = "#c7ae8c"  # buff brick of the wall face
 STONE = "#b3a084"
-RECESS = "#3a2a22"  # the shadow inside an arch
+RECESS = "#3a2a22"  # the shadow inside an arch, painted (for renderers that see it flat)
+RECESS_BACK = "#a8916f"  # the recess's back wall itself, unlit: the brick in shade's colour
 FRAME = "#2f5d9e"  # cobalt tile frames and bands
 
 
-def render_facade(design: FacadeDesign = FacadeDesign(), supersample: int = 2) -> Image.Image:
-    """One bay as an RGB image, the wall's foot at the bottom; it repeats left to right."""
+def render_facade(
+    design: FacadeDesign = FacadeDesign(), supersample: int = 2, painted: bool = True
+) -> Image.Image:
+    """One bay as an RGB image, the wall's foot at the bottom; it repeats left to right.
+
+    ``painted``: the recesses painted in shadow, for renderers that draw the wall flat.
+    Without it they carry the back wall's own colour, for renderers that light the depth
+    themselves (with ``render_facade_recess``'s mask and the design's ``recess``)."""
     d = design
     w, h = d.size_px
     s = d.px_per_m * supersample
@@ -180,13 +188,52 @@ def render_facade(design: FacadeDesign = FacadeDesign(), supersample: int = 2) -
         tiled(cx - half, v0, cx + half, top)
         foot = 0.0 if v0 <= d.dado else v0  # the lower arch opens down to the paving
         arch(width, foot, spring, FRAME)
-        arch(width - 0.16, foot, spring, RECESS)  # inside a thin cobalt edge
+        # Inside a thin cobalt edge.
+        arch(width - ARCH_EDGE, foot, spring, RECESS if painted else RECESS_BACK)
 
     rect(0, d.band[0], d.bay, d.band[1], FRAME)
     rect(0, d.height - d.cornice, d.bay, d.height, FRAME)
 
     img = img.resize((w, h), Image.Resampling.LANCZOS)
-    return _recess_light(img)
+    return _recess_light(img) if painted else img
+
+
+ARCH_EDGE = 0.16  # the cobalt edge round each arch's opening, both sides together
+
+
+def arch_openings(design: FacadeDesign = FacadeDesign()) -> list[list[tuple[float, float]]]:
+    """The bay's recessed arch openings (inside their cobalt edge), as outlines in metres
+    (along the bay, up the wall), lower arch first."""
+    d = design
+    cx = d.bay / 2
+    out = []
+    for width, spring, v0 in (
+        (d.lower_width, d.lower_spring, d.dado),
+        (d.upper_width, d.upper_spring, d.band[1] + 0.15),
+    ):
+        foot = 0.0 if v0 <= d.dado else v0
+        half = (width - ARCH_EDGE) / 2
+        top = [
+            (cx + x, spring + arch_rise(width - ARCH_EDGE, x)) for x in np.linspace(-half, half, 64)
+        ]
+        out.append([(cx - half, foot), *top, (cx + half, foot)])
+    return out
+
+
+def render_facade_recess(design: FacadeDesign = FacadeDesign()) -> Image.Image:
+    """The bay's recess mask, aligned with ``render_facade``: white inside the arch openings
+    (set back ``design.recess`` behind the wall face), black on the face. A renderer lights
+    the recesses from it: a point on a recess's back is in sun where its ray toward the sun,
+    carried forward to the face, lands inside an opening; and the eye, looking in, sees the
+    back where its ray, carried back the same depth, still lands inside, else a side wall."""
+    d = design
+    w, h = d.size_px
+    s = d.px_per_m * 2
+    img = Image.new("L", (w * 2, h * 2), 0)
+    draw = ImageDraw.Draw(img)
+    for outline in arch_openings(d):
+        draw.polygon([(x * s, (d.height - v) * s) for x, v in outline], fill=255)
+    return img.resize((w, h), Image.Resampling.LANCZOS)
 
 
 def _recess_light(img: Image.Image) -> Image.Image:

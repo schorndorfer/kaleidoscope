@@ -34,6 +34,7 @@ from persian_light.persia.courtyard import (
     FacadeDesign,
     courtyard,
     render_facade,
+    render_facade_recess,
 )
 from persian_light.persia.divan import check as check_divan
 from persian_light.persia.divan import load as load_divan
@@ -416,6 +417,12 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
     facade = FacadeDesign()
     facade_rel = f"courtyard/{COURT_FACADE_ASSET}.png"
     render_facade(facade).save(out_dir / facade_rel, optimize=True)
+    # For renderers that light the arches' depth themselves (pl-psu.19): the bay with its
+    # recesses unpainted, and the mask of where they are.
+    open_rel = f"courtyard/{COURT_FACADE_ASSET}-open.png"
+    render_facade(facade, painted=False).save(out_dir / open_rel, optimize=True)
+    mask_rel = f"courtyard/{COURT_FACADE_ASSET}-recess.png"
+    render_facade_recess(facade).save(out_dir / mask_rel, optimize=True)
     bed = courtyard().beds[0]
     bed_design = BedDesign(bed.width, bed.length)
     bed_rel = f"courtyard/{COURT_BED_ASSET}.png"
@@ -426,7 +433,10 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
             "kind": "wall-texture",
             "path": facade_rel,
             "params": {**asdict(facade), "period": [facade.bay, facade.height]},
-            "note": "repeats every params.period metres along (x) and up (y) a wall",
+            "recess": {"albedo": open_rel, "mask": mask_rel, "depth": facade.recess},
+            "note": "repeats every params.period metres along (x) and up (y) a wall; recess: "
+            "the arches set back recess.depth m, for renderers that light the depth (the "
+            "texture with its recesses unpainted, and their mask: white inside an opening)",
         },
         {"id": COURT_BED_ASSET, "kind": "bed", "path": bed_rel, "params": asdict(bed_design)},
     ]

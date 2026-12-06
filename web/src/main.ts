@@ -65,6 +65,7 @@ interface WallTextureAsset {
   kind: 'wall-texture';
   path: string;
   params: { period: [number, number] };
+  recess?: { albedo: string; mask: string; depth: number }; // arches set back, lit in depth
 }
 interface BedAsset {
   id: string;
@@ -319,11 +320,26 @@ await Promise.all(
   layout.rooms.map(async (r) => {
     const asset = r.wall_texture && (assetById.get(r.wall_texture) as WallTextureAsset | undefined);
     if (!asset || wallTextures.has(asset.id)) return;
-    const tex = await loader.loadAsync(`/assets/${asset.path}`);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = renderer.getMaxAnisotropy();
-    wallTextures.set(asset.id, { texture: tex, period: asset.params.period });
+    const load = async (path: string, colour: boolean) => {
+      const t = await loader.loadAsync(`/assets/${path}`);
+      t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = renderer.getMaxAnisotropy();
+      return t;
+    };
+    // A façade whose arches are set back is drawn with their depth (layout.ts), unless
+    // ?flatfacades shows the painted, flat texture (to compare).
+    const recess = asset.recess && !query.has('flatfacades') ? asset.recess : null;
+    const [tex, albedo, mask] = await Promise.all([
+      load(asset.path, true),
+      recess ? load(recess.albedo, true) : null,
+      recess ? load(recess.mask, false) : null,
+    ]);
+    wallTextures.set(asset.id, {
+      texture: tex,
+      period: asset.params.period,
+      recess: recess && albedo && mask ? { albedo, mask, depth: recess.depth } : undefined,
+    });
   }),
 );
 // The generated plaster and paving (build-assets' "surface" assets), tiled on rooms' walls,
