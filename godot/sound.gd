@@ -9,6 +9,9 @@
 # bus's reverb, so walking away from a source changes it from close and clear to distant and
 # roomy. Godot has no convolution reverb, so the room's impulse response isn't used; its
 # reverb is set from the room's measured reverberation times (layout.acoustics) instead.
+# Each room has its own (acoustics.rooms, pl-tv7.10): as you walk from one into the next,
+# the reverb's size and damping glide to the new room's over about a second (a ringing dome,
+# a close, wet hammam, an open court), as the web crossfades its impulse responses.
 #
 # The loops and footsteps are build-assets' synthesized WAVs (manifest kind "sound"), read at
 # run time. M switches the sound off and on.
@@ -27,6 +30,7 @@ const STEP_GAIN := 0.35
 const STEP_WET := 0.3
 const JUMP := 1.5  # moved further than this in a frame: a change of view, not a walk
 const EYE := 1.6
+const ROOM_FADE := 0.35  # s: the time constant of the glide between rooms' reverbs
 
 const SAMPLE_RATE := 48000
 const PHRASE_SECONDS := 6.0
@@ -44,6 +48,10 @@ var last := Vector3.INF
 var walked := 0.0
 var last_variant := -1
 var rng := RandomNumberGenerator.new()
+var reverb: AudioEffectReverb
+var reverb_now := Vector2.ZERO  # the reverb's room size and damping as heard
+var reverb_goal := Vector2.ZERO  # the room's it's gliding to
+var heard_room := ""
 
 
 # Build the sources and footsteps for `layout`, its assets read from `assets` (the folder
@@ -51,7 +59,9 @@ var rng := RandomNumberGenerator.new()
 func setup(space_layout: Dictionary, assets: String, muted: bool = false) -> void:
 	layout = space_layout
 	rng.seed = 4242
-	_room_bus(layout.get("acoustics", {}))
+	_room_bus()
+	reverb_goal = _reverb_for(layout.get("acoustics", {}))
+	_set_reverb(reverb_goal)
 	var loops := {}
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + "manifest.json"))
 	for a in manifest["assets"]:
@@ -114,8 +124,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		set_muted(not AudioServer.is_bus_mute(0))
 
 
-# A step every STRIDE walked, on whatever is underfoot at `feet` (the walker's).
+# A step every STRIDE walked, on whatever is underfoot at `feet` (the walker's); and the
+# reverb of the room it's in.
 func walk_to(feet: Vector3) -> void:
+	_listen_in(room_at(feet))
 	if step_stop >= 0.0 and step_dry.get_playback_position() >= step_stop:
 		step_dry.stop()
 		step_wet.stop()
@@ -153,25 +165,46 @@ func walk_to(feet: Vector3) -> void:
 # What feet sound like at `feet`: a carpet (on the ground floor), else the room's floor
 # ("stone", "wet"...), or "" outside every room.
 func surface_at(feet: Vector3) -> String:
+	var r := room_at(feet)
+	if r.is_empty():
+		return ""
+	if absf(float(r.get("level", 0.0))) < 0.5:
+		for c in layout.get("carpets", []):
+			if absf(feet.x - c["center"][0]) <= c["width"] / 2.0 and absf(feet.z - c["center"][1]) <= c["length"] / 2.0:
+				return "carpet"
+	return r.get("footsteps", "stone")
+
+
+# The room `feet` stand in (its floor below them), or {} outside every room.
+func room_at(feet: Vector3) -> Dictionary:
 	var p := Vector2(feet.x, feet.z)
 	for r in layout["rooms"]:
 		var level := float(r.get("level", 0.0))
 		var rise := float(r["stair"]["rise"]) if r.has("stair") else 0.0
-		if absf(feet.y - level) >= 1.2 + rise or not Geometry2D.is_point_in_polygon(p, _ring(r["floor"])):
-			continue
-		if absf(level) < 0.5:
-			for c in layout.get("carpets", []):
-				if absf(p.x - c["center"][0]) <= c["width"] / 2.0 and absf(p.y - c["center"][1]) <= c["length"] / 2.0:
-					return "carpet"
-		return r.get("footsteps", "stone")
-	return ""
+		if absf(feet.y - level) < 1.2 + rise and Geometry2D.is_point_in_polygon(p, _ring(r["floor"])):
+			return r
+	return {}
 
 
-# The "Room" bus: a reverb set from the room's reverberation times, sent to Master. Godot's
-# reverb (Freeverb) takes a room size and a damping rather than a time; the size follows the
-# mid-band RT60 (500 Hz–1 kHz, ~2.2 s in the glass hall) and the damping how much faster the
-# highs die (4 kHz against 500 Hz).
-func _room_bus(acoustics: Dictionary) -> void:
+# Glide toward the reverb of `room` (the space's own outside every room).
+func _listen_in(room: Dictionary) -> void:
+	var id: String = room.get("id", "")
+	if id == heard_room:
+		return
+	heard_room = id
+	var acoustics: Dictionary = layout.get("acoustics", {})
+	reverb_goal = _reverb_for(acoustics.get("rooms", {}).get(id, acoustics))
+
+
+func _process(delta: float) -> void:
+	if reverb == null or reverb_now.is_equal_approx(reverb_goal):
+		return
+	_set_reverb(reverb_goal + (reverb_now - reverb_goal) * exp(-delta / ROOM_FADE))
+
+
+# The "Room" bus: a reverb, sent to Master, set from a room's reverberation times
+# (_reverb_for).
+func _room_bus() -> void:
 	var at := AudioServer.get_bus_index("Room")
 	if at < 0:
 		AudioServer.add_bus()
@@ -179,19 +212,31 @@ func _room_bus(acoustics: Dictionary) -> void:
 		AudioServer.set_bus_name(at, "Room")
 		AudioServer.set_bus_send(at, "Master")
 		AudioServer.add_bus_effect(at, AudioEffectReverb.new())
-	var reverb: AudioEffectReverb = AudioServer.get_bus_effect(at, 0)
+	reverb = AudioServer.get_bus_effect(at, 0)
+	reverb.predelay_msec = 20.0
+	reverb.dry = 0.0  # the dry sound comes from the players themselves
+	reverb.wet = 1.0
+	reverb.hipass = 0.05
+
+
+# Godot's reverb (Freeverb) takes a room size and a damping rather than a time: the size
+# follows the mid-band RT60 (500 Hz–1 kHz: ~2 s in the glass hall, ~7 s in the dome, under a
+# second in the court) and the damping how much faster the highs die (4 kHz against 500 Hz).
+# Returns (room size, damping).
+static func _reverb_for(acoustics: Dictionary) -> Vector2:
 	var rt: Array = acoustics.get("rt60_eyring_s", [])
 	var mid := 1.5
 	var damping := 0.5
 	if rt.size() == 6:
 		mid = (float(rt[2]) + float(rt[3])) / 2.0
 		damping = clampf(1.0 - float(rt[5]) / float(rt[2]), 0.0, 1.0)
-	reverb.room_size = clampf(0.35 + 0.2 * mid, 0.2, 0.95)
-	reverb.damping = damping
-	reverb.predelay_msec = 20.0
-	reverb.dry = 0.0  # the dry sound comes from the players themselves
-	reverb.wet = 1.0
-	reverb.hipass = 0.05
+	return Vector2(clampf(0.35 + 0.2 * mid, 0.2, 0.95), damping)
+
+
+func _set_reverb(v: Vector2) -> void:
+	reverb_now = v
+	reverb.room_size = v.x
+	reverb.damping = v.y
 
 
 static func _loop(stream: AudioStreamWAV) -> void:
