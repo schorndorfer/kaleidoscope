@@ -82,6 +82,16 @@ float room_floor(vec3 P) {
 	return 0.0;
 }
 
+// The baked room holding P, or -1.
+int room_of(vec3 P) {
+	for (int i = 0; i < room_count; i++) {
+		vec4 z = room_zone[i];
+		vec2 h = room_height[i];
+		if (P.x >= z.x && P.x <= z.y && P.z >= z.z && P.z <= z.w && P.y >= h.x - 0.05 && P.y <= h.y) return i;
+	}
+	return -1;
+}
+
 // Baked indirect light at P facing N (zero outside every baked room).
 vec3 indirect(vec3 P, vec3 N) {
 	if (!has_probes) return sky(N);
@@ -116,11 +126,16 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = roughness;
 	vec3 N = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	// A two-sided shell's back face is its outside (Godot has already turned NORMAL to face the
-	// eye): it takes the open sky's light, not the probes baked inside the room it closes.
+	// A two-sided shell seen from outside its room (the dome from the court) shows its back
+	// face, which takes the open sky's light, not the probes baked inside the room it closes
+	// (Godot has already turned NORMAL to face the eye). A back face seen from inside the
+	// same room (an open arch's far side in the hall) is lit by the room, as any surface is.
 	bool outside = false;
 #ifdef TWO_SIDED
-	outside = !FRONT_FACING;
+	if (!FRONT_FACING) {
+		int r = room_of(world_pos);
+		outside = r < 0 || r != room_of(CAMERA_POSITION_WORLD);
+	}
 #endif
 	vec3 bounce = outside ? sky(N) : indirect(world_pos, N);
 	if (has_probes && !outside) {

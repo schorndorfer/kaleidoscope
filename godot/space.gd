@@ -260,7 +260,21 @@ static func load_bakes(manifest_path: String, layout: Dictionary) -> Dictionary:
 		var xs := []; var zs := []
 		for pt in room["floor"]:
 			xs.append(pt[0]); zs.append(pt[1])
-		zones.append(Vector4(xs.min(), xs.max(), zs.min(), zs.max()))
+		# The zone reaches through any wall holding a niche (the hall's muqarnas niche, the
+		# iwan's hood), by its depth: set into the wall, it lies outside the floor, and was lit
+		# as open sky (pl-r0l). Inside it, the probe lookup clamps to the room's nearest probes.
+		var zone := Vector4(xs.min(), xs.max(), zs.min(), zs.max())
+		for wall in room["walls"]:
+			var n := _v3(wall["plane"]["normal"])  # into the room
+			for o in wall["openings"]:
+				if o["kind"] != "niche":
+					continue
+				var depth := float(o.get("depth", 0.0))
+				if n.x > 0.5: zone.x -= depth
+				elif n.x < -0.5: zone.y += depth
+				elif n.z > 0.5: zone.z -= depth
+				elif n.z < -0.5: zone.w += depth
+		zones.append(zone)
 		var level := float(room.get("level", 0.0))
 		heights.append(Vector2(level, level + float(room["height"]) + 0.5))
 		origins.append(_v3(r["origin"])); sizes.append(_v3(r["size"])); offsets.append(_v3(r["offset"]))
