@@ -22,6 +22,11 @@ static func add_sky(parent: Node, toward_sun: Vector3, exposure: float = 0.0) ->
 	sun.light_color = Color(1.0, 0.93, 0.85)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
+	# Less bias than Godot's (0.1, 2.0): where a wall meets a vault or a ceiling, the sun's light
+	# crept that far past the junction, bright lines along the arches (pl-s35.10). No acne
+	# at these on the court's paving or the hall's carpets.
+	sun.shadow_bias = 0.02
+	sun.shadow_normal_bias = 0.5
 	parent.add_child(sun)
 	point_sun(sun, toward_sun)
 	var env := Environment.new()
@@ -225,7 +230,43 @@ static func light_through_glass(
 		fog.material = fm
 		scene.add_child(fog)
 		materials.append(fm)
+	_add_wall_bands(scene, layout)
 	return {"materials": materials, "bakes": bakes}
+
+
+# The walls are sheets, and a roof meets them at their inner face with nothing beyond: below
+# ground (the hammam) there's no earth over the rooms, so the sun, nearly overhead, came in at
+# the junctions of the walls' tops with the vaults and domes and drew a bright line along every
+# wall's foot (pl-s35.10). Such walls are thick, earth behind them: give each a band of it
+# behind its top, above its openings, that only casts shadows. (0.3 m left part of the line,
+# 0.5 m a trace, 0.8 m none.) Rooms above ground have none: there it would shade windows.
+const WALL_BAND := 1.0  # metres behind the wall, and above its top
+static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
+	for room in layout["rooms"]:
+		if float(room.get("level", 0.0)) >= 0.0:
+			continue
+		for wall in room["walls"]:
+			var top := 0.0
+			for q in wall["outline"]:
+				top = maxf(top, float(q[1]))
+			var bottom := 0.0  # earth all the way down, but over the doors (a stair's wall tops slope)
+			for o in wall["openings"]:
+				if o["kind"] == "niche":
+					continue
+				for outline in o["outlines"]:
+					for q in outline:
+						bottom = maxf(bottom, float(q[1]))
+			var pl: Dictionary = wall["plane"]
+			var u := _v3(pl["u"]); var v := _v3(pl["v"]); var n := _v3(pl["normal"])
+			var length := float(wall["length"])
+			var box := BoxMesh.new()
+			box.size = Vector3(length + 2.0 * WALL_BAND, top + WALL_BAND - bottom, WALL_BAND)
+			var band := MeshInstance3D.new()
+			band.mesh = box
+			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			band.transform = Transform3D(Basis(u, v, n), _v3(pl["origin"])  # the outline is centred on it
+				+ v * ((bottom + top + WALL_BAND) / 2.0) - n * (WALL_BAND / 2.0))
+			scene.add_child(band)
 
 
 # The probes baked in Blender (blender/bake_bounce.py): each bake (a moment, and the sky) as
