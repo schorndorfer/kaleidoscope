@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dastgāh Intervals</title>
+    <style>
+      :root {
+        --bg: #05080f;
+        --ink: #efe9dc;
+        --dim: #b7b0a2;
+        --line: rgba(255, 255, 255, 0.2);
+        --panel: rgba(255, 255, 255, 0.05);
+        --degree: #e9a23b;
+        --neutral: #2fb5c9;
+        --tone: #d8cfbf;
+      }
+      html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, sans-serif; }
+      main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+      h1 { font-size: 1.6rem; font-weight: 600; margin: 0 0 4px; }
+      .lede { color: var(--dim); margin: 0 0 20px; max-width: 62ch; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 24px; align-items: start; }
+      @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+      svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
+      .controls { display: grid; gap: 14px; }
+      fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin: 0; background: var(--panel); }
+      legend { padding: 0 6px; color: var(--dim); font-size: 0.85rem; }
+      .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+      button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.08); color: inherit; cursor: pointer; }
+      button[aria-pressed='true'] { background: #1d8fa3; border-color: #1d8fa3; }
+      button:focus-visible, .dot:focus-visible { outline: 2px solid var(--degree); outline-offset: 2px; }
+      .steps { font-variant-numeric: tabular-nums; margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+      .steps li { display: flex; justify-content: space-between; gap: 8px; }
+      .steps .neutral { color: var(--neutral); }
+      .key { display: flex; gap: 14px; flex-wrap: wrap; color: var(--dim); font-size: 0.85rem; margin: 8px 0 0; }
+      .key span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+      .key .k-degree::before { background: var(--degree); }
+      .key .k-neutral::before { background: var(--neutral); }
+      .note { color: var(--dim); font-size: 0.85rem; max-width: 62ch; }
+      .hint { color: var(--dim); font-size: 0.85rem; margin: 0; }
+      .dot { cursor: pointer; }
+      .dot.ringing circle { fill: #fff; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Dastgāh intervals</h1>
+      <p class="lede">
+        A mode of Persian art music drawn as geometry: the octave is the circle, each note a point at its pitch
+        above the tonic. Between whole tones and semitones lie the <em>neutral</em> steps, about three quarters
+        of a tone, written with the <strong>koron</strong> (a note lowered about a quarter tone).
+      </p>
+      <div class="layout">
+        <div>
+          <svg id="wheel" viewBox="-260 -260 520 520" role="img" aria-labelledby="wheel-title"><title id="wheel-title">The mode's notes on the octave circle</title></svg>
+          <div class="key"><span class="k-degree">a note of the mode</span><span class="k-neutral">a neutral step (not a whole or half tone)</span></div>
+        </div>
+        <div class="controls">
+          <fieldset><legend>Mode</legend><div class="choices" id="modes"></div></fieldset>
+          <fieldset><legend>Instrument</legend><div class="choices" id="instruments"></div></fieldset>
+          <fieldset>
+            <legend>Play</legend>
+            <div class="choices"><button id="scale">Play the scale</button></div>
+            <p class="hint">Or try a phrase: click the notes, or press 1–8 (8 is the octave).</p>
+          </fieldset>
+          <fieldset><legend>Steps, in cents (100 = a semitone)</legend><ul class="steps" id="steps"></ul></fieldset>
+        </div>
+      </div>
+      <p class="note" id="status">Loading…</p>
+    </main>
+    <script type="module" src="/src/dastgah.ts"></script>
+  </body>
+</html>

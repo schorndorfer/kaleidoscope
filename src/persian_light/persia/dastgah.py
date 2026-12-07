@@ -19,6 +19,8 @@ modelled. To check in the expert review (pl-pqa, docs/expert-review.md).
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from persian_light.core.music import Mode, Pluck, Strike
 
 KORON = -50.0  # cents: a note lowered "about a quarter tone" (Vaziri); in practice it varies
@@ -140,7 +142,7 @@ INSTRUMENTS = {"tar": TAR, "setar": SETAR, "santur": SANTUR}
 
 def to_json() -> dict:
     """The modes, for renderers and the explainer: each mode's degrees in cents, its tonic,
-    and the koron and sori sizes used."""
+    the koron and sori sizes used, and the instruments' settings."""
     return {
         "notation": "Vaziri's quarter tones: a koron lowers, a sori raises, by about 50 cents",
         "koron_cents": KORON,
@@ -149,5 +151,10 @@ def to_json() -> dict:
         "modes": {
             name: {"cents": list(mode.cents), "tonic": tonic, "tonic_hz": TONICS_HZ[tonic]}
             for name, (mode, tonic) in MODES.items()
+        },
+        # The voices' settings (core/music.py), so a renderer synthesizes the same strings.
+        "instruments": {
+            name: {"model": "strike" if isinstance(v, Strike) else "pluck", **asdict(v)}
+            for name, v in INSTRUMENTS.items()
         },
     }
