@@ -4,7 +4,8 @@
 // to the URL to force the fallback). Custom shading is written in TSL, three's
 // shader-node language, which compiles to WGSL for WebGPU and GLSL for WebGL.
 import * as THREE from 'three/webgpu';
-import { abs, float, fract, mix, step, texture, uv, vec3, vertexColor } from 'three/tsl';
+import { abs, cameraPosition, float, fract, mix, positionWorld, step, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import type { Node } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
@@ -511,6 +512,18 @@ for (const [id, group] of treesByAsset) {
 // Carpets: one instanced draw per design, lying just above the floor so they don't flicker
 // against it. They take the coloured light like any other surface.
 const CARPET_LIFT = 0.012; // m
+// Wool pile leans one way (toward the end where the weaving began; here +z, along every
+// carpet's length), so a carpet looks lighter seen with the pile, where the eye catches the
+// fibres' sides, and darker and richer against it, looking into their tips; most at a
+// slant, not at all from straight above (pl-7bw). As Godot's space shader does.
+const PILE = new THREE.Vector2(0, 1);
+const SHEEN = query.has('nosheen') ? 0 : 0.2; // ?nosheen leaves it out, to compare
+function pileSheen(albedo: Node<'vec3'>): Node<'vec3'> {
+  const V = positionWorld.sub(cameraPosition).normalize(); // eye to the carpet
+  const along = vec2(V.x, V.z).normalize().dot(vec2(PILE.x, PILE.y)); // −1 against … 1 with
+  const s = along.mul(float(1).sub(V.y.abs())); // fades looking straight down
+  return albedo.mul(s.mul(SHEEN).add(1)); // a lift toward white made dark wool 1.4× brighter, too much
+}
 const carpetsByAsset = new Map<string, LayoutJSON['carpets']>();
 for (const c of layout.carpets) {
   carpetsByAsset.set(c.asset, [...(carpetsByAsset.get(c.asset) ?? []), c]);
@@ -527,7 +540,7 @@ for (const [id, carpets] of carpetsByAsset) {
     const img = tex.image as { width: number; height: number };
     const span = Math.max(length, (width * img.height) / img.width);
     const geometry = new THREE.PlaneGeometry(width, span).rotateX(-Math.PI / 2);
-    const material = glassLight.material(texture(tex).rgb);
+    const material = glassLight.material(pileSheen(texture(tex).rgb));
     material.opacityNode = texture(tex).a;
     material.alphaTest = 0.5;
     const rugs = new THREE.InstancedMesh(geometry, material, carpets.length);

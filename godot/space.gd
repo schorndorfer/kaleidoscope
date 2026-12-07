@@ -11,6 +11,7 @@ const SKY_COLOR := Color(0.45, 0.62, 1.0)
 static var fog_density := -1.0
 const WATER_ROUGHNESS := 0.03  # still water: nearly a mirror
 const POLISHED_ROUGHNESS := 0.12  # a polished stone floor: soft reflections
+const CARPET_SHEEN := 0.2  # how much lighter a carpet is seen with its pile (pl-7bw), as the web's
 
 
 # The sun, a uniform sky and a fixed, untoned exposure (2^exposure), added under `parent`.
@@ -185,6 +186,8 @@ static func light_through_glass(
 				sm.set_shader_parameter("recess_albedo", _texture(assets_dir + recess["albedo"]))
 				sm.set_shader_parameter("recess_depth", float(recess["depth"]))
 				sm.set_shader_parameter("recess_period", Vector2(recess["period"][0], recess["period"][1]))
+			if String(mat.resource_name).begins_with("carpet-"):
+				sm.set_shader_parameter("pile_sheen", CARPET_SHEEN)  # the pile leans along +z
 			if mat.resource_name == "water":
 				sm.set_shader_parameter("roughness", WATER_ROUGHNESS)
 			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):

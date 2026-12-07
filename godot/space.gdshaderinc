@@ -59,6 +59,12 @@ varying vec3 world_pos;
 // Walls whose arches are set back (the court's arcades, pl-psu.20), lit as if they were, as
 // the web viewer does (web/src/layout.ts recessedWall): the mask (white inside an opening),
 // the texture with its recesses unpainted, the depth, and the metres the texture repeats.
+// Wool pile leans one way (here +z, along every carpet's length), so a carpet looks lighter
+// seen with the pile, where the eye catches the fibres' sides, and darker against it; most
+// at a slant, not at all from straight above (pl-7bw). As the web viewer's pileSheen.
+uniform float pile_sheen = 0.0;
+uniform vec2 pile_dir = vec2(0.0, 1.0); // in plan (x, z)
+
 uniform bool recess_on = false;
 uniform sampler2D recess_mask : filter_linear_mipmap, repeat_enable;
 uniform sampler2D recess_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -142,6 +148,13 @@ void fragment() {
 	// inside the opening (an arch is convex), else it met a side wall; a point is in sun where
 	// its ray toward the sun, carried forward to the face, lands inside the opening (a side
 	// wall taken at half depth). UV is metres over the period, v running down the image.
+	if (pile_sheen > 0.0) {
+		vec3 D = -V; // eye to the carpet
+		float along = dot(normalize(D.xz), pile_dir); // -1 against ... 1 with
+		float s = along * (1.0 - abs(D.y)); // fades looking straight down
+		a.rgb *= 1.0 + pile_sheen * s;
+		ALBEDO = a.rgb;
+	}
 	recess_sun = 1.0;
 	float recess_sky = 1.0;
 	if (recess_on && texture(recess_mask, UV).r > 0.5) {
