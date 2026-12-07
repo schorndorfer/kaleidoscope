@@ -15,8 +15,18 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import ArrayLike
+from shapely.geometry import LineString, Point, Polygon
 
-from persian_light.core.geometry import Array, centroid, intersect_lines, regular_polygon, unit
+from persian_light.core.geometry import (
+    Array,
+    centroid,
+    cross2,
+    intersect_lines,
+    regular_polygon,
+    unit,
+)
+
+_EPS = 1e-7
 
 
 @dataclass(frozen=True, eq=False)
@@ -44,7 +54,7 @@ def hankin(vertices: ArrayLike, contact_angle: float) -> Star:
     point is taken as its continuous limit, the midpoint between the two edge midpoints.
 
     For regular polygons every star point lies inside the tile. Irregular tiles can send
-    ray intersections outside it; those will need Kaplan's ray-length rules.
+    ray intersections outside it; ``hankin_segments`` pairs their rays so none does.
     """
     if not 0 < contact_angle < 90:
         raise ValueError("contact angle must be strictly between 0 and 90 degrees")
@@ -75,3 +85,77 @@ def rosette(center: ArrayLike, sides: int, star: Star, scale: float = 0.5) -> Ar
     c = np.asarray(center, dtype=np.float64)
     d = star.inner[0] - c
     return regular_polygon(c, sides, scale * float(np.hypot(*d)), math.atan2(d[1], d[0]))
+
+
+def hankin_segments(vertices: ArrayLike, contact_angle: float) -> list[tuple[Array, Array]]:
+    """Hankin's construction for any simple polygon, convex or not, regular or not: the
+    strap segments inside it, as (start, end) pairs, each from an edge midpoint to where
+    its ray meets its partner's.
+
+    Every edge sends two rays inward at ``contact_angle``, one toward each of its corners.
+    Which rays join is decided as Kaplan describes for irregular tiles (as the author
+    understands it; to check against the 2005 paper): every pair of rays from different
+    edges that meet inside the polygon is a candidate, and candidates are taken in order of
+    the rays' combined length, shortest first, each ray joining only once. In a regular
+    polygon the shortest meetings are the corners' (each corner's two rays on its bisector),
+    so this gives ``hankin``'s star exactly; in an irregular one a ray whose corner partner
+    would meet outside the tile (a reflex corner, a long thin tile) joins the nearest ray it
+    does meet inside. Two rays on one line heading toward each other meet halfway. A ray
+    left without a partner runs on to the polygon's edge.
+    """
+    if not 0 < contact_angle < 90:
+        raise ValueError("contact angle must be strictly between 0 and 90 degrees")
+    v = np.asarray(vertices, dtype=np.float64)
+    n = len(v)
+    shape = Polygon(v)
+    inside = shape.buffer(1e-9)
+    th = math.radians(contact_angle)
+    co, si = math.cos(th), math.sin(th)
+    mids = (v + np.roll(v, -1, axis=0)) / 2
+    edges = np.array([unit(e) for e in np.roll(v, -1, axis=0) - v])
+    sign = 1.0 if shape.exterior.is_ccw else -1.0
+    normals = sign * np.column_stack([-edges[:, 1], edges[:, 0]])  # inward
+    # Two rays per edge: toward corner k+1, and toward corner k.
+    rays = [(k, mids[k], co * edges[k] + si * normals[k]) for k in range(n)]
+    rays += [(k, mids[k], -co * edges[k] + si * normals[k]) for k in range(n)]
+
+    candidates: list[tuple[float, int, int, Array]] = []
+    for i, (ei, p, u) in enumerate(rays):
+        for j in range(i + 1, len(rays)):
+            ej, q, w = rays[j]
+            if ei == ej:
+                continue
+            d = cross2(u, w)
+            gap = q - p
+            if abs(d) < 1e-12:
+                # Parallel: they meet only if on one line, heading toward each other.
+                if abs(cross2(gap, u)) < 1e-9 and np.dot(u, w) < 0 and np.dot(gap, u) > 0:
+                    x = (p + q) / 2
+                    candidates.append((float(np.linalg.norm(gap)), i, j, x))
+                continue
+            t = cross2(gap, w) / d
+            s_ = cross2(gap, u) / d
+            if t <= _EPS or s_ <= _EPS:
+                continue
+            x = p + t * u
+            if inside.covers(Point(x)):
+                candidates.append((t + s_, i, j, x))
+    candidates.sort(key=lambda c: c[0])
+
+    used: set[int] = set()
+    segs: list[tuple[Array, Array]] = []
+    for _, i, j, x in candidates:
+        if i in used or j in used:
+            continue
+        used.update((i, j))
+        segs += [(rays[i][1], x), (rays[j][1], x)]
+    # A ray without a partner runs on until it leaves the polygon.
+    reach = 4 * float(np.ptp(v, axis=0).max())
+    for i, (_, p, u) in enumerate(rays):
+        if i in used:
+            continue
+        hit = LineString([p + u * 1e-6, p + u * reach]).intersection(shape.exterior)
+        pts = [np.array(g.coords[0]) for g in getattr(hit, "geoms", [hit]) if not g.is_empty]
+        if pts:
+            segs.append((p, min(pts, key=lambda q: float(np.linalg.norm(q - p)))))
+    return segs

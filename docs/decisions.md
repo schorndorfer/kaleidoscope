@@ -24,7 +24,7 @@
 ## 2026-11-27 — Milestone 1.2 (part 1): tilings, Hankin, exporters
 - Six Archimedean tilings as lattices: 4.4.4.4, 6.6.6, 4.8.8, 3.12.12, 4.6.12, 3.4.6.4. Tests check no gaps or overlaps, edge-to-edge matching, vertex configurations and edge lengths.
 - Hankin: when a tile's adjacent rays are collinear (90° − 180°/n, e.g. 67.5° for octagons), use the continuous limit, the midpoint between the two edge midpoints. The prototype divided by ~0 there.
-- Star containment is guaranteed only for regular polygons. Irregular tiles (girih) will need Kaplan's ray-length rules.
+- Star containment is guaranteed only for regular polygons. Irregular tiles (girih) will need Kaplan's ray-length rules. (Done 6 Dec 2026: `hankin_segments`, pl-ase, below.)
 - Glass PNGs are rendered with Pillow at 2× and downsampled, transparent outside the arches. The manifest carries each panel's world rectangle and window geometry so renderers can place the glass and trace light through it.
 - Default contact angles avoid exactly-degenerate values (`pattern.DEFAULT_ANGLE`).
 - Still to do for 1.2: girih tiles and subdivision.
@@ -506,4 +506,8 @@ A Karplus–Strong string tunes by its delay line's length, and whole samples tu
 ## Carpet pile sheen (pl-7bw)
 
 6 Dec 2026. Wool pile leans one way, toward the end where the weaving began, so a carpet looks lighter seen with the pile, where the eye catches the fibres' sides, and darker and richer against it, looking into their tips. Both viewers now scale a carpet's colour by 1 + 0.2·s, where s is how far the view runs along the pile (−1 against, 1 with) times how slanting it is (1 − |vertical|): nothing from straight above, at most ±20 % at grazing (web `pileSheen` in `main.ts`; Godot `pile_sheen` in `space.gdshaderinc`, set by `space.gd` on `carpet-*` materials). Every carpet's pile leans +z, along its length, so a room's carpets agree. `?nosheen` leaves it out in the web viewer. Measured, the same carpet spot seen from either end, untoned (`?tonemap=none`): 1.208 brighter with the pile than against at that angle (formula 1.202; 1.002 without sheen). Under ACES the darks stretch it to about 1.35. A first version also lifted toward white on the light side, which on dark wool (albedo about 0.05) made 1.4× from a small addition, so it went. Cycles has no sheen term (a sheen or anisotropic material would be needed).
+
+## Hankin stars in irregular tiles (pl-ase)
+
+6 Dec 2026. Hankin's construction pairs each edge's ray with the next edge's at their shared corner, which keeps the star inside a regular polygon but not an irregular one: in a long thin rectangle the corner meetings fall outside the tile. `hankin.hankin_segments` pairs rays as Kaplan describes for irregular tiles (as the author understands the 2005 paper; to check against it): every pair of rays from different edges that meet inside the polygon is a candidate, taken shortest first by the two rays' combined length, each ray joining once; rays on one line heading toward each other meet halfway; a ray left over runs to the polygon's edge. For regular polygons it gives `hankin`'s star exactly (tested for 4 to 12 sides at several angles, the collinear special angle included), and for the girih tiles exactly what the bowtie-specific code in `girih.straps` gave, so that now simply calls it. Irregular tiles (a long rectangle, an irregular pentagon, a kite) keep every strap inside at all angles tested.
 

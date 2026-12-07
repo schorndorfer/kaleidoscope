@@ -21,7 +21,8 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import polygonize, unary_union
 from shapely.prepared import prep
 
-from persian_light.core.geometry import Array, centroid, cross2, unit
+from persian_light.core.geometry import Array, centroid
+from persian_light.persia.hankin import hankin_segments
 
 TILE_ANGLES: dict[str, tuple[int, ...]] = {
     "decagon": (144,) * 10,
@@ -77,72 +78,12 @@ def glue(kind: str, edge_index: int, p: ArrayLike, q: ArrayLike) -> GirihTile:
 
 
 def straps(vertices: ArrayLike, angle: float = STRAP_ANGLE) -> list[tuple[Array, Array]]:
-    """Strap segments inside one tile, as (start, end) pairs.
-
-    Rays leave every edge midpoint at ``angle`` to the edge. Around each corner, the two
-    rays aimed at it meet on its bisector (Hankin's construction). At a reflex corner (the
-    bowtie's 216° waist) that meeting point falls outside the tile, so those rays instead
-    pair across the waist with the partner they meet first.
-    """
-    v = np.asarray(vertices, dtype=float)
-    n = len(v)
-    poly = Polygon(v).buffer(1e-9)
-    th = math.radians(angle)
-    co, si = math.cos(th), math.sin(th)
-
-    mids = (v + np.roll(v, -1, axis=0)) / 2
-    edges = np.array([unit(e) for e in np.roll(v, -1, axis=0) - v])
-    sign = 1.0 if Polygon(v).exterior.is_ccw else -1.0
-    normals = sign * np.column_stack([-edges[:, 1], edges[:, 0]])  # inward
-
-    # Ray toward corner k+1 from edge k, and toward corner k from edge k.
-    fwd = [(mids[k], co * edges[k] + si * normals[k]) for k in range(n)]
-    back = [(mids[k], -co * edges[k] + si * normals[k]) for k in range(n)]
-
-    segs: list[tuple[Array, Array]] = []
-    loose: list[tuple[Array, Array]] = []
-    for k in range(n):
-        k1 = (k + 1) % n
-        (p, u), (q, w) = fwd[k], back[k1]
-        x = _meet(p, u, q, w)
-        if x is None:  # collinear: the rays meet halfway between the midpoints
-            x = (p + q) / 2
-        if x is not None and poly.covers(Point(x)):
-            segs += [(p, x), (q, x)]
-        else:
-            loose += [fwd[k], back[k1]]
-
-    # Pair the leftover rays by mutual nearest meeting inside the tile.
-    best: dict[int, tuple[float, int, Array]] = {}
-    for i, (p, u) in enumerate(loose):
-        for j, (q, w) in enumerate(loose):
-            if i == j:
-                continue
-            d = cross2(u, w)
-            if abs(d) < 1e-12:
-                continue
-            ti = cross2(q - p, w) / d
-            tj = cross2(q - p, u) / d
-            if ti > _EPS and tj > _EPS:
-                x = p + ti * u
-                if poly.covers(Point(x)) and (i not in best or ti < best[i][0]):
-                    best[i] = (ti, j, x)
-    for i, (_, j, x) in best.items():
-        if i < j and best.get(j, (0, -1))[1] == i:
-            segs += [(loose[i][0], x), (loose[j][0], x)]
-    return segs
-
-
-def _meet(p: Array, u: Array, q: Array, w: Array) -> Array | None:
-    """Forward intersection of rays p + t·u and q + s·w (t, s > 0)."""
-    d = cross2(u, w)
-    if abs(d) < 1e-12:
-        return None
-    t = cross2(q - p, w) / d
-    s_ = cross2(q - p, u) / d
-    if t <= _EPS or s_ <= _EPS:
-        return np.array([np.inf, np.inf])
-    return p + t * u
+    """Strap segments inside one tile, as (start, end) pairs: Hankin's construction with
+    Kaplan's pairing for irregular tiles (``hankin.hankin_segments``). Around each corner the
+    two rays aimed at it meet on its bisector; at the bowtie's reflex waist that meeting
+    falls outside the tile, so those rays pair across the waist with the partner they meet
+    first."""
+    return hankin_segments(vertices, angle)
 
 
 # --------------------------------------------------------------------------- growth
