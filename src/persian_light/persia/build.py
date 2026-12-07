@@ -12,6 +12,7 @@ from typing import Any
 from PIL import Image
 from shapely.geometry import box
 
+from persian_light.core import music
 from persian_light.core.acoustics import Acoustics, impulse_response, room_acoustics, write_wav
 from persian_light.core.ambience import SR as AMBIENCE_SR
 from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
@@ -20,6 +21,7 @@ from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import SURFACE_TILES, space_scene, write_space_glb
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
+from persian_light.persia import dastgah
 from persian_light.persia import first_playable as fp
 from persian_light.persia.carpets import (
     CARPET_PALETTES,
@@ -483,6 +485,42 @@ def _build_book(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
+def _build_music(out_dir: Path) -> list[dict[str, Any]]:
+    """The dastgāh modes as data, and each instrument playing Shur's scale up and back down
+    (persia/dastgah.py, core/music.py): to hear the voices and the koron."""
+    (out_dir / "music").mkdir(parents=True, exist_ok=True)
+    rel = "music/dastgah.json"
+    (out_dir / rel).write_text(json.dumps(dastgah.to_json(), indent=2, ensure_ascii=False) + "\n")
+    assets: list[dict[str, Any]] = [
+        {
+            "id": "dastgah-modes",
+            "kind": "music",
+            "path": rel,
+            "note": "modes as cents above a tonic",
+        }
+    ]
+    mode, tonic = dastgah.MODES["shur"]
+    up = list(range(8))
+    notes = [(d, 0.42 * i) for i, d in enumerate(up + up[-2::-1])]
+    for name, voice in dastgah.INSTRUMENTS.items():
+        if isinstance(voice, music.Strike):
+            play = lambda f, s, seed, v=voice: music.strike(f, s, v, seed)  # noqa: E731
+        else:
+            play = lambda f, s, seed, v=voice: music.pluck(f, s, v, seed)  # noqa: E731
+        samples = music.phrase(mode, dastgah.TONICS_HZ[tonic], notes, play)
+        wav = f"music/{name}-shur.wav"
+        write_wav(out_dir / wav, samples, music.SAMPLE_RATE)
+        assets.append(
+            {
+                "id": f"music-{name}-shur",
+                "kind": "music",
+                "path": wav,
+                "params": {"instrument": name, "mode": "shur", "tonic": tonic},
+            }
+        )
+    return assets
+
+
 def _build_ambience(out_dir: Path) -> list[dict[str, Any]]:
     """The synthesized ambient loops and footsteps (core/ambience.py), as WAVs."""
     assets = []
@@ -686,6 +724,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_trees(out_dir)
         + _build_carpets(out_dir)
         + _build_ambience(out_dir)
+        + _build_music(out_dir)
         + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
         + _build_surfaces(out_dir)
