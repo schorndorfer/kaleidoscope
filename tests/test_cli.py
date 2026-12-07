@@ -38,6 +38,11 @@ def test_build_assets_writes_manifest(tmp_path):
     assert layouts == ["nasir-al-mulk", "first-playable"]  # the default space comes first
     for a in manifest["assets"]:
         assert (path.parent / a["path"]).is_file()
+    # Mesh assets carry their bounds, so a viewer can load the nearest first (pl-tv7.4).
+    for a in manifest["assets"]:
+        if a["kind"] == "mesh" and a["path"].endswith(".glb"):
+            lo, hi = a["bounds"]
+            assert all(l < h for l, h in zip(lo, hi, strict=True)), a["id"]
 
 
 def test_main_build_assets(tmp_path, capsys):

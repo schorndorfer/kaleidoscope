@@ -30,6 +30,7 @@ import {
 } from './layout';
 import { Puzzle } from './puzzle';
 import { DraftingTable, draw as drawPattern, type DraftingData, type Design } from './drafting';
+import { LoadingScreen } from './loading';
 import { LightShafts } from './shafts';
 import { DustMotes } from './dust';
 import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
@@ -49,6 +50,7 @@ interface MeshAsset {
   kind: 'mesh';
   path: string;
   faces: number;
+  bounds?: [[number, number, number], [number, number, number]]; // in its own coordinates, y up
   params: { tiers: number; segments: number };
 }
 interface CarpetAsset {
@@ -102,9 +104,11 @@ const soundButton = document.querySelector<HTMLButtonElement>('#sound')!;
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
 // The frame-time overlay is on in the dev server, or with ?stats; ` toggles it.
 const showStats = import.meta.env.DEV || new URLSearchParams(location.search).has('stats');
+const loading = new LoadingScreen(); // lifts at the first frame drawn with what's near (loading.ts)
 // Every surface traces every glass pane, one texture each, and WebGPU's default limit is 16
 // textures a shader: the court's walls (two façade images on top) reached it. Ask for what
-// the adapter allows (48 on Apple silicon), up to 32; WebGL has no such request.
+// the adapter allows (48 on Apple silicon), up to 32; WebGL has no such request. (Samplers
+// stay at 16 on Apple silicon: the adapter allows no more.)
 const adapter = forceWebGL ? null : await navigator.gpu?.requestAdapter();
 const textureLimit = Math.min(adapter?.limits.maxSampledTexturesPerShaderStage ?? 16, 32);
 const renderer = new THREE.WebGPURenderer({
@@ -116,7 +120,7 @@ const renderer = new THREE.WebGPURenderer({
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-await renderer.init();
+await loading.track(renderer.init());
 const backendName = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2';
 canvas.dataset.backend = backendName;
 
@@ -151,7 +155,7 @@ walker.onFirstInput = () => hint.classList.add('gone');
 // and the layout places them.
 // ?world=… picks a world (default: the first one), ?space=… one of its layouts (default:
 // the first). The space picker switches between the world's layouts.
-const manifest = await fetchJSON<Manifest>('/assets/manifest.json').catch(() => null);
+const manifest = await loading.track(fetchJSON<Manifest>('/assets/manifest.json')).catch(() => null);
 const world = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0];
 const layoutAssets = (manifest?.assets ?? []).filter(
   (a): a is LayoutAsset & { world: string } => a.kind === 'layout' && a.world === world,
@@ -170,9 +174,11 @@ if (!manifest || !layoutAsset) {
   status.textContent = manifest
     ? `No layout for world "${world}". Worlds: ${manifest.worlds.join(', ')}`
     : 'No assets yet. Run: uv run persian-light build-assets';
+  loading.lift();
   throw new Error('missing manifest or layout');
 }
-const layout = await fetchJSON<LayoutJSON>(`/assets/${layoutAsset.path}`);
+const layout = await loading.track(fetchJSON<LayoutJSON>(`/assets/${layoutAsset.path}`));
+loading.space = layout.name;
 const assetById = new Map(manifest.assets.filter((a) => a.world === world).map((a) => [a.id, a]));
 walker.walkable = layout.walkable;
 walker.floorAt = floorHeight(layout);
@@ -464,11 +470,30 @@ function describe(index: number): void {
 // Mesh assets (the muqarnas niche, the vaults) are lit by the glass like everything else.
 // Textured parts (the vaults' tiles) keep their texture as the colour; the rest are
 // coloured per vertex.
+//
+// Streaming (pl-tv7.4): they load nearest first from where you start. The loading screen waits
+// for those within NEAR_M of the first view; the rest follow once you're in, still nearest
+// first, two at a time, before you could walk to them.
+const NEAR_M = 25;
 const gltfLoader = new GLTFLoader();
-for (const obj of layout.objects) {
-  const asset = assetById.get(obj.asset) as MeshAsset | undefined;
-  if (!asset) continue;
-  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
+const startEye = new THREE.Vector3(...(layout.views[0]?.eye ?? [0, 1.6, 0]));
+const placed = layout.objects
+  .map((obj) => {
+    const asset = assetById.get(obj.asset) as MeshAsset | undefined;
+    if (!asset) return null;
+    // Where the mesh is: its bounds' centre, turned and moved as it's placed.
+    const [lo, hi] = asset.bounds ?? [[0, 0, 0], [0, 0, 0]];
+    const centre = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2)
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(obj.rotation_y))
+      .add(new THREE.Vector3(...obj.position));
+    const reach = new THREE.Vector3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]).length() / 2;
+    return { obj, asset, distance: Math.max(0, centre.distanceTo(startEye) - reach) };
+  })
+  .filter((x) => x !== null)
+  .sort((a, b) => a.distance - b.distance);
+async function placeObject({ obj, asset }: (typeof placed)[number]): Promise<void> {
+  const gltf = await gltfLoader.loadAsync(`/assets/${asset.path}`);
+  {
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         const map = (o.material as THREE.MeshStandardMaterial).map;
@@ -480,7 +505,22 @@ for (const obj of layout.objects) {
     gltf.scene.position.set(...obj.position);
     gltf.scene.rotation.y = THREE.MathUtils.degToRad(obj.rotation_y);
     scene.add(gltf.scene);
-  });
+  }
+}
+const nearLoads = placed.filter((p) => p.distance < NEAR_M).map((p) => loading.track(placeObject(p)));
+const farObjects = placed.filter((p) => p.distance >= NEAR_M);
+let nearReady = false;
+void Promise.allSettled(nearLoads).then(() => (nearReady = true));
+/** Once you're in: the far meshes, nearest first, two at a time; then what only a part of
+ * the space needs (the drafting table's data). */
+async function streamTheRest(): Promise<void> {
+  const queue = [...farObjects];
+  const worker = async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) await placeObject(p).catch((e) => console.error('streaming', p.asset.id, e));
+  };
+  await Promise.all([worker(), worker()]);
+  await setUpDrafting();
+  if (import.meta.env.DEV) console.info(`streamed ${farObjects.length} far meshes after the first frame`);
 }
 
 // Columns with a generated mesh: one instanced draw per mesh, one instance per column.
@@ -679,10 +719,12 @@ if (layout.puzzle) {
 }
 
 // The drafting table in the Glass Hall (drafting.ts): draw star patterns as the glass's were.
+// Set up once you're in (streamTheRest): its data is half a megabyte, for one corner of the hall.
 let drafting: DraftingTable | null = null;
-const tableAt = layout.objects.find((o) => o.asset === 'drafting-table');
-const draftingAsset = assetById.get('drafting-data') as { path: string } | undefined;
-if (tableAt && draftingAsset) {
+async function setUpDrafting(): Promise<void> {
+  const tableAt = layout.objects.find((o) => o.asset === 'drafting-table');
+  const draftingAsset = assetById.get('drafting-data') as { path: string } | undefined;
+  if (!tableAt || !draftingAsset) return;
   const data = await fetchJSON<DraftingData>(`/assets/${draftingAsset.path}`);
   drafting = new DraftingTable({
     data,
@@ -693,6 +735,7 @@ if (tableAt && draftingAsset) {
     rotationY: tableAt.rotation_y,
     pause: (on) => (walker.paused = on),
   });
+  if (import.meta.env.DEV) Object.assign(window, { __drafting: drafting });
 }
 
 /** Drawing a pattern from the table into the hall's east windows (pl-aul.3): drawn at the
@@ -743,7 +786,7 @@ async function windowSetter(data: DraftingData): Promise<((d: Design) => void) |
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.
-if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __drafting: drafting, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors, __windowInView: windowInView });
+if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors, __windowInView: windowInView });
 
 // The picker chooses the design for one window at a time: the one you last looked at that
 // has designs to choose between (the first such, to begin with). Looking at another, the
@@ -914,6 +957,11 @@ function adaptExposure(dt: number): void {
   renderer.toneMappingExposure = target + (current - target) * Math.exp(-dt / tau);
 }
 
+// Compile the shaders before the first frame, so the screen keeps moving meanwhile rather
+// than the tab freezing on that frame (most of the local wait, pl-tv7.4).
+loading.stage = 'Preparing the light…';
+await renderer.compileAsync(scene, camera).catch((e) => console.warn('precompiling the shaders', e));
+let streaming = false; // the loading screen lifted, the far parts on their way
 renderer.setAnimationLoop((now) => {
   stats.begin(now);
   timer.update(now);
@@ -937,6 +985,12 @@ renderer.setAnimationLoop((now) => {
   if (photo.save) {
     photo.save = false;
     savePhoto(2);
+  }
+  // In: the first frame with what's near you is drawn; lift the screen and stream the rest.
+  if (nearReady && !streaming) {
+    streaming = true;
+    loading.lift();
+    void streamTheRest();
   }
   stats.end();
 });

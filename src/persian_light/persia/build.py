@@ -9,6 +9,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import trimesh
 from PIL import Image
 from shapely.geometry import box
 
@@ -770,7 +772,8 @@ def _build_surfaces(out_dir: Path) -> list[dict[str, Any]]:
 def build_assets(out_dir: Path) -> list[dict[str, Any]]:
     """Write this world's assets into ``out_dir`` and return their manifest entries."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    return (
+    return _with_bounds(
+        out_dir,
         _build_glass(out_dir)
         + _build_shades(out_dir)
         + _build_svgs(out_dir)
@@ -790,8 +793,19 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_courtyard_textures(out_dir)
         + _build_surfaces(out_dir)
         + (layouts := _build_layouts(out_dir))
-        + _build_first_playable(out_dir, _connected_json(out_dir, layouts))
+        + _build_first_playable(out_dir, _connected_json(out_dir, layouts)),
     )
+
+
+def _with_bounds(out_dir: Path, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each mesh asset's bounding box in its own coordinates (y up, metres), so a viewer can
+    tell where a placed mesh is before loading it (the web's streaming loads the nearest
+    first, pl-tv7.4)."""
+    for e in entries:
+        if e["kind"] == "mesh" and str(e["path"]).endswith(".glb"):
+            lo, hi = trimesh.load(out_dir / e["path"], force="scene").bounds
+            e["bounds"] = [np.round(lo, 3).tolist(), np.round(hi, 3).tolist()]
+    return entries
 
 
 def _connected_json(out_dir: Path, entries: list[dict[str, Any]]) -> dict[str, Any]:

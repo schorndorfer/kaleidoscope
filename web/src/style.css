@@ -61,3 +61,6 @@ body.photo > :not(#scene):not(#photo-hint) { display: none !important; }
 #photo-hint.gone { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { #photo-hint { transition: none; } }
 
+/* The loading screen (loading.ts, pl-tv7.4): its look is in index.html, to show at once. */
+#loading.lifted { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #loading, #loading .bar { transition: none; } }
