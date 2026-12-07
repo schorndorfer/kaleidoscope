@@ -732,6 +732,53 @@ addEventListener('keydown', (e) => {
   if (e.key === '`') stats.visible = !stats.visible;
 });
 
+// Photo mode (pl-tv7.3): P hides everything but the scene and holds the hour still (walk and
+// look to frame it); Enter saves the view as a PNG at twice the screen's resolution, light
+// shafts and all; P again comes back, the day playing on if it was.
+const photoHint = document.querySelector<HTMLElement>('#photo-hint')!;
+const photo = { on: false, wasPlaying: false, save: false };
+let photoHintTimer = 0;
+addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.repeat) return;
+  if (e.code === 'KeyP') {
+    photo.on = !photo.on;
+    document.body.classList.toggle('photo', photo.on);
+    photoHint.hidden = !photo.on;
+    photoHint.classList.remove('gone');
+    window.clearTimeout(photoHintTimer);
+    if (photo.on) {
+      photoHintTimer = window.setTimeout(() => photoHint.classList.add('gone'), 3000);
+      photo.wasPlaying = clock.playing;
+      clock.playing = false;
+    } else clock.playing = photo.wasPlaying;
+  } else if (e.code === 'Enter' && photo.on) {
+    photo.save = true;
+  }
+});
+
+/** Render one frame at `scale` times the screen's resolution and save it as a PNG. Read at
+ * once, in the same task as the render, before the frame is presented. */
+function savePhoto(scale: number): void {
+  const ratio = renderer.getPixelRatio();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio * scale, 4));
+  resize();
+  if (shaftsInput.checked && glassLight.strength.value > 0) shafts.render();
+  else renderer.render(scene, camera);
+  const view = layout.views.find((v) => v.id === viewsEl.querySelector('[aria-pressed="true"]')?.getAttribute('data-view'))?.id ?? 'view';
+  const name = `persian-light-${layout.id}-${view}-${formatHour(clock.hour).replace(':', '')}.png`;
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    if (import.meta.env.DEV) Object.assign(window, { __lastPhoto: { name, blob, width: canvas.width, height: canvas.height } });
+  }, 'image/png');
+  renderer.setPixelRatio(ratio);
+  resize();
+}
+
 // Shafts are on unless ?noshafts; switching them off skips the pass entirely. They come
 // only through glass and doorways, not open sky, where all the air is sunlit.
 // ?shaftscale=1 renders them at full resolution, for comparison; ?shaftsteps=1500 makes
@@ -787,6 +834,10 @@ renderer.setAnimationLoop((now) => {
   // No sun, no shafts: skip the pass at night.
   if (shaftsInput.checked && glassLight.strength.value > 0) shafts.render();
   else renderer.render(scene, camera);
+  if (photo.save) {
+    photo.save = false;
+    savePhoto(2);
+  }
   stats.end();
 });
 

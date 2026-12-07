@@ -46,3 +46,10 @@ html, body { margin: 0; height: 100%; background: #05080f; color: #efe9dc; font:
 #eyepiece button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: inherit; cursor: pointer; }
 #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 20px; background: rgba(0, 0, 0, 0.6); color: #f2e2b8; pointer-events: none; }
 #prompt[hidden] { display: none; }
+
+/* Photo mode (P): only the scene, and a hint that fades. */
+body.photo > :not(#scene):not(#photo-hint) { display: none !important; }
+#photo-hint { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100vw - 32px); margin: 0; padding: 6px 14px; border-radius: 20px; background: rgba(0, 0, 0, 0.55); text-align: center; pointer-events: none; transition: opacity 1.5s; }
+#photo-hint.gone { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #photo-hint { transition: none; } }
+
