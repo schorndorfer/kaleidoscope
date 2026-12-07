@@ -17,8 +17,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.typing import ArrayLike
-from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import polygonize, unary_union
+from shapely.geometry import LineString, MultiPoint, Point, Polygon
+from shapely.ops import polygonize, snap, unary_union
 from shapely.prepared import prep
 
 from persian_light.core.geometry import Array, centroid
@@ -257,8 +257,14 @@ def tile_regions(tile: GirihTile, angle: float = STRAP_ANGLE) -> list[GirihRegio
     The enclosed regions (stars, the bowtie's waist) are coloured by tile kind.
     """
     poly = tile.polygon
-    lines = [LineString([a, b]) for a, b in straps(tile.vertices, angle)]
-    pieces = polygonize(unary_union([poly.exterior, *lines]))
+    segs = straps(tile.vertices, angle)
+    lines = [LineString([a, b]) for a, b in segs]
+    # The straps end on the tile's edges in principle, a hair off in floating point, and
+    # then aren't noded to them: the pieces they close would merge (a Penrose rhomb's corner
+    # lost, pl-rgs). Snap the outline to their ends first.
+    ends = MultiPoint([p for seg in segs for p in seg])
+    outline = snap(poly.exterior, ends, 1e-7)
+    pieces = polygonize(unary_union([outline, *lines]))
     out = []
     for piece in pieces:
         if piece.area < 1e-9 or not poly.buffer(1e-7).contains(piece):

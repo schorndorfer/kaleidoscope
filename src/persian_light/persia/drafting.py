@@ -25,7 +25,8 @@ from persian_light.core.layout import Plan, Vec3
 from persian_light.core.mesh import Mesh, rgba
 from persian_light.core.tilings import TILINGS, archimedean
 from persian_light.persia.girih import STRAP_ANGLE, grow_patch, straps, tile_regions
-from persian_light.persia.hankin import hankin
+from persian_light.persia import penrose
+from persian_light.persia.hankin import hankin, hankin_segments
 from persian_light.persia.palettes import GIRIH_SLOTS, LEAD, PALETTES, jitter_factor
 from persian_light.persia.pattern import DEFAULT_ANGLE, ROSETTE_MIN_SIDES
 
@@ -178,6 +179,45 @@ def reference_stars() -> list[dict[str, Any]]:
     return out
 
 
+PENROSE_ANGLE = 36.0  # the thin rhombs' star points meet at their centres: tenfold rosettes
+# Not 36° itself: there two star points just touch at the thin rhomb's centre, and whether
+# the pieces either side are one or two turns on rounding (they're one colour either way).
+PENROSE_REFERENCE_ANGLES = (30.0, 40.0, 45.0, 60.0)
+
+
+def penrose_json() -> dict[str, Any]:
+    """Penrose rhombs (pl-rgs) for the table: the viewer makes its own patch at any size
+    and angle, so this is its usual angle, its colour slots, and what to check its port
+    against: a small patch's rhombs, and some rhombs' straps (``hankin_segments``, in order)
+    and pieces (their areas, smallest first, and whether each is ground) at a few angles."""
+    half = (4.0, 3.0)
+    small = penrose.patch(*half)
+    picks = [t for t in small if t.kind == penrose.THICK][:2] + [t for t in small if t.kind == penrose.THIN][:2]
+    straps = []
+    for t in picks:
+        for angle in PENROSE_REFERENCE_ANGLES:
+            pieces = sorted(
+                (r.polygon.area, 1 if r.ground else 0) for r in penrose.regions(t, angle)
+            )
+            straps.append(
+                {
+                    "vertices": t.vertices.tolist(),
+                    "angle": angle,
+                    "segments": [[a.tolist(), b.tolist()] for a, b in hankin_segments(t.vertices, angle)],
+                    "regions": [[round(a, 9), g] for a, g in pieces],
+                }
+            )
+    return {
+        "default_angle": PENROSE_ANGLE,
+        "slots": penrose.SLOTS,
+        "reference": {
+            "half": list(half),
+            "rhombs": [{"kind": t.kind, "vertices": _pts(t.vertices)} for t in small],
+            "straps": straps,
+        },
+    }
+
+
 def to_json() -> dict[str, Any]:
     return {
         "table": {"width": WIDTH, "depth": DEPTH, "height": HEIGHT},
@@ -188,4 +228,5 @@ def to_json() -> dict[str, Any]:
         "reference": reference_stars(),
         "girih": girih_json(),
         "girih_slots": GIRIH_SLOTS,
+        "penrose": penrose_json(),
     }

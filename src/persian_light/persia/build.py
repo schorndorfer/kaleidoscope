@@ -89,6 +89,8 @@ GLASS_PRESETS: dict[str, GlassDesign] = {
     "hall-4612-shiraz": GlassDesign("4.6.12", 66, "Shiraz", star_radius_px=30),
     "hall-girih-isfahan": GlassDesign("girih", 54, "Isfahan", star_radius_px=36),
     "hall-girih-kashan": GlassDesign("girih", 54, "Kashan", star_radius_px=30),
+    # Penrose rhombs (pl-rgs): never repeating, tenfold rosettes at 36°.
+    "hall-penrose-isfahan": GlassDesign("penrose", 36, "Isfahan", star_radius_px=19),  # edge: as the table draws it
 }
 
 # Glass for the dome's drum: sixteen windows round it, one texture wrapped round the ring.

@@ -14,8 +14,10 @@ from shapely.geometry import box
 
 from persian_light.core.panels import GlassPanel
 from persian_light.persia.girih import grow_patch, straps, tile_regions
+from persian_light.persia import penrose
 from persian_light.persia.palettes import (
     LEAD,
+    PALETTES,
     WOOD,
     cell_colors,
     girih_color,
@@ -26,6 +28,7 @@ from persian_light.persia.palettes import (
 from persian_light.persia.pattern import edge_for_radius, star_pattern
 
 GIRIH = "girih"
+PENROSE = "penrose"
 DECAGON_CIRCUMRADIUS = 1 / (2 * np.sin(np.pi / 10))  # for unit edges
 # Pixel sizes in a design (star radius, lead and frame widths) are given at this resolution
 # and scale with the panel's ``px_per_m``, so a sharper panel shows the same glass.
@@ -37,7 +40,8 @@ class GlassDesign:
     """A glass design: an Archimedean tiling with Hankin stars, or ``tiling="girih"``.
 
     For girih, ``contact_angle`` is the strap angle (54° is the traditional one) and
-    ``star_radius_px`` sizes the decagons.
+    ``star_radius_px`` sizes the decagons. For ``tiling="penrose"`` (Penrose rhombs, pl-rgs)
+    ``star_radius_px`` is the rhombs' edge.
     """
 
     tiling: str
@@ -69,6 +73,8 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
     d = ImageDraw.Draw(img)
     if design.tiling == GIRIH:
         _draw_girih(d, design, W, H, origin, k)
+    elif design.tiling == PENROSE:
+        _draw_penrose(d, design, W, H, origin, k)
     else:
         _draw_hankin(d, design, W, H, origin, k)
     _mask_and_frame(img, panel, ss, k)
@@ -89,6 +95,8 @@ def render_pattern(
     origin = np.array([W / 2, H / 2])
     if design.tiling == GIRIH:
         _draw_girih(d, design, W, H, origin, ss)
+    elif design.tiling == PENROSE:
+        _draw_penrose(d, design, W, H, origin, ss)
     else:
         _draw_hankin(d, design, W, H, origin, ss)
     return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
@@ -169,6 +177,36 @@ def window_mask_and_frame(panel: GlassPanel) -> tuple[Image.Image, Image.Image]:
     frame = Image.new("RGBA", size, (0, 0, 0, 0))
     _draw_frame(frame, panel, 1, panel.px_per_m / REFERENCE_PX_PER_M)
     return mask, frame
+
+
+def _draw_penrose(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k: float) -> None:
+    """Penrose rhombs and their Hankin straps (persia/penrose.py), coloured as girih's are:
+    the ground along the edges one colour, each rhomb's enclosed pieces by its kind."""
+    edge = design.star_radius_px * k
+    ox, oy = origin
+    hw = max(ox, W - ox) / edge
+    hh = max(oy, H - oy) / edge
+    tiles = penrose.patch(hw, hh)
+
+    def px(pts) -> np.ndarray:
+        p = np.asarray(pts, dtype=float)
+        return np.column_stack([ox + p[:, 0] * edge, oy - p[:, 1] * edge])
+
+    colors = PALETTES[design.palette]
+    for t in tiles:
+        j = jitter_factor(t.vertices.mean(axis=0) * 50)
+        for r in penrose.regions(t, design.contact_angle):
+            color = colors[penrose.SLOTS["ground" if r.ground else t.kind]]
+            _poly(d, px(np.asarray(r.polygon.exterior.coords)[:-1]), fill=shade(color, 1.0 if r.ground else j))
+    lead = hex_to_rgb(LEAD)
+    width = max(1, round(0.09 * edge))
+    rr = width / 2
+    for t in tiles:
+        for a, b in straps(t.vertices, design.contact_angle):
+            ends = px([a, b])
+            d.line([tuple(p) for p in ends], fill=lead, width=width)
+            for p in ends:
+                d.ellipse([p[0] - rr, p[1] - rr, p[0] + rr, p[1] + rr], fill=lead)
 
 
 def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:

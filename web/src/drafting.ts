@@ -41,6 +41,15 @@ export interface DraftingData {
     regions: Array<{ tile: number; slot: number; jitter: number; polygon: XY[] }>;
   };
   girih_slots: Record<string, number>;
+  penrose: {
+    default_angle: number;
+    slots: Record<string, number>;
+    reference: {
+      half: [number, number];
+      rhombs: Array<{ kind: string; vertices: XY[] }>;
+      straps: Array<{ vertices: XY[]; angle: number; segments: Array<[XY, XY]>; regions: Array<[number, number]> }>;
+    };
+  };
 }
 
 const TILING_NAMES: Record<string, string> = {
@@ -58,6 +67,8 @@ const DRAW_SECONDS = 9; // watching a pattern drawn, start to end
 const CAPTIONS = {
   hankin:
     'From the middle of every edge two lines leave at the contact angle θ, and where neighbouring edges’ lines meet they make a star’s points (Hankin’s method). A small angle opens the stars wide; near 90° they grow sharp and thin. Each tiling has angles where a star’s two rays fall in one line.',
+  penrose:
+    'Penrose rhombs: a thick one (72° and 108°) and a thin one (36° and 144°) tile the plane without ever repeating, made here by cutting triangles by the golden ratio again and again. Hankin’s rays from their edges make tenfold stars and rosettes that never fall into a repeat; around 36° the thin rhombs’ star points meet at their centres.',
   girih:
     'Girih: five tiles (decagon, pentagon, elongated hexagon, bowtie and rhombus), every angle a multiple of 36°, laid edge to edge. From the middle of every edge a strap leaves at 54°; where two tiles meet, their straps run straight on across the edge, so the tiles vanish and only the strapwork is left.',
 };
@@ -186,6 +197,306 @@ export function portError(data: DraftingData): number {
   return worst;
 }
 
+// --- Penrose rhombs (pl-rgs), the core's (persia/penrose.py and hankin.py), ported. ---
+
+export const PENROSE = 'penrose';
+const PENROSE_RADIUS = 1.8; // edges: drawn at a given radius, Penrose's rosettes match the other stars' size
+const PHI = (1 + Math.sqrt(5)) / 2;
+type Tri = [string, XY, XY, XY]; // kind, apex, base ends: half a rhomb
+
+const add = (a: XY, b: XY): XY => [a[0] + b[0], a[1] + b[1]];
+const sub = (a: XY, b: XY): XY => [a[0] - b[0], a[1] - b[1]];
+const mul = (a: XY, s: number): XY => [a[0] * s, a[1] * s];
+const cross = (a: XY, b: XY) => a[0] * b[1] - a[1] * b[0];
+
+function sunTris(radius: number): Tri[] {
+  const out: Tri[] = [];
+  for (let i = 0; i < 10; i++) {
+    let b: XY = [radius * Math.cos(((2 * i - 1) * Math.PI) / 10), radius * Math.sin(((2 * i - 1) * Math.PI) / 10)];
+    let c: XY = [radius * Math.cos(((2 * i + 1) * Math.PI) / 10), radius * Math.sin(((2 * i + 1) * Math.PI) / 10)];
+    if (i % 2 === 0) [b, c] = [c, b];
+    out.push(['thin', [0, 0], b, c]);
+  }
+  return out;
+}
+
+function deflate(tris: Tri[]): Tri[] {
+  const out: Tri[] = [];
+  for (const [kind, a, b, c] of tris) {
+    if (kind === 'thin') {
+      const p = add(a, mul(sub(b, a), 1 / PHI));
+      out.push(['thin', c, p, b], ['thick', p, c, a]);
+    } else {
+      const q = add(b, mul(sub(a, b), 1 / PHI));
+      const r = add(b, mul(sub(c, b), 1 / PHI));
+      out.push(['thick', r, c, a], ['thick', q, r, b], ['thin', r, q, a]);
+    }
+  }
+  return out;
+}
+
+export interface Rhomb {
+  kind: string;
+  vertices: XY[]; // counter-clockwise
+}
+
+/** The unit-edge Penrose rhombs meeting the rectangle ±hw by ±hh round the sun's centre. */
+export function penrosePatch(hw: number, hh: number): Rhomb[] {
+  const reach = Math.hypot(hw, hh) + 2;
+  const n = Math.ceil(Math.log(reach) / Math.log(PHI));
+  let tris = sunTris(PHI ** n);
+  for (let k = 0; k < n; k++) {
+    tris = deflate(tris);
+    const m = 2 * PHI ** (n - k - 1);
+    tris = tris.filter(([, ...pts]) => {
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      return Math.max(...xs) >= -hw - m && Math.min(...xs) <= hw + m && Math.max(...ys) >= -hh - m && Math.min(...ys) <= hh + m;
+    });
+  }
+  const seen = new Map<string, Rhomb>();
+  for (const [kind, a, b, c] of tris) {
+    const d = sub(add(b, c), a);
+    const key = `${Math.round(((a[0] + d[0]) / 2) * 1e6)},${Math.round(((a[1] + d[1]) / 2) * 1e6)}`;
+    if (seen.has(key)) continue;
+    let v: XY[] = [a, b, d, c];
+    if (signedArea(v) < 0) v = v.reverse();
+    seen.set(key, { kind, vertices: v });
+  }
+  return [...seen.values()].filter((r) => {
+    const xs = r.vertices.map((p) => p[0]);
+    const ys = r.vertices.map((p) => p[1]);
+    return Math.max(...xs) >= -hw && Math.min(...xs) <= hw && Math.max(...ys) >= -hh && Math.min(...ys) <= hh;
+  });
+}
+
+function signedArea(v: XY[]): number {
+  return v.reduce((s, p, i) => s + cross(p, v[(i + 1) % v.length]), 0) / 2;
+}
+
+/** Hankin's construction for a convex polygon, as the core's `hankin_segments`: every edge's
+ * two rays, paired across edges in order of their combined length (each ray once) where
+ * they meet inside; a ray left over runs on to the edge. Returns the straps as paths from
+ * the boundary to the boundary (midpoint, meeting, midpoint; or midpoint, edge), and as
+ * the core's segments, in its order. */
+export function hankinPaths(v: XY[], angle: number): { paths: XY[][]; segments: Array<[XY, XY]> } {
+  const n = v.length;
+  const th = (angle * Math.PI) / 180;
+  const co = Math.cos(th);
+  const si = Math.sin(th);
+  const sign = signedArea(v) > 0 ? 1 : -1;
+  const mids = v.map((p, k) => mul(add(p, v[(k + 1) % n]), 0.5));
+  const edges = v.map((p, k) => {
+    const e = sub(v[(k + 1) % n], p);
+    return mul(e, 1 / Math.hypot(...e));
+  });
+  const normals = edges.map((e): XY => [-sign * e[1], sign * e[0]]);
+  const rays: Array<[number, XY, XY]> = [];
+  for (let k = 0; k < n; k++) rays.push([k, mids[k], add(mul(edges[k], co), mul(normals[k], si))]);
+  for (let k = 0; k < n; k++) rays.push([k, mids[k], add(mul(edges[k], -co), mul(normals[k], si))]);
+  const inside = (x: XY) => v.every((p, k) => sign * cross(sub(v[(k + 1) % n], p), sub(x, p)) >= -1e-9);
+  const cands: Array<[number, number, number, XY]> = [];
+  for (let i = 0; i < rays.length; i++) {
+    const [ei, p, u] = rays[i];
+    for (let j = i + 1; j < rays.length; j++) {
+      const [ej, q, w] = rays[j];
+      if (ei === ej) continue;
+      const d = cross(u, w);
+      const gap = sub(q, p);
+      if (Math.abs(d) < 1e-12) {
+        if (Math.abs(cross(gap, u)) < 1e-9 && u[0] * w[0] + u[1] * w[1] < 0 && gap[0] * u[0] + gap[1] * u[1] > 0) {
+          cands.push([Math.hypot(...gap), i, j, mul(add(p, q), 0.5)]);
+        }
+        continue;
+      }
+      const t = cross(gap, w) / d;
+      const s = cross(gap, u) / d;
+      if (t <= 1e-7 || s <= 1e-7) continue;
+      const x = add(p, mul(u, t));
+      if (inside(x)) cands.push([t + s, i, j, x]);
+    }
+  }
+  cands.sort((a, b) => a[0] - b[0]);
+  const used = new Set<number>();
+  const paths: XY[][] = [];
+  const segments: Array<[XY, XY]> = [];
+  for (const [, i, j, x] of cands) {
+    if (used.has(i) || used.has(j)) continue;
+    used.add(i);
+    used.add(j);
+    paths.push([rays[i][1], x, rays[j][1]]);
+    segments.push([rays[i][1], x], [rays[j][1], x]);
+  }
+  rays.forEach(([, p, u], i) => {
+    if (used.has(i)) return;
+    let best = Infinity;
+    for (let k = 0; k < n; k++) {
+      const a = v[k];
+      const e = sub(v[(k + 1) % n], a);
+      const d = cross(u, e);
+      if (Math.abs(d) < 1e-12) continue;
+      const t = cross(sub(a, p), e) / d;
+      const s = cross(sub(a, p), u) / d;
+      if (t > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9) best = Math.min(best, t);
+    }
+    if (best < Infinity) {
+      const hit = add(p, mul(u, best));
+      paths.push([p, hit]);
+      segments.push([p, hit]);
+    }
+  });
+  return { paths, segments };
+}
+
+function onSegment(p: XY, a: XY, b: XY, tol = 1e-7): boolean {
+  const ab = sub(b, a);
+  const len = Math.hypot(...ab);
+  if (len < 1e-12) return Math.hypot(...sub(p, a)) < tol;
+  const t = ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (len * len);
+  return t >= -tol && t <= 1 + tol && Math.abs(cross(ab, sub(p, a))) / len < tol;
+}
+
+/** A convex tile cut by its straps into the pieces they enclose, as the core's
+ * `girih.tile_regions` (shapely's polygonize): the tile's edges and the straps are noded
+ * where they meet or cross, and each bounded face is walked round. A piece is ground when
+ * part of its outline runs along the tile's edge (it merges across tiles). */
+export function splitTile(v: XY[], paths: XY[][]): Array<{ ring: XY[]; ground: boolean }> {
+  const segs: Array<[XY, XY]> = v.map((p, k) => [p, v[(k + 1) % v.length]] as [XY, XY]);
+  for (const path of paths) for (let i = 0; i + 1 < path.length; i++) segs.push([path[i], path[i + 1]]);
+  // Every segment's cut points: its ends, and where any other segment meets or crosses it.
+  const cuts: number[][] = segs.map(() => [0, 1]);
+  for (let i = 0; i < segs.length; i++) {
+    const [a, b] = segs[i];
+    const ab = sub(b, a);
+    const len2 = ab[0] * ab[0] + ab[1] * ab[1];
+    for (let j = 0; j < segs.length; j++) {
+      if (i === j) continue;
+      const [c, d] = segs[j];
+      const cd = sub(d, c);
+      const den = cross(ab, cd);
+      if (Math.abs(den) > 1e-12) {
+        const t = cross(sub(c, a), cd) / den;
+        const u = cross(sub(c, a), ab) / den;
+        if (t > -1e-9 && t < 1 + 1e-9 && u > -1e-9 && u < 1 + 1e-9) cuts[i].push(t);
+      }
+      for (const q of [c, d]) {
+        if (onSegment(q, a, b)) cuts[i].push(((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / len2);
+      }
+    }
+  }
+  // The graph: points merged within a hair, edges between consecutive cuts.
+  const pts: XY[] = [];
+  const id = (p: XY) => {
+    const k = pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-7);
+    if (k >= 0) return k;
+    pts.push(p);
+    return pts.length - 1;
+  };
+  const out = new Map<number, Set<number>>();
+  segs.forEach(([a, b], i) => {
+    const ts = [...new Set(cuts[i].map((t) => Math.min(1, Math.max(0, t))))].sort((x, y) => x - y);
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (ts[k + 1] - ts[k] < 1e-9) continue;
+      const p = id(add(a, mul(sub(b, a), ts[k])));
+      const q = id(add(a, mul(sub(b, a), ts[k + 1])));
+      if (p === q) continue;
+      if (!out.has(p)) out.set(p, new Set());
+      if (!out.has(q)) out.set(q, new Set());
+      out.get(p)!.add(q);
+      out.get(q)!.add(p);
+    }
+  });
+  // Walk faces: from each directed edge, turn as far left as possible at every point.
+  const angle = (p: number, q: number) => Math.atan2(pts[q][1] - pts[p][1], pts[q][0] - pts[p][0]);
+  const sorted = new Map<number, number[]>();
+  for (const [p, qs] of out) sorted.set(p, [...qs].sort((x, y) => angle(p, x) - angle(p, y)));
+  const done = new Set<string>();
+  const rings: XY[][] = [];
+  for (const [p0, qs] of sorted) {
+    for (const q0 of qs) {
+      if (done.has(`${p0},${q0}`)) continue;
+      const ring: XY[] = [];
+      let p = p0;
+      let q = q0;
+      for (let guard = 0; guard < 1000 && !done.has(`${p},${q}`); guard++) {
+        done.add(`${p},${q}`);
+        ring.push(pts[p]);
+        const around = sorted.get(q)!;
+        const back = around.indexOf(p);
+        const next = around[(back - 1 + around.length) % around.length]; // the next clockwise from where we came: the leftmost turn
+        p = q;
+        q = next;
+      }
+      if (signedArea(ring) > 1e-12) rings.push(ring); // bounded faces run counter-clockwise
+    }
+  }
+  return rings.map((ring) => ({
+    ring,
+    ground: ring.some((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      if (Math.hypot(...sub(q, p)) <= 1e-4) return false;
+      return v.some((a, k) => onSegment(p, a, v[(k + 1) % v.length]) && onSegment(q, a, v[(k + 1) % v.length]));
+    }),
+  }));
+}
+
+/** The strapwork drawn on a patch of tiles: girih's comes ready from the core, Penrose's is
+ * made here at the chosen angle. */
+interface Strapwork {
+  tiles: Array<{ kind: string; vertices: XY[]; straps: Array<[XY, XY]> }>;
+  regions: Array<{ tile: number; slot: number; jitter: number; polygon: XY[] }>;
+  slots: Record<string, number>;
+}
+
+function penroseWork(data: DraftingData, hw: number, hh: number, angle: number): Strapwork {
+  const slots = data.penrose.slots;
+  const tiles = penrosePatch(hw, hh);
+  const out: Strapwork = { tiles: [], regions: [], slots };
+  tiles.forEach((tile, i) => {
+    const { paths, segments } = hankinPaths(tile.vertices, angle);
+    out.tiles.push({ kind: tile.kind, vertices: tile.vertices, straps: segments });
+    const c = centroid(tile.vertices);
+    const j = jitter([c[0] * 50, c[1] * 50]);
+    for (const piece of splitTile(tile.vertices, paths)) {
+      out.regions.push({ tile: i, slot: piece.ground ? slots.ground : slots[tile.kind], jitter: piece.ground ? 1 : j, polygon: piece.ring });
+    }
+  });
+  return out;
+}
+
+/** The largest difference between this port's Penrose and the core's: the rhombs of a small
+ * patch, and for some of them the straps and the pieces (their areas, and which are ground)
+ * at a few angles. */
+export function penroseError(data: DraftingData): number {
+  const ref = data.penrose.reference;
+  let worst = 0;
+  const mine = penrosePatch(ref.half[0], ref.half[1]);
+  if (mine.length !== ref.rhombs.length) return Infinity;
+  const theirs = ref.rhombs.map((r) => ({ kind: r.kind, c: centroid(r.vertices) }));
+  for (const r of mine) {
+    const c = centroid(r.vertices);
+    const near = Math.min(...theirs.filter((x) => x.kind === r.kind).map((x) => Math.hypot(x.c[0] - c[0], x.c[1] - c[1])));
+    if (near > 2e-3) return Infinity; // the reference's vertices are rounded to a thousandth
+  }
+  for (const s of ref.straps) {
+    const { paths, segments } = hankinPaths(s.vertices, s.angle);
+    if (segments.length !== s.segments.length) return Infinity;
+    segments.forEach(([p, q], i) => {
+      const [a, b] = s.segments[i];
+      worst = Math.max(worst, Math.hypot(...sub(p, a)), Math.hypot(...sub(q, b)));
+    });
+    const pieces = splitTile(s.vertices, paths)
+      .map((x) => [Math.abs(signedArea(x.ring)), x.ground ? 1 : 0])
+      .sort((a, b) => a[0] - b[0]);
+    if (pieces.length !== s.regions.length) return Infinity;
+    pieces.forEach(([area, ground], i) => {
+      worst = Math.max(worst, Math.abs(area - s.regions[i][0]));
+      if (ground !== s.regions[i][1]) worst = Infinity;
+    });
+  }
+  return worst;
+}
+
 // --- Colour, as persia/palettes.py. ---
 
 function jitter([x, y]: XY, amount = 0.12): number {
@@ -235,7 +546,9 @@ export function draw(
   const { width: W, height: H } = ctx.canvas;
   const [ox, oy] = at ?? [W / 2, H / 2];
   const girih = d.tiling === GIRIH;
-  const R1 = girih ? data.girih.radius : (() => {
+  const penrose = d.tiling === PENROSE;
+  // Penrose's 'largest polygon' is taken as 1.8 edges round, about its rosettes' size.
+  const R1 = girih ? data.girih.radius : penrose ? PENROSE_RADIUS : (() => {
     const tl = data.tilings[d.tiling];
     const top = Math.max(...tl.shapes.map((s) => s.sides));
     return tl.shapes.find((s) => s.sides === top)!.circumradius;
@@ -253,8 +566,12 @@ export function draw(
   ctx.fillRect(0, 0, W, H);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (girih) drawGirih(ctx, data, d, pen, t);
-  else drawHankin(ctx, data, d, pen, t);
+  if (girih) drawStrapwork(ctx, { ...data.girih, slots: data.girih_slots }, data, d, pen, t);
+  else if (penrose) {
+    const hw = Math.max(ox, W - ox) / k;
+    const hh = Math.max(oy, H - oy) / k;
+    drawStrapwork(ctx, penroseWork(data, hw, hh, d.angle), data, d, pen, t);
+  } else drawHankin(ctx, data, d, pen, t);
 }
 
 interface Pen {
@@ -416,9 +733,11 @@ function drawConstruction(ctx: CanvasRenderingContext2D, pen: Pen, v: XY[], star
   ctx.restore();
 }
 
-function drawGirih(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design, pen: Pen, t: number): void {
+/** Strapwork over hidden tiles (girih's, or Penrose rhombs'): the tiles laid, the straps
+ * growing from their edges' midpoints, the pieces they enclose coloured, then the lead, and
+ * the tiles' edges fading so only the strapwork is left. */
+function drawStrapwork(ctx: CanvasRenderingContext2D, g: Strapwork, data: DraftingData, d: Design, pen: Pen, t: number): void {
   const { k } = pen;
-  const g = data.girih;
   const pal = data.palettes[d.palette];
   const centres = g.tiles.map((tile) => centroid(tile.vertices));
   const far = centres.map((c) => pen.far(c));
@@ -431,7 +750,7 @@ function drawGirih(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design,
       if (f <= 0) return;
       ctx.globalAlpha = 0.35 * f;
       polyPath(ctx, pen, tile.vertices);
-      ctx.fillStyle = pal[data.girih_slots[tile.kind] ?? 0];
+      ctx.fillStyle = pal[g.slots[tile.kind] ?? 0];
       ctx.fill();
     });
     ctx.globalAlpha = 1;
@@ -514,6 +833,8 @@ export class DraftingTable {
     this.design = { tiling, angle: data.tilings[tiling].default_angle, palette: Object.keys(data.palettes)[0], construction: true };
     const error = portError(data);
     if (error > 1e-6) console.error(`drafting: the port's stars differ from the core's by ${error}`);
+    const penroseOff = penroseError(data);
+    if (penroseOff > 1e-6) console.error(`drafting: the port's Penrose differs from the core's by ${penroseOff}`);
 
     // The sheet on the board: 1 px a millimetre.
     const { width, depth, height } = data.table;
@@ -541,7 +862,11 @@ export class DraftingTable {
     const controls = document.createElement('div');
     controls.className = 'controls';
     const tilingSel = select(
-      [...Object.keys(data.tilings).map((t): [string, string] => [t, TILING_NAMES[t] ?? t]), [GIRIH, 'girih: five tiles and their strapwork']],
+      [
+        ...Object.keys(data.tilings).map((t): [string, string] => [t, TILING_NAMES[t] ?? t]),
+        [PENROSE, 'Penrose rhombs (never repeating)'],
+        [GIRIH, 'girih: five tiles and their strapwork'],
+      ],
       tiling,
     );
     const paletteSel = select(Object.keys(data.palettes).map((p) => [p, p]), this.design.palette);
@@ -571,12 +896,13 @@ export class DraftingTable {
       setIn.disabled = girih;
       setIn.title = girih ? 'Girih windows are among the designs in the glass picker' : '';
       angleOut.textContent = girih ? `${data.girih.strap_angle}°` : `${this.design.angle.toFixed(1)}°`;
-      caption.textContent = girih ? CAPTIONS.girih : CAPTIONS.hankin;
+      caption.textContent = girih ? CAPTIONS.girih : tilingSel.value === PENROSE ? CAPTIONS.penrose : CAPTIONS.hankin;
       this.drawingSince = null; // a change shows the finished pattern
       this.redraw();
     };
     tilingSel.addEventListener('change', () => {
-      if (tilingSel.value !== GIRIH) angle.value = String(data.tilings[tilingSel.value].default_angle);
+      if (tilingSel.value === PENROSE) angle.value = String(data.penrose.default_angle);
+      else if (tilingSel.value !== GIRIH) angle.value = String(data.tilings[tilingSel.value].default_angle);
       update();
     });
     watch.addEventListener('click', () => this.watch());
