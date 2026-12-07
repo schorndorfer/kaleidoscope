@@ -63,8 +63,7 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
     W, H = w * ss, h * ss
 
     # Pattern lives in pixel space, centred on the middle window's springline.
-    mid = panel.windows[len(panel.windows) // 2]
-    origin = panel.to_px(np.array([[mid.center_x, mid.spring]]))[0] * ss
+    origin = pattern_origin(panel) * ss
 
     img = Image.new("RGBA", (W, H), (*hex_to_rgb(LEAD), 255))
     d = ImageDraw.Draw(img)
@@ -143,18 +142,44 @@ def _draw_girih(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k: f
                 d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=lead)
 
 
-def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:
-    W, H = img.size
-    # Transparent outside the arches.
-    mask = Image.new("L", (W, H), 0)
-    md = ImageDraw.Draw(mask)
-    outlines = [panel.to_px(win.outline()) * ss for win in panel.windows]
-    for i, o in enumerate(outlines):
-        if i not in panel.doors:  # an open doorway keeps its frame but has no glass
-            _poly(md, o, fill=255)
-    img.putalpha(ImageChops.multiply(img.getchannel("A"), mask))
+def pattern_origin(panel: GlassPanel) -> np.ndarray:
+    """Where a panel's pattern is centred, in its pixels: the middle window's springline."""
+    mid = panel.windows[len(panel.windows) // 2]
+    return panel.to_px(np.array([[mid.center_x, mid.spring]]))[0]
 
-    # Wooden frame and transom at the springline.
+
+def _window_mask(panel: GlassPanel, ss: int, size: tuple[int, int]) -> Image.Image:
+    """255 inside the glazed arches, 0 elsewhere."""
+    mask = Image.new("L", size, 0)
+    md = ImageDraw.Draw(mask)
+    for i, win in enumerate(panel.windows):
+        if i not in panel.doors:  # an open doorway keeps its frame but has no glass
+            _poly(md, panel.to_px(win.outline()) * ss, fill=255)
+    return mask
+
+
+def window_mask_and_frame(panel: GlassPanel) -> tuple[Image.Image, Image.Image]:
+    """The panel's windows without their glass, at its size: where glass goes (white,
+    opaque there and transparent elsewhere) and the wooden frame (transparent elsewhere).
+    For a renderer drawing its own pattern into the windows (the drafting table, pl-aul.3):
+    the pattern, cut to the first and covered by the second, is ``render_glass``'s."""
+    size = panel.size_px
+    mask = Image.new("RGBA", size, (255, 255, 255, 0))
+    mask.putalpha(_window_mask(panel, 1, size))
+    frame = Image.new("RGBA", size, (0, 0, 0, 0))
+    _draw_frame(frame, panel, 1, panel.px_per_m / REFERENCE_PX_PER_M)
+    return mask, frame
+
+
+def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:
+    # Transparent outside the arches.
+    img.putalpha(ImageChops.multiply(img.getchannel("A"), _window_mask(panel, ss, img.size)))
+    _draw_frame(img, panel, ss, k)
+
+
+def _draw_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:
+    """The wooden frame round each arch, and its transom at the springline."""
+    outlines = [panel.to_px(win.outline()) * ss for win in panel.windows]
     fd = ImageDraw.Draw(img)
     wood = (*hex_to_rgb(WOOD), 255)
     for win, o in zip(panel.windows, outlines, strict=True):

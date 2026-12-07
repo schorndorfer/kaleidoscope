@@ -31,6 +31,7 @@ def test_build_assets_writes_manifest(tmp_path):
         "book-text",  # the Hafez it holds (persia/divan.py)
         "surface",  # the generated plaster and paving tiles (core/materials.py)
         "music",  # the dastgāh modes and the instruments' voices (persia/dastgah.py)
+        "glass-frame",  # the hall's windows without glass, for drafted patterns
         "drafting",  # the drafting table's tilings and palettes (persia/drafting.py)
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]

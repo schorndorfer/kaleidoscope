@@ -97,3 +97,19 @@ def test_girih_patch_covers_the_sheet():
     slots = drafting.to_json()["girih_slots"]
     assert {r["slot"] for r in g["regions"]} <= set(slots.values())
     assert all(0 <= s < len(c) for s in slots.values() for c in PALETTES.values())
+
+
+def test_window_mask_and_frame_match_the_glass():
+    """A pattern drawn at the table goes into the hall's windows (pl-aul.3) through the
+    window's mask and frame: where the mask says glass and no frame lies over it, the
+    core's own glass is opaque; outside both, it's clear."""
+    from persian_light.persia.glass import GlassDesign, render_glass, window_mask_and_frame
+    from persian_light.persia.windows import GLASS_HALL_PANEL
+
+    mask, frame = window_mask_and_frame(GLASS_HALL_PANEL)
+    glass = np.asarray(render_glass(GLASS_HALL_PANEL, GlassDesign("4.8.8", 62, "Shiraz"), supersample=1))
+    m, f = np.asarray(mask)[..., 3], np.asarray(frame)[..., 3]
+    assert mask.size == frame.size == GLASS_HALL_PANEL.size_px
+    assert glass[..., 3][(m > 0) & (f == 0)].min() == 255
+    assert glass[..., 3][(m == 0) & (f == 0)].max() == 0
+    assert f.max() == 255  # the frame is there

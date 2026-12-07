@@ -25,7 +25,7 @@ def build_assets(out_dir: Path) -> Path:
 
     Each manifest entry gets its ``world``, and its ``path`` becomes relative to
     ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``), as do the paths in a
-    façade's ``recess``.
+    façade's ``recess`` and a window frame's ``mask``.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     assets = []
@@ -39,6 +39,8 @@ def build_assets(out_dir: Path) -> Path:
                     "albedo": f"{world}/{r['albedo']}",
                     "mask": f"{world}/{r['mask']}",
                 }
+            if "mask" in entry:  # a window's glass area, beside its frame (pl-aul.3)
+                entry["mask"] = f"{world}/{entry['mask']}"
             assets.append(entry)
     manifest = {
         "generator": "persian-light",

@@ -29,7 +29,7 @@ import {
   windowsOf,
 } from './layout';
 import { Puzzle } from './puzzle';
-import { DraftingTable, type DraftingData } from './drafting';
+import { DraftingTable, draw as drawPattern, type DraftingData, type Design } from './drafting';
 import { LightShafts } from './shafts';
 import { DustMotes } from './dust';
 import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
@@ -683,14 +683,63 @@ let drafting: DraftingTable | null = null;
 const tableAt = layout.objects.find((o) => o.asset === 'drafting-table');
 const draftingAsset = assetById.get('drafting-data') as { path: string } | undefined;
 if (tableAt && draftingAsset) {
+  const data = await fetchJSON<DraftingData>(`/assets/${draftingAsset.path}`);
   drafting = new DraftingTable({
-    data: await fetchJSON<DraftingData>(`/assets/${draftingAsset.path}`),
+    data,
+    setInWindows: await windowSetter(data),
     light: glassLight,
     scene,
     position: tableAt.position,
     rotationY: tableAt.rotation_y,
     pause: (on) => (walker.paused = on),
   });
+}
+
+/** Drawing a pattern from the table into the hall's east windows (pl-aul.3): drawn at the
+ * glass's own origin and scale, kept inside the arches, the wooden frame laid over it, as
+ * the core renders glass (persia/glass.py `window_mask_and_frame`). The pane's texture is
+ * what colours the light through it, so the light follows. */
+async function windowSetter(data: DraftingData): Promise<((d: Design) => void) | undefined> {
+  const asset = assetById.get('hall-window') as
+    | { path: string; mask: string; params: { origin: [number, number]; px_per_m: number; reference_px_per_m: number; star_radius_px: number } }
+    | undefined;
+  const index = windows.findIndex((w) => w.opening.id === 'hall-east-glass');
+  if (!asset || index < 0) return undefined;
+  const image = async (path: string) => {
+    const img = new Image();
+    img.src = `/assets/${path}`;
+    await img.decode();
+    return img;
+  };
+  let frame: HTMLImageElement, mask: HTMLImageElement;
+  try {
+    [frame, mask] = await Promise.all([image(asset.path), image(asset.mask)]);
+  } catch (e) {
+    console.error('drafting: the hall window frame or mask did not load; no setting patterns in the windows', e);
+    return undefined;
+  }
+  const { origin, px_per_m, reference_px_per_m, star_radius_px } = asset.params;
+  return (design) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = frame.naturalWidth;
+    canvas.height = frame.naturalHeight;
+    const ctx = canvas.getContext('2d')!;
+    drawPattern(ctx, data, design, (star_radius_px * px_per_m) / reference_px_per_m, 1, origin);
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(mask, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(frame, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = renderer.getMaxAnisotropy();
+    const { opening, plane } = windows[index];
+    const pane = glassLight.panes[index];
+    pane.glass.value.dispose();
+    pane.set(tex, opening.panel, plane);
+    updateSun(); // the bounce light depends on the glass colour
+    chosen[index] = 'drafted';
+    if (index === picked) status.textContent = `Drawn at the table: ${design.tiling} tiling · contact angle ${design.angle}° · ${design.palette} · ${backendName}`;
+  };
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.

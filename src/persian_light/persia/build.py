@@ -43,7 +43,14 @@ from persian_light.persia.divan import load as load_divan
 from persian_light.persia.dome import build_dome, dome_tiles
 from persian_light.persia.garden import BedDesign, render_bed
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
-from persian_light.persia.glass import GlassDesign, render_glass, render_pattern
+from persian_light.persia.glass import (
+    REFERENCE_PX_PER_M,
+    GlassDesign,
+    pattern_origin,
+    render_glass,
+    render_pattern,
+    window_mask_and_frame,
+)
 from persian_light.persia.glass_hall import (
     HALL_BAYS,
     HALL_COLUMN_ASSET,
@@ -128,6 +135,27 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "windows": [asdict(w) for w in panel.windows],
             }
         )
+    # The hall's windows without glass, for patterns drawn at the drafting table (pl-aul.3).
+    mask, frame = window_mask_and_frame(panel)
+    mask.save(out_dir / "glass/hall-window-mask.png", optimize=True)
+    frame.save(out_dir / "glass/hall-window-frame.png", optimize=True)
+    assets.append(
+        {
+            "id": "hall-window",
+            "kind": "glass-frame",
+            "path": "glass/hall-window-frame.png",
+            "mask": "glass/hall-window-mask.png",
+            "params": {
+                "origin": pattern_origin(panel).tolist(),
+                "px_per_m": panel.px_per_m,
+                "reference_px_per_m": REFERENCE_PX_PER_M,
+                "star_radius_px": GlassDesign("", 0, "").star_radius_px,
+            },
+            "note": "the hall's east windows without glass: draw a pattern centred at origin, "
+            "its largest polygons star_radius_px × px_per_m / reference_px_per_m round, keep "
+            "it where the mask is opaque, and lay the frame over it",
+        }
+    )
     drum = DOME.panel(px_per_m=DRUM_PX_PER_M)
     for name, design in DOME_GLASS_PRESETS.items():
         rel = f"glass/{name}.png"

@@ -224,8 +224,16 @@ function stage(t: number, a: number, b: number, d: number, spread = 0.6): number
  * them, the colour, then the tiles' edges fading so only the strapwork is left. At 1 (the
  * default) it's done; with `construction`, the middle tile's rays (girih: every tile's
  * edges) are drawn over it. */
-export function draw(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design, radius: number, t = 1): void {
+export function draw(
+  ctx: CanvasRenderingContext2D,
+  data: DraftingData,
+  d: Design,
+  radius: number,
+  t = 1,
+  at?: XY, // where the pattern is centred, in pixels (default: the canvas's middle)
+): void {
   const { width: W, height: H } = ctx.canvas;
+  const [ox, oy] = at ?? [W / 2, H / 2];
   const girih = d.tiling === GIRIH;
   const R1 = girih ? data.girih.radius : (() => {
     const tl = data.tilings[d.tiling];
@@ -235,7 +243,9 @@ export function draw(ctx: CanvasRenderingContext2D, data: DraftingData, d: Desig
   const k = radius / R1; // pixels per edge
   const pen = {
     k,
-    toPx: ([x, y]: XY): XY => [W / 2 + x * k, H / 2 - y * k],
+    toPx: ([x, y]: XY): XY => [ox + x * k, oy - y * k],
+    ox,
+    oy,
     // The distance from the middle, 0 to 1 across the canvas: what ripples outward.
     far: ([x, y]: XY) => Math.min(1, Math.hypot(x * k, y * k) / Math.hypot(W / 2, H / 2)),
   };
@@ -249,6 +259,8 @@ export function draw(ctx: CanvasRenderingContext2D, data: DraftingData, d: Desig
 
 interface Pen {
   k: number;
+  ox: number;
+  oy: number;
   toPx: (p: XY) => XY;
   far: (p: XY) => number;
 }
@@ -279,7 +291,7 @@ function drawHankin(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design
   const { k } = pen;
   const tl = data.tilings[d.tiling];
   const top = Math.max(...tl.shapes.map((s) => s.sides));
-  const tiles = tileRegion(tl, -W / 2 / k, -H / 2 / k, W / 2 / k, H / 2 / k);
+  const tiles = tileRegion(tl, -pen.ox / k, -(H - pen.oy) / k, (W - pen.ox) / k, pen.oy / k);
   const pal = data.palettes[d.palette];
   const cells = tiles.map((tile) => {
     const star = hankin(tile.vertices, d.angle);
@@ -478,6 +490,8 @@ export interface TableContext {
   position: [number, number, number]; // the table's, on the floor under the board's centre
   rotationY: number; // degrees
   pause: (paused: boolean) => void;
+  // Set a drawn pattern in the hall's windows (pl-aul.3): main.ts draws it into the glass.
+  setInWindows?: (design: Design) => void;
 }
 
 export class DraftingTable {
@@ -539,9 +553,12 @@ export class DraftingTable {
     constr.checked = true;
     const watch = document.createElement('button');
     watch.textContent = 'Watch it drawn';
+    const setIn = document.createElement('button');
+    setIn.textContent = 'Set it in the windows';
+    setIn.hidden = !ctx.setInWindows;
     const close = document.createElement('button');
     close.textContent = 'Close (E)';
-    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Palette', paletteSel), label('Construction', constr), watch, close);
+    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Palette', paletteSel), label('Construction', constr), watch, setIn, close);
     const caption = document.createElement('p');
     caption.className = 'caption';
     this.panel.append(this.view, controls, caption);
@@ -550,6 +567,9 @@ export class DraftingTable {
       const girih = tilingSel.value === GIRIH;
       this.design = { tiling: tilingSel.value, angle: Number(angle.value), palette: paletteSel.value, construction: constr.checked };
       angle.disabled = girih; // girih's straps leave at its own 54°
+      // Girih's patch covers the sheet, not the windows: its windows are the picker's.
+      setIn.disabled = girih;
+      setIn.title = girih ? 'Girih windows are among the designs in the glass picker' : '';
       angleOut.textContent = girih ? `${data.girih.strap_angle}°` : `${this.design.angle.toFixed(1)}°`;
       caption.textContent = girih ? CAPTIONS.girih : CAPTIONS.hankin;
       this.drawingSince = null; // a change shows the finished pattern
@@ -560,6 +580,11 @@ export class DraftingTable {
       update();
     });
     watch.addEventListener('click', () => this.watch());
+    setIn.addEventListener('click', () => {
+      ctx.setInWindows?.({ ...this.design, construction: false });
+      setIn.textContent = 'Set in the windows ✓';
+      setTimeout(() => (setIn.textContent = 'Set it in the windows'), 1500);
+    });
     for (const el of [angle, paletteSel, constr]) el.addEventListener('input', update);
     close.addEventListener('click', () => this.show(false));
     // Keys in the panel's controls are theirs (an arrow turns the angle), not the walker's;
