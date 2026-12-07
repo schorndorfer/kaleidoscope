@@ -29,6 +29,7 @@ import {
   windowsOf,
 } from './layout';
 import { Puzzle } from './puzzle';
+import { DraftingTable, type DraftingData } from './drafting';
 import { LightShafts } from './shafts';
 import { DustMotes } from './dust';
 import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
@@ -123,9 +124,22 @@ canvas.dataset.backend = backendName;
 // ?tonemap=none (with ?exposure=…, in stops, and ?noadapt) shows scene-linear light, to compare with a
 // path tracer's untoned render (blender/reference_render.py --standard).
 const urlQuery = new URLSearchParams(location.search);
-const linear = urlQuery.get('tonemap') === 'none';
-renderer.toneMapping = linear ? THREE.LinearToneMapping : THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 2 ** Number(urlQuery.get('exposure') ?? 0);
+const TONE_CURVES = {
+  none: THREE.LinearToneMapping,
+  aces: THREE.ACESFilmicToneMapping,
+  agx: THREE.AgXToneMapping,
+  neutral: THREE.NeutralToneMapping,
+} as const;
+// Khronos PBR Neutral by default (?tonemap=aces|agx|neutral|none): its toe keeps dim light
+// that ACES's crushed to black (the Glass Hall on a winter morning, ~0.3% of white, read
+// near-black: pl-dty), and it keeps the glass's hues, which AgX washed out. Its key, a stop
+// over 1 (?key), as Godot's walkable scene (godot/world.gd KEY).
+const tonemap = (urlQuery.get('tonemap') ?? 'neutral') as keyof typeof TONE_CURVES;
+renderer.toneMapping = TONE_CURVES[tonemap] ?? THREE.NeutralToneMapping;
+// ?exposure is in stops, on top of the eyes' adaptation (below).
+const baseExposure = 2 ** Number(urlQuery.get('exposure') ?? 0);
+const KEY = tonemap === 'none' ? 1 : Number(urlQuery.get('key') ?? 2); // untoned: as it is
+renderer.toneMappingExposure = baseExposure;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
@@ -664,8 +678,23 @@ if (layout.puzzle) {
   }
 }
 
+// The drafting table in the Glass Hall (drafting.ts): draw star patterns as the glass's were.
+let drafting: DraftingTable | null = null;
+const tableAt = layout.objects.find((o) => o.asset === 'drafting-table');
+const draftingAsset = assetById.get('drafting-data') as { path: string } | undefined;
+if (tableAt && draftingAsset) {
+  drafting = new DraftingTable({
+    data: await fetchJSON<DraftingData>(`/assets/${draftingAsset.path}`),
+    light: glassLight,
+    scene,
+    position: tableAt.position,
+    rotationY: tableAt.rotation_y,
+    pause: (on) => (walker.paused = on),
+  });
+}
+
 // In the dev server, the puzzle and camera are reachable from the console, for checking.
-if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors, __windowInView: windowInView });
+if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __drafting: drafting, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors, __windowInView: windowInView });
 
 // The picker chooses the design for one window at a time: the one you last looked at that
 // has designs to choose between (the first such, to begin with). Looking at another, the
@@ -826,7 +855,7 @@ if (dust) {
 // vestibule into the court dazzles for a moment, then settles. ?noadapt holds it at 1.
 const adapt = !query.has('noadapt');
 function targetExposure(): number {
-  return 1 / Math.sqrt(glassLight.daylightAt(camera.position.x, camera.position.z));
+  return (baseExposure * KEY) / Math.sqrt(glassLight.daylightAt(camera.position.x, camera.position.z));
 }
 if (adapt) renderer.toneMappingExposure = targetExposure();
 function adaptExposure(dt: number): void {
@@ -848,6 +877,7 @@ renderer.setAnimationLoop((now) => {
   walker.update(dt);
   glassLight.eyeZone.value = glassLight.zoneAt(camera.position.x, camera.position.z);
   puzzle?.frame(camera, sunDir, glassLight.strength.value);
+  drafting?.frame(camera);
   baked?.step(); // one grid of a pending blend a frame
   if (adapt) adaptExposure(dt);
   sound?.update(camera);

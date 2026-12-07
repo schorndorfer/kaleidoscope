@@ -21,7 +21,7 @@ from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import SURFACE_TILES, space_scene, write_space_glb
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
-from persian_light.persia import dastgah
+from persian_light.persia import dastgah, drafting
 from persian_light.persia import first_playable as fp
 from persian_light.persia.carpets import (
     CARPET_PALETTES,
@@ -492,6 +492,28 @@ def _build_book(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
+def _build_drafting(out_dir: Path) -> list[dict[str, Any]]:
+    """The drafting table in the Glass Hall (persia/drafting.py): its mesh, and the tilings,
+    palettes and reference stars the viewer draws patterns from."""
+    (out_dir / "drafting").mkdir(parents=True, exist_ok=True)
+    mesh = drafting.table_mesh()
+    rel = f"drafting/{drafting.ASSET}.glb"
+    write_glb(mesh, out_dir / rel)
+    data_rel = "drafting/drafting.json"
+    (out_dir / data_rel).write_text(json.dumps(drafting.to_json()) + "\n")
+    return [
+        {
+            "id": drafting.ASSET,
+            "kind": "mesh",
+            "path": rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "note": "y up; origin on the floor under the board's centre",
+        },
+        {"id": drafting.DATA_ASSET, "kind": "drafting", "path": data_rel},
+    ]
+
+
 def _build_music(out_dir: Path) -> list[dict[str, Any]]:
     """The dastgāh modes as data, and each instrument playing Shur's scale up and back down
     (persia/dastgah.py, core/music.py): to hear the voices and the koron."""
@@ -558,6 +580,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         **_hammam_meshes(),
         CYPRESS_ASSET: tree_mesh(CYPRESS),
         ORANGE_ASSET: tree_mesh(ORANGE),
+        drafting.ASSET: drafting.table_mesh(),
     }
     textures = {
         p.stem: Image.open(p)
@@ -732,6 +755,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_carpets(out_dir)
         + _build_ambience(out_dir)
         + _build_music(out_dir)
+        + _build_drafting(out_dir)
         + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
         + _build_surfaces(out_dir)

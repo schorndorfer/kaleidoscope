@@ -27,6 +27,7 @@ from persian_light.core.layout import (
     panel_doors,
     window_opening,
 )
+from persian_light.persia import drafting
 from persian_light.persia.muqarnas import MuqarnasSpec, build_mesh, opening_outline
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
@@ -137,7 +138,9 @@ def glass_hall(
         objects=(
             PlacedMesh("muqarnas-niche", niche_at, niche_turn),
             PlacedMesh(HALL_VAULTS_ASSET, (0.0, 0.0, 0.0)),
+            PlacedMesh(drafting.ASSET, drafting.POSITION),
         ),
+        obstacles=(drafting.footprint(),),
         views=(
             View("glass", "Glass", (-4.0, 1.6, -6.0), (6.5, 2.4, -1.0)),
             View("muqarnas", "Muqarnas", (-3.4, 1.6, 0.8), (-6.6, 3.6, 0.0)),

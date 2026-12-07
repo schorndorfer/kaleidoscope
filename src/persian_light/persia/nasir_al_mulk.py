@@ -184,7 +184,7 @@ def nasir_al_mulk(
             PlacedMesh(IWAN_ASSET, IWAN_AT, IWAN_TURN),
             *baths.objects,
         ),
-        obstacles=_pishtaq_wings(),
+        obstacles=(*_pishtaq_wings(), *hall_layout.obstacles),
         solids=(_pishtaq(),),
         carpets=hall_layout.carpets,
         pools=(*court_layout.pools, *baths.pools),

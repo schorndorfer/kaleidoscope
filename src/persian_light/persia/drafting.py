@@ -1,0 +1,140 @@
+"""The drafting table (pl-aul.1): a table in the Glass Hall where you draw star patterns as the
+glass's were drawn, choosing the tiling, the contact angle and the palette.
+
+The core owns the table (its size, where it stands, its mesh) and the pattern's data: the
+tilings as lattices of regular polygons (core/tilings.py), the palettes, each tiling's
+usual angle. The web viewer draws the pattern live from that, with its own port of Hankin's
+construction (web/src/drafting.ts), and checks the port against ``reference_stars``: the
+core's stars for each tiling's polygons at a few angles.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+from persian_light.core.geometry import regular_polygon
+from persian_light.core.layout import Plan, Vec3
+from persian_light.core.mesh import Mesh, rgba
+from persian_light.core.tilings import TILINGS, archimedean
+from persian_light.persia.hankin import hankin
+from persian_light.persia.palettes import LEAD, PALETTES
+from persian_light.persia.pattern import DEFAULT_ANGLE, ROSETTE_MIN_SIDES
+
+ASSET = "drafting-table"
+DATA_ASSET = "drafting-data"
+
+# A plain table, wide enough for a sheet and a straightedge, at writing height.
+WIDTH = 1.4  # along x
+DEPTH = 0.9  # along z
+HEIGHT = 0.82  # to the top of the board
+BOARD = 0.04  # the board's thickness
+LEG = 0.06  # square legs
+COLORS = {"board": "#8a6440", "legs": "#5a3b22"}
+
+# In the Glass Hall's north-east bay, under the east glass, so a summer morning's coloured
+# light falls on it; you stand at its south side, facing north.
+POSITION: Vec3 = (4.333, 0.0, -12.3)
+
+REFERENCE_ANGLES = (35.0, 50.0, 62.0, 75.0)
+
+
+def footprint(position: Vec3 = POSITION, margin: float = 0.05) -> tuple[Plan, ...]:
+    """The table on the floor plan, a little larger: walkers keep off it."""
+    x, _, z = position
+    hx, hz = WIDTH / 2 + margin, DEPTH / 2 + margin
+    return ((x - hx, z - hz), (x + hx, z - hz), (x + hx, z + hz), (x - hx, z + hz))
+
+
+def table_mesh() -> Mesh:
+    """The table in plan coordinates (x, y, up), its origin on the floor under the board's
+    centre: the board (top and edges) and four legs. The board's top is plain wood; the
+    viewer lays the drawing on it."""
+    verts: list[tuple[float, float, float]] = []
+    faces: list[tuple[int, int, int]] = []
+    colors: list[str] = []
+    parts: list[str] = []
+
+    def box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, part: str) -> None:
+        # Sides and top, each quad counter-clockwise seen from outside.
+        quads = [
+            [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],  # -y
+            [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],  # +x
+            [(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)],  # +y
+            [(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)],  # -x
+            [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)],  # top
+            [(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)],  # bottom
+        ]
+        for q in quads:
+            base = len(verts)
+            verts.extend(q)
+            faces.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
+            colors.extend([COLORS[part]] * 4)
+            parts.extend([part, part])
+
+    hx, hy = WIDTH / 2, DEPTH / 2
+    box(-hx, hx, -hy, hy, HEIGHT - BOARD, HEIGHT, "board")
+    inset = 0.08
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cx, cy = sx * (hx - inset), sy * (hy - inset)
+            box(cx - LEG / 2, cx + LEG / 2, cy - LEG / 2, cy + LEG / 2, 0.0, HEIGHT - BOARD, "legs")
+    return Mesh(
+        np.array(verts, dtype=float),
+        np.array(faces, dtype=np.int64),
+        np.array([rgba(c) for c in colors], dtype=np.uint8),
+        parts,
+    )
+
+
+def tiling_json(name: str) -> dict[str, Any]:
+    """A tiling at unit edge: its lattice and the regular polygons in one cell."""
+    spec = archimedean(name)
+    return {
+        "a": list(spec.a),
+        "b": list(spec.b),
+        "shapes": [
+            {
+                "sides": s.sides,
+                "circumradius": s.circumradius,
+                "start_angle": s.start_angle,
+                "offset": list(s.offset),
+            }
+            for s in spec.shapes
+        ],
+        "default_angle": DEFAULT_ANGLE[name],
+    }
+
+
+def reference_stars() -> list[dict[str, Any]]:
+    """The core's Hankin stars for every polygon of each tiling's cell, at a few angles, for
+    the viewer's port to check itself against."""
+    out = []
+    for name in TILINGS:
+        spec = archimedean(name)
+        for angle in REFERENCE_ANGLES:
+            for k, s in enumerate(spec.shapes):
+                verts = regular_polygon(s.offset, s.sides, s.circumradius, s.start_angle)
+                star = hankin(verts, angle)
+                out.append(
+                    {
+                        "tiling": name,
+                        "shape": k,
+                        "angle": angle,
+                        "midpoints": star.midpoints.round(9).tolist(),
+                        "inner": star.inner.round(9).tolist(),
+                    }
+                )
+    return out
+
+
+def to_json() -> dict[str, Any]:
+    return {
+        "table": {"width": WIDTH, "depth": DEPTH, "height": HEIGHT},
+        "tilings": {name: tiling_json(name) for name in TILINGS},
+        "palettes": {name: list(colors) for name, colors in PALETTES.items()},
+        "lead": LEAD,
+        "rosette_min_sides": ROSETTE_MIN_SIDES,
+        "reference": reference_stars(),
+    }

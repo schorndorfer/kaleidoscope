@@ -1,0 +1,76 @@
+"""The drafting table (pl-aul.1): where it stands, its mesh, and the data the viewer draws from."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from shapely.geometry import Point
+
+from persian_light.core.geometry import regular_polygon
+from persian_light.core.tilings import TILINGS, archimedean
+from persian_light.persia import build, drafting
+from persian_light.persia.hankin import hankin
+from persian_light.persia.palettes import PALETTES
+
+
+@pytest.fixture(scope="module")
+def layout():
+    return build._layout()
+
+
+def test_table_stands_in_the_glass_hall(layout):
+    placed = [o for o in layout.objects if o.asset == drafting.ASSET]
+    assert len(placed) == 1
+    x, y, z = placed[0].position
+    hall = layout.room("hall")
+    assert hall.polygon.contains(Point(x, z)) and y == hall.level
+
+
+def test_table_is_walked_round_and_reachable(layout):
+    walkable = layout.walkable()
+    x, _, z = drafting.POSITION
+    assert not walkable.contains(Point(x, z))  # you can't walk through it
+    # You can stand at its south side, within reach of the viewer's 1.7 m.
+    assert walkable.contains(Point(x, z + drafting.DEPTH / 2 + 0.6))
+
+
+def test_table_clear_of_the_hall_columns(layout):
+    table = Point(drafting.POSITION[0], drafting.POSITION[2]).buffer(
+        np.hypot(drafting.WIDTH, drafting.DEPTH) / 2
+    )
+    for c in layout.all_columns():
+        assert not table.intersects(Point(c.center).buffer(c.radius)), c.center
+
+
+def test_table_mesh():
+    mesh = drafting.table_mesh()
+    top = mesh.vertices[:, 2].max()
+    assert top == pytest.approx(drafting.HEIGHT)
+    assert mesh.vertices[:, 2].min() == pytest.approx(0.0)
+    assert np.ptp(mesh.vertices[:, 0]) == pytest.approx(drafting.WIDTH)
+    assert np.ptp(mesh.vertices[:, 1]) == pytest.approx(drafting.DEPTH)
+    assert set(mesh.face_parts) == {"board", "legs"}
+
+
+def test_data_carries_every_tiling_and_palette():
+    data = drafting.to_json()
+    assert list(data["tilings"]) == list(TILINGS)
+    assert data["palettes"] == {k: list(v) for k, v in PALETTES.items()}
+    for name, t in data["tilings"].items():
+        spec = archimedean(name)
+        assert t["a"] == list(spec.a) and len(t["shapes"]) == len(spec.shapes)
+        assert 0 < t["default_angle"] < 90
+
+
+def test_reference_stars_are_the_cores():
+    """What the viewer's port is checked against: the core's own stars."""
+    data = drafting.to_json()
+    ref = data["reference"]
+    assert len(ref) == sum(len(archimedean(n).shapes) for n in TILINGS) * len(
+        drafting.REFERENCE_ANGLES
+    )
+    for r in ref[:: max(1, len(ref) // 12)]:
+        s = archimedean(r["tiling"]).shapes[r["shape"]]
+        star = hankin(regular_polygon(s.offset, s.sides, s.circumradius, s.start_angle), r["angle"])
+        assert np.allclose(star.inner, r["inner"], atol=1e-8)
+        assert np.allclose(star.midpoints, r["midpoints"], atol=1e-8)
