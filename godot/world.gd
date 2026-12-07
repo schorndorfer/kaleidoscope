@@ -16,6 +16,11 @@
 # captioned with the place and time, and quits at the end. --frames_dir <dir> records it: each
 # frame drawn and saved here, so it works with the window hidden (Godot's --write-movie keeps
 # the last image once macOS stops drawing a window that isn't visible). Use with --fixed-fps.
+#
+# Eyes adapt, as in the web viewer: the exposure eases toward the room you're in (1/√ of its
+# daylight factor: faster to bright, slower to dark), on 2^--exposure, through a filmic
+# curve (--tonemap filmic, aces or agx). --linear holds it fixed and untoned, as render.gd does, for comparing light with
+# Cycles; a tour keeps that too, each shot with its own exposure.
 extends Node3D
 
 const Space = preload("res://space.gd")
@@ -47,6 +52,13 @@ var shot_time := 0.0
 var caption := ""  # the place, before the time
 var saved := 0  # --frames: frames written
 var sound: Node  # the sources and footsteps (sound.gd)
+var env: Environment
+var zones := []  # each room's box on the ground and its daylight factor: [x0, x1, z0, z1, daylight]
+var adapt := false
+var eye := 1.0  # the eyes' exposure, before 2^--exposure
+# The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
+# winter morning in the Glass Hall (light ~0.3% of white) read black at 1.
+const KEY := 2.0
 
 
 func _ready() -> void:
@@ -67,6 +79,14 @@ func _ready() -> void:
 	lit = Space.light_through_glass(scene, layout, toward_sun, assets, bake)
 	add_child(scene)
 	sun = Space.add_sky(self, toward_sun, float(args.get("exposure", "0")))
+	for child in get_children():
+		if child is WorldEnvironment:
+			env = child.environment
+	zones = daylight_zones(layout)
+	adapt = not (args.has("linear") or args.has("tour"))
+	if adapt:
+		var curves := {"aces": Environment.TONE_MAPPER_ACES, "agx": Environment.TONE_MAPPER_AGX, "filmic": Environment.TONE_MAPPER_FILMIC}
+		env.tonemap_mode = curves[args.get("tonemap", "filmic")]
 	if args.get("quality", "") == "high":
 		_high_quality()
 	playing = args.has("play")
@@ -94,6 +114,9 @@ func _ready() -> void:
 		view = {"eye": _xyz(args["eye"]), "target": _xyz(args["target"])}
 	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
 	walker.current = true
+	if adapt:
+		eye = _eye_target()
+		_adapt(0.0)
 	# Sound: on for play; --mute (and recordings, shots) start it off. M toggles it.
 	sound = Sound.new()
 	add_child(sound)
@@ -143,6 +166,8 @@ func _process(delta: float) -> void:
 		walker.walk(1.0, 0.0, delta)
 		walker._place()
 	sound.walk_to(walker.feet)
+	if adapt:
+		_adapt(delta)
 	if args.has("shot") and frames == int(args.get("frames", "90")):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(args["shot"])
@@ -183,9 +208,8 @@ func _start_shot(i: int) -> void:
 	hour = float(s["hour"])
 	day = float(s["day"])
 	caption = "%s   " % s.get("name", view["name"])
-	for child in get_children():  # eyes adapting: each shot its own exposure
-		if child is WorldEnvironment:
-			child.environment.tonemap_exposure = pow(2.0, float(s.get("exposure", args.get("exposure", "0"))))
+	# Eyes adapting: each shot its own exposure.
+	env.tonemap_exposure = pow(2.0, float(s.get("exposure", args.get("exposure", "0"))))
 	_update_sun()
 
 
@@ -222,17 +246,53 @@ func _high_quality() -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA)
 	RenderingServer.environment_set_volumetric_fog_volume_size(192, 192)
 	sun.light_angular_distance = 0.53  # the sun's disc: shadow edges soften with distance
-	for child in get_children():
-		if child is WorldEnvironment:
-			var env: Environment = child.environment
-			env.ssao_enabled = true
-			env.ssao_radius = 0.8
-			env.ssao_intensity = 1.4
-			env.glow_enabled = true
-			env.glow_intensity = 0.35
-			env.glow_bloom = 0.05
-			env.glow_hdr_threshold = 1.2
+	env.ssao_enabled = true
+	env.ssao_radius = 0.8
+	env.ssao_intensity = 1.4
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.2
 
+
+# Each room's box on the ground, its niches included, with its daylight factor (as the web's
+# daylightZones): what the eyes adapt to.
+static func daylight_zones(layout: Dictionary) -> Array:
+	var out := []
+	for r in layout["rooms"]:
+		var xs := []
+		var zs := []
+		for p in r["floor"]:
+			xs.append(float(p[0])); zs.append(float(p[1]))
+		for w in r["walls"]:
+			var o: Array = w["plane"]["origin"]; var u: Array = w["plane"]["u"]; var n: Array = w["plane"]["normal"]
+			for op in w["openings"]:
+				if op["kind"] != "niche":
+					continue
+				var d := float(op.get("depth", 0.0))
+				for outline in op["outlines"]:
+					for q in outline:
+						xs.append(o[0] + q[0] * u[0] - d * n[0]); zs.append(o[2] + q[0] * u[2] - d * n[2])
+		out.append([xs.min(), xs.max(), zs.min(), zs.max(), float(r["daylight"])])
+	return out
+
+
+# The exposure the eyes settle to where you stand: 1/√ of the room's daylight (1 outside them).
+func _eye_target() -> float:
+	var x: float = walker.feet.x
+	var z: float = walker.feet.z
+	for q in zones:
+		if x >= q[0] and x <= q[1] and z >= q[2] and z <= q[3]:
+			return 1.0 / sqrt(q[4])
+	return 1.0
+
+
+# Ease the eyes toward the room's level: in 0.8 s to brighter light, 3 s to dimmer.
+func _adapt(delta: float) -> void:
+	var target := _eye_target()
+	var tau := 0.8 if target < eye else 3.0
+	eye = target + (eye - target) * exp(-delta / tau)
+	env.tonemap_exposure = pow(2.0, float(args.get("exposure", "0"))) * KEY * eye
 
 
 func _xyz(text: String) -> Array:

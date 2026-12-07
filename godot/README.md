@@ -9,6 +9,11 @@ nothing is imported or copied into this folder.
   move the hour (hold to sweep), `,` and `.` the date (Shift: a week), `P` plays the day. Options after
   `--`: `--space nasir-al-mulk`, `--view glass` (a view id from the layout), `--hour 9`,
   `--day 172`, `--bake <name>` (default: the space's own bake, if built), `--exposure <stops>`.
+  Eyes adapt as in the web viewer: the exposure eases toward the room you're in (1/√ of its
+  daylight factor, quicker to bright than to dark), through a filmic curve a stop brighter than
+  the web's, since its toe blacked out dim rooms (`--tonemap filmic|aces|agx`). `--linear`
+  holds a fixed, untoned exposure, as `render.gd` does, for comparisons with Cycles; tours
+  keep that too, each shot with its own exposure.
 - **Render a still view** (for comparisons with Cycles and the web):
   `Godot --path godot --script render.gd -- --glb … --layout … --view glass --hour 8 --day 172 --out view.png [--bake nasir-al-mulk] [--exposure -2] [--fog 0] [--native] [--fps]`. `--fog 0` turns off the light-shaft haze, for comparisons with Cycles (which renders without it).
 

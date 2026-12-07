@@ -160,7 +160,10 @@ def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
             (COLD_GLASS,),
         ),
         materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "stone"},
-        daylight=0.2,
+        # One eye for 36 m² (the hot hall has nine), far dimmer than the stair. The viewers set
+        # their exposure from this (1/√daylight): at 0.2 the room read black, at 0.07 still
+        # nearly so (the web's settled frame averaging 4.6 of 255).
+        daylight=0.02,
     )
 
     # The bent passage: north–south along the cold hall's east wall, entered at its south end
@@ -175,7 +178,7 @@ def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
         PASSAGE_HEIGHT,
         level=LEVEL,
         materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "stone"},
-        daylight=0.08,
+        daylight=0.03,  # no eye of its own: what comes through its two doors
     )
     cold = replace(
         cold,
