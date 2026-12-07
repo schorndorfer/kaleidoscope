@@ -19,6 +19,7 @@ import {
   cameraPosition,
   clamp,
   dot,
+  faceDirection,
   float,
   frontFacing,
   max,
@@ -454,6 +455,8 @@ export class GlassLight {
   /** Bounce and the direction light enters, outside every zone (a single-room space). */
   readonly bounce = uniform(new THREE.Vector3(0, 0, 0));
   readonly inward = uniform(new THREE.Vector3(0, 0, 1));
+  /** The daylight zone the eye is in (−1: none); set each frame (main.ts). */
+  readonly eyeZone = uniform(-1);
   readonly panes: Pane[];
   readonly drums: Drum[];
   private readonly occluders: Column[];
@@ -654,6 +657,38 @@ export class GlassLight {
   lit(albedo: THREE.Color | Node<'vec3'>): Node<'vec3'> {
     const base = albedo instanceof THREE.Color ? vec3(albedo.r, albedo.g, albedo.b) : albedo;
     return this.direct().add(this.indirect()).mul(base);
+  }
+
+  /** Light on a surface out in the open, facing `N`: the sun, unobstructed, and the sky and
+   * the open court's bounce. For the outside of a shell that closes a room (the dome). */
+  outdoors(N: Node<'vec3'>): Node<'vec3'> {
+    const sun = max(dot(N, this.sun), 0).mul(this.strength).mul(DIRECT);
+    const open = this.zones.reduce<(typeof this.zones)[number] | null>((a, z) => (!a || z.daylight > a.daylight ? z : a), null);
+    const bounce = open ? open.bounce : this.bounce;
+    const fromBelow = N.y.mul(-0.25).add(0.75);
+    return vec3(sun).add(this.sky.add(bounce.mul(fromBelow)));
+  }
+
+  /** The index of the daylight zone holding P (−1: none), as a float. */
+  zoneOf(P: Node<'vec3'> = positionWorld): Node<'float'> {
+    let index: Node<'float'> = float(-1);
+    this.zones.forEach((z, i) => {
+      const inside = P.x.greaterThanEqual(z.x0).and(P.x.lessThanEqual(z.x1)).and(P.z.greaterThanEqual(z.z0)).and(P.z.lessThanEqual(z.z1));
+      index = select(inside, float(i), index);
+    });
+    return index;
+  }
+
+  /** Like `material`, drawn on both sides, for a shell that closes a room (the dome, the
+   * vaults): its back face seen from outside that room is its outside, lit as out in the
+   * open (pl-8fc: the dome drew black from the court); seen from inside the same room (an
+   * open arch's far side) it's lit by the room, as any surface is. */
+  shellMaterial(albedo: Node<'vec3'>): THREE.MeshBasicNodeMaterial {
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    const outside = frontFacing.not().and(this.zoneOf().notEqual(this.eyeZone));
+    const N = normalWorld.mul(faceDirection); // toward the eye on either side
+    mat.colorNode = select(outside, this.outdoors(N).mul(albedo), this.lit(albedo));
+    return mat;
   }
 
   /** A material for any diffuse surface, lit by the glass (see `lit`). */

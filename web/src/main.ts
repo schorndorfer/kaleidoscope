@@ -451,7 +451,7 @@ for (const obj of layout.objects) {
         const map = (o.material as THREE.MeshStandardMaterial).map;
         if (map) map.anisotropy = renderer.getMaxAnisotropy(); // vaults are seen at a slant
         const albedo = map ? texture(map).rgb : vertexColor().rgb;
-        o.material = glassLight.material(albedo, THREE.DoubleSide);
+        o.material = glassLight.shellMaterial(albedo);
       }
     });
     gltf.scene.position.set(...obj.position);
@@ -778,6 +778,7 @@ renderer.setAnimationLoop((now) => {
     updateSun();
   }
   walker.update(dt);
+  glassLight.eyeZone.value = glassLight.zoneAt(camera.position.x, camera.position.z);
   puzzle?.frame(camera, sunDir, glassLight.strength.value);
   baked?.step(); // one grid of a pending blend a frame
   if (adapt) adaptExposure(dt);
