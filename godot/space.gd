@@ -70,6 +70,12 @@ static func add_sky(parent: Node, toward_sun: Vector3, exposure: float = 0.0) ->
 static func point_sun(sun: DirectionalLight3D, toward_sun: Vector3) -> void:
 	var up := Vector3.UP if absf(toward_sun.y) < 0.99 else Vector3.FORWARD
 	sun.look_at_from_position(Vector3.ZERO, -toward_sun, up)
+	# The sun's strength ramps from 0 at the horizon to full at 8° up, as the web viewer's.
+	# Left on below it, it shone up through the floors (sheets without thickness) and lit the
+	# rooms at night, leaking along every wall's and column's foot.
+	var elev := rad_to_deg(asin(clampf(toward_sun.y, -1.0, 1.0)))
+	sun.light_energy = 5.0 / PI * smoothstep(0.0, 8.0, elev)
+	sun.visible = elev > 0.0
 
 
 static func load_space(path: String) -> Node3D:
@@ -135,7 +141,9 @@ static func light_through_glass(
 	params["pane_origin"] = origins; params["pane_u"] = us; params["pane_v"] = vs
 	params["pane_n"] = ns; params["pane_rect"] = rects
 	for room in layout["rooms"]:
-		if room.has("dome"):
+		# A dome whose drum has windows (the hammam's cold hall is lit by an eye at its
+		# crown instead: a skylight pane).
+		if room.has("dome") and not room["dome"]["glass"].is_empty():
 			var d: Dictionary = room["dome"]
 			params["has_drum"] = true
 			params["drum"] = Vector4(d["center"][0], d["center"][1], d["radius"], d["drum"]["y0"])

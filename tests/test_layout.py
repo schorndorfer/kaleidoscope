@@ -180,7 +180,12 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     assert all(len(w["outline"]) > 4 for w in walls)  # arched tops
     glass_ids = {a["id"] for a in manifest["assets"] if a["kind"] == "glass"}
     drum = next(r for r in data["rooms"] if r["id"] == "dome")["dome"]["glass"]
-    oculi = next(r for r in data["rooms"] if r["id"] == "hammam")["skylight"]["glass"]
+    oculi = [
+        g
+        for r in data["rooms"]
+        if r["id"] in ("hammam", "sarbineh")  # the hot hall's stars, the cold hall's eye
+        for g in r["skylight"]["glass"]
+    ]
     # Every glass design is offered somewhere: the hall's orosi, the dome's drum, the hammam,
     # or the first playable (its own layout).
     play_entry = next(a for a in manifest["assets"] if a["id"] == "first-playable")

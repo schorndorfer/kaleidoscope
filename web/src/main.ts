@@ -101,11 +101,17 @@ const soundButton = document.querySelector<HTMLButtonElement>('#sound')!;
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
 // The frame-time overlay is on in the dev server, or with ?stats; ` toggles it.
 const showStats = import.meta.env.DEV || new URLSearchParams(location.search).has('stats');
+// Every surface traces every glass pane, one texture each, and WebGPU's default limit is 16
+// textures a shader: the court's walls (two façade images on top) reached it. Ask for what
+// the adapter allows (48 on Apple silicon), up to 32; WebGL has no such request.
+const adapter = forceWebGL ? null : await navigator.gpu?.requestAdapter();
+const textureLimit = Math.min(adapter?.limits.maxSampledTexturesPerShaderStage ?? 16, 32);
 const renderer = new THREE.WebGPURenderer({
   canvas,
   antialias: true,
   forceWebGL,
   trackTimestamp: showStats, // GPU timing for the overlay
+  requiredLimits: textureLimit > 16 ? { maxSampledTexturesPerShaderStage: textureLimit } : {},
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -176,7 +182,9 @@ const windows = windowsOf(layout);
 const skies = layout.rooms.flatMap((r) => (r.sky ? [r.sky] : []));
 const doors = sunlitDoors(layout);
 const zones = daylightZones(layout);
-const domes = layout.rooms.flatMap((r) => (r.dome ? [r.dome] : []));
+// Domes whose drum has windows: a dome without (the hammam's cold hall, lit by an eye at its
+// crown, a skylight) has no drum glass to light through.
+const domes = layout.rooms.flatMap((r) => (r.dome && r.dome.glass.length ? [r.dome] : []));
 // Trees shade the sun as their trunks (columns) and crowns (ellipsoids), grouped by bed so a
 // ray tests a bed's trees only if it passes through their box; ?notrees leaves them out of the
 // trace (to compare cost), though they're still drawn.

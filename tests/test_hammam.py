@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 from shapely.geometry import Point, Polygon
@@ -90,8 +92,8 @@ def test_the_skylight_glass_is_the_oculi_and_clear_elsewhere(complex_):
 
 def test_the_qanat_runs_in_from_the_north_wall_to_the_pool(complex_):
     hammam = complex_.room("hammam")
-    water = [p for p in complex_.pools if p.base == LEVEL]
-    assert len(water) == 2
+    water = [p for p in complex_.pools if p.base == LEVEL and hammam.polygon.covers(p.footprint)]
+    assert len(water) == 2  # (the cold hall has its own)
     pool, channel = water
     for p in water:
         assert hammam.polygon.covers(p.footprint)
@@ -124,3 +126,38 @@ def test_the_layout_and_space_gltf_carry_the_levels(complex_):
     scene = space_scene(complex_, {}, {})
     floor = scene.geometry["hammam/floor"]
     assert np.allclose(floor.vertices[:, 1], LEVEL)
+
+
+def test_the_way_in_bends_through_a_cold_hall(complex_):
+    """Stair, cold hall (sarbineh), a passage that turns twice (dalan), hot hall (pl-z4b):
+    from the stair's foot you can't see into the hot hall."""
+    stair, cold, passage, hot = (complex_.room(r) for r in ("stair", "sarbineh", "dalan", "hammam"))
+    doors = {
+        r.id: {o.to for os in r.openings.values() for o in os} for r in (stair, cold, passage, hot)
+    }
+    assert doors["stair"] == {"sarbineh", "vestibule"}
+    assert doors["sarbineh"] == {"stair", "dalan"}
+    assert doors["dalan"] == {"sarbineh", "hammam"}
+    assert doors["hammam"] == {"dalan"}
+
+    # The passage is entered and left at opposite ends, on opposite walls: two turns.
+    def centre(room, wall):
+        (o,) = room.openings[wall]
+        xs = [x for ring in o.outlines for x, _ in ring]
+        plane = room.wall_plane(wall)
+        return plane.to_world((min(xs) + max(xs)) / 2, 0.0)
+
+    enter, leave = centre(passage, 3), centre(passage, 1)
+    assert abs(leave[2] - enter[2]) > 4.0  # metres apart along the passage
+    assert centre(cold, 3)[2] == pytest.approx(stair.polygon.centroid.y)  # the stair's axis
+    assert abs(centre(cold, 1)[2] - centre(cold, 3)[2]) > 1.0  # but not straight on through
+
+
+def test_the_cold_hall_is_domed_with_an_eye_and_a_pool(complex_):
+    cold = complex_.room("sarbineh")
+    assert cold.dome is not None and cold.dome.oculus > 0
+    assert cold.skylight is not None and cold.skylight.height == pytest.approx(cold.dome.oculus_rim)
+    (ring,) = cold.skylight.oculi
+    r = max(math.hypot(x - cold.dome.center[0], z - cold.dome.center[1]) for x, z in ring)
+    assert r == pytest.approx(cold.dome.oculus, abs=1e-6)  # the glass fills the eye
+    assert any(cold.polygon.covers(p.footprint) for p in complex_.pools)

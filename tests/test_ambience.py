@@ -30,8 +30,9 @@ def test_sources_follow_the_architecture(layout):
     by_kind = {}
     for s in ambient_sources(layout):
         by_kind.setdefault(s.kind, []).append(s)
-    # The court's pool splashes (it's open to the sky); the hammam's two pools lap.
-    assert len(by_kind["fountain"]) == 1 and len(by_kind["lapping"]) == 2
+    # The court's pool splashes (it's open to the sky); the hammam's three pools lap (the
+    # cold hall's, the hot hall's and its channel).
+    assert len(by_kind["fountain"]) == 1 and len(by_kind["lapping"]) == 3
     assert len(by_kind["birds"]) == len(layout.beds)
     # Wind at every open door of the court, at the door itself.
     court = layout.room("court")

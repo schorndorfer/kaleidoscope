@@ -34,6 +34,7 @@ class Dome:
     drum_height: float
     windows: tuple[Window, ...]  # in the drum's unrolled coordinates (see module docstring)
     rise: float | None = None  # the dome's height above the drum; None: a hemisphere
+    oculus: float = 0.0  # radius of an open eye at the crown (a bath's lantern); 0: closed
 
     @property
     def drum_foot(self) -> float:
@@ -69,6 +70,21 @@ class Dome:
     def wall_arch(self, offset: float) -> float:
         """Height of a wall's semicircular top at ``offset`` from the wall's middle."""
         return self.spring + math.sqrt(max(self.half**2 - offset**2, 0.0))
+
+    @property
+    def top_t(self) -> float:
+        """How far up the dome its surface goes (``dome_point``'s t): 1 to the crown, less
+        where an oculus leaves it open."""
+        return (
+            1.0
+            if self.oculus <= 0
+            else math.acos(min(self.oculus / self.half, 1.0)) / (math.pi / 2)
+        )
+
+    @property
+    def oculus_rim(self) -> float:
+        """The height of the oculus's rim (the crown, with none)."""
+        return self.drum_top + self.dome_rise * math.sin(self.top_t * math.pi / 2)
 
     def dome_point(self, angle: float, t: float) -> np.ndarray:
         """A point on the dome's inner surface: ``angle`` round from +x toward +z, ``t``

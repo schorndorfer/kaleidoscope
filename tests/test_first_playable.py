@@ -150,7 +150,11 @@ def test_the_kaleidoscope_lies_on_the_hammam_pools_rim_within_reach(play):
     x, y, z = fp.kaleidoscope_position(play)
     hammam = play.room("hammam")
     assert hammam.polygon.contains(Point(x, z))
-    pool = next(p for p in play.pools if p.base == hammam.level and p.width == p.length)
+    pool = next(
+        p
+        for p in play.pools
+        if p.base == hammam.level and p.width == p.length and hammam.polygon.covers(p.footprint)
+    )
     assert pool.footprint.contains(Point(x, z)) and y == pytest.approx(
         pool.base + pool.rim_height + 0.04
     )

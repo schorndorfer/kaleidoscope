@@ -15,16 +15,24 @@ foothills), and fills a pool under the middle oculus: our invention, not the Vak
 Dimensions are estimates; docs/references.md has what is sourced and what is ours.
 
 It hangs off the vestibule: a straight flight goes down 3 m from a low door in the
-vestibule's east wall, to a door in the hammam's west wall.
+vestibule's east wall into the cold hall (sarbineh), where bathers undressed and rested: a
+square room under a dome with an open eye at its crown, glazed, and a pool in the middle
+(real ones are often octagonal, their domes on squinches; ours is square, on the core's
+pendentives). From there the way to the hot hall bends, as Persian baths' entrances do, to
+keep the heat in and the view out: a narrow passage (dalan) leaves the cold hall's east wall
+at its south end, runs north, and turns east into the hot hall, so neither the stair nor the
+cold hall looks into it.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from PIL import Image, ImageDraw
 
 from persian_light.core.bays import BayGrid
+from persian_light.core.dome import Dome
 from persian_light.core.layout import (
     Layout,
     Opening,
@@ -60,6 +68,14 @@ HAMMAM_VAULTS_ASSET = "hammam-vaults"
 HAMMAM_COLUMN_ASSET = "hammam-column"
 STAIR_ASSET = "hammam-stair"
 OCULI_GLASS = "hammam-oculi"
+# The cold hall: 6 m square, its walls' arches springing at 2.6 m, a low drum, a hemispherical
+# dome with an eye 1.8 m across at the crown; the passage beyond it 1.4 m wide.
+COLD_HALF = 3.0
+COLD_DOME_ASSET = "hammam-sarbineh-dome"
+COLD_GLASS = "hammam-sarbineh-oculus"
+COLD_OCULUS_R = 0.9  # 1.8 m across: a quarter of the span, a usual lantern; 0.9 m was too dark
+PASSAGE_WIDTH = 1.4
+PASSAGE_HEIGHT = 3.0  # above the doors' arches (2.72 m to the apex)
 # Lime plaster, whitewashed: the light is the colour here. The columns are plain stone.
 VAULT_COLORS = {"vault": "#e6dccb", "arch": "#d8ccb6", "soffit": "#cfc2aa"}
 COLUMN_COLORS = {"shaft": "#d6ccba", "base": "#bfb29b", "capital": "#cbbfa8", "abacus": "#bfb29b"}
@@ -77,9 +93,28 @@ def oculus() -> tuple[Plan, ...]:
     return tuple(pts)
 
 
+def _door_at(room: Room, wall: int, p: Plan) -> tuple[tuple[float, float], ...]:
+    """A hammam doorway in ``room``'s wall ``wall``, centred on plan point ``p`` (on it)."""
+    plane = room.wall_plane(wall)
+    x, _ = plane.to_wall((p[0], room.level, p[1]))
+    return door(round(x, 6))
+
+
+def eye(radius: float, sides: int = 24) -> tuple[Plan, ...]:
+    """A round oculus as a polygon round the origin."""
+    return tuple(
+        (
+            round(radius * math.cos(2 * math.pi * k / sides), 6),
+            round(radius * math.sin(2 * math.pi * k / sides), 6),
+        )
+        for k in range(sides)
+    )
+
+
 def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
-    """The stair and the hall, the stair's top door at ``(entry_x, axis_z)`` in a wall
-    running north–south (the vestibule's east wall), leading back into room ``door_to``."""
+    """The stair, the cold hall, the bent passage and the hot hall, the stair's top door at
+    ``(entry_x, axis_z)`` in a wall running north–south (the vestibule's east wall), leading
+    back into room ``door_to``. Walls of a rectangular room: 0 south, 1 east, 2 north, 3 west."""
     sx0, sx1 = entry_x, entry_x + STAIR_LENGTH
     sz0, sz1 = axis_z - STAIR_WIDTH / 2, axis_z + STAIR_WIDTH / 2
     # Walls: south, east (the foot), north, west (the top, to the vestibule).
@@ -90,13 +125,85 @@ def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
         level=LEVEL,
         stair=STAIR,
         openings={
-            1: (Opening("stair-down", "door", (door(0.0),), to="hammam"),),
+            1: (Opening("stair-down", "door", (door(0.0),), to="sarbineh"),),
             3: (Opening("stair-up", "door", (door(0.0, STAIR.rise),), to=door_to),),
         },
         daylight=0.12,  # what comes down from the vestibule and up from the hall
     )
 
-    # The hall: its first row of bays is on the stair's axis.
+    # The cold hall, on the stair's axis: a dome over a square, an eye at its crown.
+    cx0, cx1 = sx1, sx1 + 2 * COLD_HALF
+    cz0, cz1 = axis_z - COLD_HALF, axis_z + COLD_HALF
+    cold_dome = Dome(
+        center=((cx0 + cx1) / 2, axis_z),
+        half=COLD_HALF,
+        spring=2.6,
+        drum_height=0.6,
+        windows=(),
+        oculus=COLD_OCULUS_R,
+    )
+    cold = Room(
+        "sarbineh",
+        ((cx0, cz0), (cx1, cz0), (cx1, cz1), (cx0, cz1)),
+        cold_dome.crown,
+        level=LEVEL,
+        dome=cold_dome,
+        skylight=Skylight(
+            COLD_GLASS,
+            cold_dome.oculus_rim,
+            (
+                tuple(
+                    (round(cold_dome.center[0] + x, 6), round(axis_z + z, 6))
+                    for x, z in eye(COLD_OCULUS_R)
+                ),
+            ),
+            (COLD_GLASS,),
+        ),
+        materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "stone"},
+        daylight=0.2,
+    )
+
+    # The bent passage: north–south along the cold hall's east wall, entered at its south end
+    # from the cold hall, left at its north end into the hot hall.
+    px0, px1 = cx1, cx1 + PASSAGE_WIDTH
+    enter_z = cz0 + 1.2
+    leave_z = axis_z + BAY  # the hot hall's middle row
+    pz0, pz1 = cz0 + 0.4, leave_z + 1.0
+    passage = Room(
+        "dalan",
+        ((px0, pz0), (px1, pz0), (px1, pz1), (px0, pz1)),
+        PASSAGE_HEIGHT,
+        level=LEVEL,
+        materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "stone"},
+        daylight=0.08,
+    )
+    cold = replace(
+        cold,
+        openings={
+            3: (Opening("sarbineh-west", "door", (_door_at(cold, 3, (cx0, axis_z)),), to="stair"),),
+            1: (
+                Opening("sarbineh-east", "door", (_door_at(cold, 1, (cx1, enter_z)),), to="dalan"),
+            ),
+        },
+    )
+    passage = replace(
+        passage,
+        openings={
+            3: (
+                Opening("dalan-in", "door", (_door_at(passage, 3, (px0, enter_z)),), to="sarbineh"),
+            ),
+            1: (
+                Opening("dalan-out", "door", (_door_at(passage, 1, (px1, leave_z)),), to="hammam"),
+            ),
+        },
+    )
+    # The cold hall's pool, in the middle under the eye.
+    cold_pool = Pool(
+        cold_dome.center, 1.6, 1.6, water_level=0.2, rim_width=0.3, rim_height=0.3, base=LEVEL
+    )
+
+    # The hot hall: its first row of bays is on the stair's axis, beyond the passage.
+    sx1 = px1  # (the hall's west wall)
     hx0, hz0 = sx1, axis_z - BAY / 2
     grid = BayGrid(
         xs=tuple(hx0 + BAY * i for i in range(4)),
@@ -115,8 +222,7 @@ def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
         level=LEVEL,
         bays=grid,
         column_asset=HAMMAM_COLUMN_ASSET,
-        # West wall: wall x runs along −z from the wall's middle.
-        openings={3: (Opening("hammam-door", "door", (door(cz - axis_z),), to="stair"),)},
+        openings={},
         skylight=Skylight(OCULI_GLASS, grid.crown(), oculi, (OCULI_GLASS,)),
         materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "stone"},
         daylight=0.25,
@@ -126,6 +232,12 @@ def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
     pool = Pool((cx, cz), 1.4, 1.4, water_level=0.2, rim_width=0.3, rim_height=0.3, base=LEVEL)
     rim = 0.15
     north = cz + pool.length / 2 + pool.rim_width  # the pool's rim, outside
+    hall = replace(
+        hall,
+        openings={
+            3: (Opening("hammam-door", "door", (_door_at(hall, 3, (hx0, leave_z)),), to="dalan"),)
+        },
+    )
     channel = Pool(
         (cx, (north + hz1) / 2),
         0.4,
@@ -135,22 +247,30 @@ def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
         rim_height=0.3,
         base=LEVEL,
     )
-    eye = 1.6 + LEVEL
+    eye_y = 1.6 + LEVEL
     return Layout(
         id="hammam",
         name="Hammam",
-        rooms=(stair, hall),
+        rooms=(stair, cold, passage, hall),
         objects=(
             PlacedMesh(STAIR_ASSET, (0.0, 0.0, 0.0)),
+            PlacedMesh(COLD_DOME_ASSET, (0.0, LEVEL, 0.0)),
             PlacedMesh(HAMMAM_VAULTS_ASSET, (0.0, LEVEL, 0.0)),
         ),
-        pools=(pool, channel),
+        pools=(cold_pool, pool, channel),
         sounds=(SoundSource("qanat-water", (cx, LEVEL + 0.3, hz1 - 0.3), "water"),),
         views=(
             View(
-                "hammam", "Hammam", (hx0 + 1.0, eye, hz0 + 0.9), (cx + 2.0, LEVEL + 2.4, cz + 2.4)
+                "sarbineh",
+                "Cold hall",
+                # Just in from the stair's door, across the pool to the passage's door.
+                (cx0 + 0.7, eye_y, axis_z - 0.6),
+                (cx1, LEVEL + 1.3, axis_z - 1.2),
             ),
-            View("oculi", "Oculi", (cx, eye, hz0 + 2.4), (cx, LEVEL + grid.crown(), cz)),
+            View(
+                "hammam", "Hammam", (hx0 + 1.0, eye_y, hz0 + 0.9), (cx + 2.0, LEVEL + 2.4, cz + 2.4)
+            ),
+            View("oculi", "Oculi", (cx, eye_y, hz0 + 2.4), (cx, LEVEL + grid.crown(), cz)),
         ),
     )
 

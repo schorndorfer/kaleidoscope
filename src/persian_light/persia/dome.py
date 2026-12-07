@@ -104,8 +104,11 @@ def build_dome(dome: Dome, n: int = 64) -> Mesh:
     # of the curve), the window cut out of each strip, then wrapped round the cylinder.
     h = dome.drum_height
     holes = [Polygon(w.outline()) for w in dome.windows]
-    strip = dome.circumference / (n * 2)
-    for k in range(n * 2):
+    # As many strips as the pendentives' ring and the dome's have segments, so all three meet
+    # vertex to vertex: coarser chords lay inside the finer ring, and the slivers between
+    # showed the sky as a dotted circle round the drum's foot.
+    strip = dome.circumference / (n * 4)
+    for k in range(n * 4):
         cell = box(k * strip, 0.0, (k + 1) * strip, h)
         for hole in holes:
             cell = cell.difference(hole)
@@ -122,8 +125,8 @@ def build_dome(dome: Dome, n: int = 64) -> Mesh:
 
     # Dome: a grid in angle and height, UVs in gores round and arc length up.
     period = dome_tiles(dome).period
-    ts = np.linspace(0.0, 1.0, 25)
-    ang = np.linspace(0, 2 * math.pi, n + 1)
+    ts = np.linspace(0.0, dome.top_t, 25)  # up to the crown, or to the oculus's rim
+    ang = np.linspace(0, 2 * math.pi, 4 * n + 1)  # the drum's segments (see above)
     pts = np.array([[dome.dome_point(t_a, t) for t_a in ang] for t in ts])
     arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts[:, 0], axis=0), axis=1))])
     uv = np.stack(

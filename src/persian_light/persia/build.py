@@ -52,6 +52,8 @@ from persian_light.persia.glass_hall import (
     hall_carpet_size,
 )
 from persian_light.persia.hammam import (
+    COLD_DOME_ASSET,
+    COLD_GLASS,
     COLUMN_COLORS,
     HAMMAM_COLUMN_ASSET,
     HAMMAM_VAULTS_ASSET,
@@ -140,20 +142,22 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "note": "the dome's drum unrolled: x round it, y up from its foot",
             }
         )
-    hammam = _layout().room("hammam")
-    rel = f"glass/{OCULI_GLASS}.png"
-    render_oculi(hammam).save(out_dir / rel, optimize=True)
-    _, (x0, x1, y0, y1) = hammam.skylight_plane()
-    assets.append(
-        {
-            "id": OCULI_GLASS,
-            "kind": "glass",
-            "path": rel,
-            "params": {"tiling": "oculi", "contact_angle": 0, "palette": "hammam"},
-            "panel": {"x0": x0, "x1": x1, "y0": y0, "y1": y1},
-            "note": "the hammam's skylight seen from below: x along world x, y along world z",
-        }
-    )
+    for room_id, glass_id in (("hammam", OCULI_GLASS), ("sarbineh", COLD_GLASS)):
+        room = _layout().room(room_id)
+        rel = f"glass/{glass_id}.png"
+        render_oculi(room).save(out_dir / rel, optimize=True)
+        _, (x0, x1, y0, y1) = room.skylight_plane()
+        assets.append(
+            {
+                "id": glass_id,
+                "kind": "glass",
+                "path": rel,
+                "params": {"tiling": "oculi", "contact_angle": 0, "palette": "hammam"},
+                "panel": {"x0": x0, "x1": x1, "y0": y0, "y1": y1},
+                "note": f"the {room_id}'s skylight seen from below: x along world x, y along "
+                "world z",
+            }
+        )
     return assets
 
 
@@ -174,6 +178,7 @@ def _hammam_meshes() -> dict[str, Any]:
             ColumnSpec(height=grid.spring, radius=COLUMN_RADIUS), colors=COLUMN_COLORS
         ),
         STAIR_ASSET: stair_mesh(layout.room("stair")),
+        COLD_DOME_ASSET: build_dome(layout.room("sarbineh").dome),
     }
 
 
@@ -184,6 +189,8 @@ def _build_hammam(out_dir: Path) -> list[dict[str, Any]]:
         HAMMAM_COLUMN_ASSET: "y up; standing at the origin on the floor; drawn once per column",
         STAIR_ASSET: "treads, risers and soffit of the hammam's stair, in world position: "
         "place at the origin",
+        COLD_DOME_ASSET: "the cold hall's pendentives, drum and dome, open at the crown, in world "
+        "position from its floor: place at its level",
     }
     out = []
     for asset, mesh in _hammam_meshes().items():

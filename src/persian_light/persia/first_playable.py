@@ -334,8 +334,14 @@ KALEIDOSCOPE_REACH = 1.6  # how close you must stand to take it, m (in plan)
 
 
 def kaleidoscope_position(layout: Layout) -> Vec3:
-    """Where the kaleidoscope lies: on the south rim of the hammam's pool, at its middle."""
-    pool = next(p for p in layout.pools if p.base == HAMMAM_LEVEL and p.width == p.length)
+    """Where the kaleidoscope lies: on the south rim of the hot hall's pool, at its middle
+    (not the cold hall's, which is square too)."""
+    hall = layout.room("hammam").polygon
+    pool = next(
+        p
+        for p in layout.pools
+        if p.base == HAMMAM_LEVEL and p.width == p.length and hall.covers(p.footprint)
+    )
     x, z = pool.center
     rim_middle = z - pool.length / 2 - pool.rim_width / 2
     return (x, pool.base + pool.rim_height + 0.04, rim_middle)
