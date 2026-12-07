@@ -56,6 +56,16 @@ vec3 sky(vec3 N) {
 
 varying vec3 world_pos;
 
+// Walls whose arches are set back (the court's arcades, pl-psu.20), lit as if they were, as
+// the web viewer does (web/src/layout.ts recessedWall): the mask (white inside an opening),
+// the texture with its recesses unpainted, the depth, and the metres the texture repeats.
+uniform bool recess_on = false;
+uniform sampler2D recess_mask : filter_linear_mipmap, repeat_enable;
+uniform sampler2D recess_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float recess_depth = 0.4;
+uniform vec2 recess_period = vec2(3.6, 7.0);
+varying float recess_sun; // how much of the sun reaches this point of a recess (fragment to light)
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -126,6 +136,30 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = roughness;
 	vec3 N = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 V = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	// A recess: no geometry, so ask what's really there. In the wall's frame (along u, up,
+	// out n) the eye's ray carried back the recess depth lands on the back wall if it's still
+	// inside the opening (an arch is convex), else it met a side wall; a point is in sun where
+	// its ray toward the sun, carried forward to the face, lands inside the opening (a side
+	// wall taken at half depth). UV is metres over the period, v running down the image.
+	recess_sun = 1.0;
+	float recess_sky = 1.0;
+	if (recess_on && texture(recess_mask, UV).r > 0.5) {
+		vec3 up = vec3(0.0, 1.0, 0.0);
+		vec3 u = normalize(cross(up, N));
+		vec2 to_uv = vec2(1.0, -1.0) / recess_period;
+		vec2 along = vec2(-dot(V, u), -dot(V, up)) / max(dot(V, N), 0.05); // per metre deep
+		vec2 back = UV + along * recess_depth * to_uv;
+		bool sees_back = texture(recess_mask, back).r > 0.5;
+		float depth = sees_back ? recess_depth : 0.5 * recess_depth;
+		vec2 at = UV + along * depth * to_uv;
+		float facing = dot(sun_dir, N);
+		vec2 to_sun = vec2(dot(sun_dir, u), dot(sun_dir, up)) / max(facing, 0.05);
+		recess_sun = facing > 0.0 ? texture(recess_mask, at + to_sun * depth * to_uv).r : 0.0;
+		a.rgb = albedo_color.rgb * texture(recess_albedo, sees_back ? back : UV).rgb;
+		ALBEDO = a.rgb;
+		recess_sky = sees_back ? 0.5 : 0.7; // a recess sees less of the sky
+	}
 	// A two-sided shell seen from outside its room (the dome from the court) shows its back
 	// face, which takes the open sky's light, not the probes baked inside the room it closes
 	// (Godot has already turned NORMAL to face the eye). A back face seen from inside the
@@ -137,7 +171,7 @@ void fragment() {
 		outside = r < 0 || r != room_of(CAMERA_POSITION_WORLD);
 	}
 #endif
-	vec3 bounce = outside ? sky(N) : indirect(world_pos, N);
+	vec3 bounce = (outside ? sky(N) : indirect(world_pos, N)) * recess_sky;
 	if (has_probes && !outside) {
 		// Dim where the baked light is dim (its brightness against a well-lit room's), and
 		// a little at the foot of walls, where feet and damp reach.
@@ -152,7 +186,6 @@ void fragment() {
 	// mirror direction. Without it rough dark surfaces read far too dark against Cycles (a carpet
 	// seen across the floor reflects about as much as it scatters). Glossy surfaces (water,
 	// polished floors) take their reflections from SSR instead, so it fades out on them.
-	vec3 V = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 R = reflect(-V, N);
 	float f0 = 0.04;
 	float grazing = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
@@ -165,5 +198,5 @@ void fragment() {
 void light() {
 	// Lambert, as Godot's own: LIGHT_COLOR carries energy times PI.
 	float n_dot_l = max(dot(NORMAL, LIGHT), 0.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * n_dot_l / PI * glass_tint(world_pos);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * n_dot_l / PI * glass_tint(world_pos) * recess_sun;
 }

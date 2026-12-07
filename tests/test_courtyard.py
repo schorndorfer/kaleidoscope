@@ -177,3 +177,27 @@ def test_the_facade_asset_carries_its_recess_images(tmp_path):
     for key in ("albedo", "mask"):
         assert r[key].startswith(f"{facade['world']}/")  # as the asset's own path is
         assert (manifest.parent / r[key]).is_file()
+
+
+def test_the_courts_walls_carry_the_facade_in_the_space_file(court):
+    """The space glb gives the court's textured walls the façade, repeating every bay and
+    the wall's height (pl-psu.20), so Godot and Blender see the arcades, not plain stone."""
+    from persian_light.persia.courtyard import COURT_FACADE_ASSET, FacadeDesign
+
+    d = FacadeDesign()
+    facade = Image.new("RGB", (8, 16), (200, 160, 120))
+    scene = space_scene(
+        court, {}, {}, wall_textures={COURT_FACADE_ASSET: (facade, (d.bay, d.height))}
+    )
+    room = court.room("court")
+    textured = [i for i in range(len(room.walls())) if i not in room.plain_walls]
+    assert textured
+    for i in textured:
+        wall = scene.geometry[f"court/wall-{i}"]
+        assert wall.visual.material.name == COURT_FACADE_ASSET
+        uv = wall.visual.uv
+        along, up = np.ptp(wall.vertices[:, [0, 2]], axis=0).max(), np.ptp(wall.vertices[:, 1])
+        assert np.ptp(uv[:, 0]) == pytest.approx(along / d.bay, rel=0.01)
+        assert np.ptp(uv[:, 1]) == pytest.approx(up / d.height, rel=0.01)
+    for i in room.plain_walls:  # the glass wall keeps its plain surface
+        assert scene.geometry[f"court/wall-{i}"].visual.material.name != COURT_FACADE_ASSET

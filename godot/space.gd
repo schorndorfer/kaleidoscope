@@ -104,8 +104,11 @@ static func light_through_glass(
 ) -> Dictionary:
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets_dir + "manifest.json"))
 	var paths := {}
+	var recesses := {}  # wall textures whose arches are set back, by asset id (pl-psu.20)
 	for a in manifest["assets"]:
 		paths[a["id"]] = assets_dir + a["path"]
+		if a.has("recess"):
+			recesses[a["id"]] = a["recess"].merged({"period": a["params"]["period"]})
 	var panes := []
 	for room in layout["rooms"]:
 		for wall in room["walls"]:
@@ -174,6 +177,14 @@ static func light_through_glass(
 			sm.set_shader_parameter(
 				"alpha_cut", mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			)
+			# A wall texture whose arches are set back (the court's arcades): lit in depth.
+			var recess: Dictionary = recesses.get(String(mat.resource_name), {})
+			if not recess.is_empty():
+				sm.set_shader_parameter("recess_on", true)
+				sm.set_shader_parameter("recess_mask", _texture(assets_dir + recess["mask"]))
+				sm.set_shader_parameter("recess_albedo", _texture(assets_dir + recess["albedo"]))
+				sm.set_shader_parameter("recess_depth", float(recess["depth"]))
+				sm.set_shader_parameter("recess_period", Vector2(recess["period"][0], recess["period"][1]))
 			if mat.resource_name == "water":
 				sm.set_shader_parameter("roughness", WATER_ROUGHNESS)
 			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):

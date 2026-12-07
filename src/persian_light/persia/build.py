@@ -532,6 +532,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
             DOME_ASSET: _dome_textures(),
             IWAN_ASSET: _iwan_textures(),
         },
+        wall_textures=_wall_textures(out_dir),
     )
     write_space_glb(out_dir / space_rel, scene, webp=carpet_webp)
     return [
@@ -543,6 +544,14 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         },
         *entries,
     ]
+
+
+def _wall_textures(out_dir: Path) -> dict[str, tuple[Image.Image, tuple[float, float]]]:
+    """The court's arcade façade, painted (renderers that light its depth, as Godot's space
+    shader does, take the recess images from the manifest), with the metres it repeats."""
+    facade = FacadeDesign()
+    image = Image.open(out_dir / f"courtyard/{COURT_FACADE_ASSET}.png")
+    return {COURT_FACADE_ASSET: (image, (facade.bay, facade.height))}
 
 
 def _write_layout(

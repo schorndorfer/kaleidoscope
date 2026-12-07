@@ -74,15 +74,18 @@ def space_scene(
     glass: dict[str, str] | None = None,
     extras: dict[str, Any] | None = None,
     part_textures: dict[str, dict[str, Image.Image]] | None = None,
+    wall_textures: dict[str, tuple[Image.Image, tuple[float, float]]] | None = None,
 ) -> trimesh.Scene:
     """Everything in ``layout`` as a trimesh scene. ``meshes`` and ``textures`` are the
     world's assets by id; ``glass`` picks a design per window opening (default: its first);
-    ``part_textures`` gives a placed mesh's parts their textures, by mesh id then part."""
+    ``part_textures`` gives a placed mesh's parts their textures, by mesh id then part;
+    ``wall_textures`` gives the textures rooms' walls name (``Room.wall_texture``), each with
+    the metres [along, up] it repeats every."""
     scene = trimesh.Scene()
     glass = glass or {}
 
     for room in layout.rooms:
-        _add_room(scene, room)
+        _add_room(scene, room, wall_textures or {})
 
     # A mesh placed more than once (the muqarnas hood, in the hall and the iwan) is stored
     # once; its later placements are further nodes, named "<asset>#2" and so on.
@@ -237,7 +240,11 @@ def write_space_glb(path: Path, scene: trimesh.Scene, webp: dict[str, bytes] | N
 # --------------------------------------------------------------------------- rooms
 
 
-def _add_room(scene: trimesh.Scene, room: Room) -> None:
+def _add_room(
+    scene: trimesh.Scene,
+    room: Room,
+    wall_textures: dict[str, tuple[Image.Image, tuple[float, float]]] | None = None,
+) -> None:
     floor_poly = Polygon([(x, z) for x, z in room.floor])
     for index, openings in room.openings.items():
         for o in openings:
@@ -261,7 +268,23 @@ def _add_room(scene: trimesh.Scene, room: Room) -> None:
         if holes:
             shape = shape.difference(unary_union(holes))
         wall = _on_plane(shape, plane, WALL_INSET)
-        wall.visual = _surface(room.materials["walls"], _triangles(shape)[0])
+        coords = _triangles(shape)[0]
+        look = (wall_textures or {}).get(room.wall_texture or "")
+        if look and i not in room.plain_walls:
+            # The room's own texture (the court's arcades), repeating every period along and
+            # up the wall from its foot, as the web viewer draws it.
+            image, period = look
+            wall.visual = trimesh.visual.TextureVisuals(
+                uv=np.asarray(coords, dtype=float) / np.asarray(period),
+                material=trimesh.visual.material.PBRMaterial(
+                    name=room.wall_texture,
+                    baseColorTexture=image,
+                    metallicFactor=0.0,
+                    roughnessFactor=0.9,
+                ),
+            )
+        else:
+            wall.visual = _surface(room.materials["walls"], coords)
         scene.add_geometry(wall, node_name=f"{room.id}/wall-{i}", geom_name=f"{room.id}/wall-{i}")
 
 
