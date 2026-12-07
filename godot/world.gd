@@ -6,7 +6,8 @@
 #
 # The day: [ and ] move the hour (15 minutes a press; hold to sweep), , and . the date (a
 # day a press, Shift for a week), P plays the day. The sun, the glass and the baked light
-# follow (Space.set_sun).
+# follow (Space.set_sun). V rises to a bird's-eye view of the whole complex with its roofs
+# cut away (aerial.gd), and back down to where you were walking; --view aerial starts there.
 #
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
 # long, --shot <png> saves a frame and quits, --mute starts with the sound off (M toggles it; shots
@@ -26,6 +27,7 @@ extends Node3D
 const Space = preload("res://space.gd")
 const Walker = preload("res://walker.gd")
 const Sound = preload("res://sound.gd")
+const Aerial = preload("res://aerial.gd")
 
 const HOURS_PER_SECOND := 1.0  # holding [ or ]
 const DAYS_PER_SECOND := 10.0  # holding , or .
@@ -36,6 +38,8 @@ const MONTH_DAYS := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
 var args := {}
 var walker: Camera3D
+var aerial: Camera3D  # the bird's-eye view (V)
+var aloft := false
 var frames := 0
 var hour := 9.0
 var day := 172.0
@@ -114,6 +118,11 @@ func _ready() -> void:
 		view = {"eye": _xyz(args["eye"]), "target": _xyz(args["target"])}
 	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
 	walker.current = true
+	aerial = Aerial.new()
+	add_child(aerial)
+	aerial.setup(layout, scene)
+	aerial.roof_shadows = args.has("roof_shadows")
+	_set_aloft(start == "aerial")
 	if adapt:
 		eye = _eye_target()
 		_adapt(0.0)
@@ -135,6 +144,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_COMMA: day -= 7.0 if event.shift_pressed else 1.0
 		KEY_PERIOD: day += 7.0 if event.shift_pressed else 1.0
 		KEY_P: playing = not playing
+		KEY_V:
+			if tour.is_empty():
+				_set_aloft(not aloft)
 
 
 func _process(delta: float) -> void:
@@ -162,7 +174,7 @@ func _process(delta: float) -> void:
 	hour = clampf(hour, 4.0, 20.0)
 	day = wrapf(day, 1.0, 366.0)
 	_update_sun()
-	if args.has("walk") and frames * delta < float(args["walk"]):
+	if args.has("walk") and not aloft and frames * delta < float(args["walk"]):
 		walker.walk(1.0, 0.0, delta)
 		walker._place()
 	sound.walk_to(walker.feet)
@@ -186,7 +198,10 @@ func _update_sun() -> void:
 	var m := int(round((hour - h) * 60.0)) % 60
 	label.text = caption + "%d:%02d · %s" % [h, m, _date(int(day))]
 	if not args.has("clean"):
-		label.text += "\n[ ] hour   , . date   P play the day   click to look, WASD to walk   M sound"
+		if aloft:
+			label.text += "\n[ ] hour   , . date   P play   drag to turn   wheel/Q E zoom   WASD move   L roofs' light   V walk   M sound"
+		else:
+			label.text += "\n[ ] hour   , . date   P play the day   click to look, WASD to walk   V bird's-eye   M sound"
 
 
 static func _date(day_of_year: int) -> String:
@@ -277,8 +292,30 @@ static func daylight_zones(layout: Dictionary) -> Array:
 	return out
 
 
+# Up to the bird's-eye view, or back down to walking where you were. Aloft the roofs are cut
+# away, and the sun's shadows reach the whole complex (its 80 m would end short of it seen
+# from up there).
+func _set_aloft(on: bool) -> void:
+	aloft = on
+	aerial.cutaway(on)
+	aerial.current = on
+	walker.current = not on
+	for cam in [aerial, walker]:
+		var active: bool = (cam == aerial) == on
+		cam.set_process(active)
+		cam.set_process_unhandled_input(active)
+	if on:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	sun.directional_shadow_max_distance = aerial.span * 3.5 if on else 80.0
+	shown = ""  # the help line changes
+	_update_sun()
+
+
 # The exposure the eyes settle to where you stand: 1/√ of the room's daylight (1 outside them).
+# Aloft, a little less: a whole sunlit complex in view, the court's paving and the sky.
 func _eye_target() -> float:
+	if aloft:
+		return 0.6
 	var x: float = walker.feet.x
 	var z: float = walker.feet.z
 	for q in zones:

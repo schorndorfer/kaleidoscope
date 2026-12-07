@@ -14,6 +14,11 @@ nothing is imported or copied into this folder.
   the web's, since its toe blacked out dim rooms (`--tonemap filmic|aces|agx`). `--linear`
   holds a fixed, untoned exposure, as `render.gd` does, for comparisons with Cycles; tours
   keep that too, each shot with its own exposure.
+  `V` rises to a bird's-eye view of the whole complex with the roofs cut away (`aerial.gd`):
+  drag to turn round it, the wheel or `Q`/`E` to zoom, WASD to move; `V` again walks on from
+  where you were. The rooms are sunlit, as if roofless, so you can see into them; `L` keeps
+  the roofs' shadows instead, the rooms lit as under them (by the glass and the hammam's
+  eyes). `--view aerial` starts there (`--roof_shadows` with `L` on).
 - **Render a still view** (for comparisons with Cycles and the web):
   `Godot --path godot --script render.gd -- --glb … --layout … --view glass --hour 8 --day 172 --out view.png [--bake nasir-al-mulk] [--exposure -2] [--fog 0] [--native] [--fps]`. `--fog 0` turns off the light-shaft haze, for comparisons with Cycles (which renders without it).
 
@@ -29,6 +34,7 @@ nothing is imported or copied into this folder.
 | `glass.gdshader` | Stained glass lit by what's behind it: the screen behind each pixel seen through the glass's colour, as the path tracer treats it |
 | `glass_light.gdshaderinc`, `light_shafts.gdshader` | The glass tint, shared by the surfaces and the air: each roofed room's air is a thin fog that Godot lights with the sun and its shadows, coloured by the glass it came through |
 | `walker.gd` | First-person walking on the layout's walkable area, at its floor's height (levels, the stair), as the web viewer's walker |
+| `aerial.gd` | The bird's-eye view (V): orbiting above the complex, the roofs cut away (sunlit, or with their shadows kept: L) |
 | `world.gd`, `main.tscn` | The walkable scene |
 | `sound.gd` | Its sound (pl-06t), as the web viewer's: the layout's sources (voice, fountain, lapping, qanat, birds, wind) placed in 3D, each with a copy into a "Room" reverb bus set from the reverberation times of the room you stand in (gliding to the next room's over about a second, pl-tv7.10), and footsteps every 0.75 m on stone, carpet or wet floor. M toggles it; `--mute` starts it off; shots and recordings are silent |
 | `render.gd` | Still renders and frame timing |
