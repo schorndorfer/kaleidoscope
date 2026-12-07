@@ -6,6 +6,10 @@ tilings as lattices of regular polygons (core/tilings.py), the palettes, each ti
 usual angle. The web viewer draws the pattern live from that, with its own port of Hankin's
 construction (web/src/drafting.ts), and checks the port against ``reference_stars``: the
 core's stars for each tiling's polygons at a few angles.
+
+Girih is drawn there too (pl-aul.2), from a patch the core grows (persia/girih.py): its
+hidden tiles, their straps and the regions the straps enclose, ready to colour. Its straps
+leave every edge at girih's own 54°, so its angle doesn't turn.
 """
 
 from __future__ import annotations
@@ -14,12 +18,15 @@ from typing import Any
 
 import numpy as np
 
+from shapely.geometry import box
+
 from persian_light.core.geometry import regular_polygon
 from persian_light.core.layout import Plan, Vec3
 from persian_light.core.mesh import Mesh, rgba
 from persian_light.core.tilings import TILINGS, archimedean
+from persian_light.persia.girih import STRAP_ANGLE, grow_patch, straps, tile_regions
 from persian_light.persia.hankin import hankin
-from persian_light.persia.palettes import LEAD, PALETTES
+from persian_light.persia.palettes import GIRIH_SLOTS, LEAD, PALETTES, jitter_factor
 from persian_light.persia.pattern import DEFAULT_ANGLE, ROSETTE_MIN_SIDES
 
 ASSET = "drafting-table"
@@ -38,6 +45,48 @@ COLORS = {"board": "#8a6440", "legs": "#5a3b22"}
 POSITION: Vec3 = (4.333, 0.0, -12.3)
 
 REFERENCE_ANGLES = (35.0, 50.0, 62.0, 75.0)
+# The girih patch, in edges round the centre: enough to cover the table's sheet at the
+# viewer's scale (a decagon 14 cm across: about ±15 edges by ±10).
+GIRIH_HALF = (17.0, 11.0)
+DECAGON_CIRCUMRADIUS = 1 / (2 * np.sin(np.pi / 10))  # for unit edges
+
+
+def _pts(a) -> list[list[float]]:
+    return np.round(np.asarray(a, dtype=float), 3).tolist()  # a thousandth of an edge: under a pixel
+
+
+def girih_json() -> dict[str, Any]:
+    """A girih patch at unit edge, grown from a decagon at the origin (as the glass's):
+    its tiles, each tile's straps (from an edge's midpoint to where it meets its partner),
+    and the regions they enclose, each with its colour slot in a palette (GIRIH_SLOTS) and
+    the hand-made glass's brightness jitter (ground pieces, merging across tiles, have none)."""
+    hx, hz = GIRIH_HALF
+    tiles = grow_patch(box(-hx, -hz, hx, hz), center=(0.0, 0.0))
+    regions = []
+    for i, t in enumerate(tiles):
+        j = jitter_factor(t.vertices.mean(axis=0) * 50)
+        for r in tile_regions(t, STRAP_ANGLE):
+            regions.append(
+                {
+                    "tile": i,
+                    "slot": GIRIH_SLOTS["ground" if r.ground else r.tile_kind],
+                    "jitter": 1.0 if r.ground else round(j, 4),
+                    "polygon": _pts(np.asarray(r.polygon.exterior.coords)[:-1]),
+                }
+            )
+    return {
+        "strap_angle": STRAP_ANGLE,
+        "radius": DECAGON_CIRCUMRADIUS,
+        "tiles": [
+            {
+                "kind": t.kind,
+                "vertices": _pts(t.vertices),
+                "straps": [_pts([a, b]) for a, b in straps(t.vertices, STRAP_ANGLE)],
+            }
+            for t in tiles
+        ],
+        "regions": regions,
+    }
 
 
 def footprint(position: Vec3 = POSITION, margin: float = 0.05) -> tuple[Plan, ...]:
@@ -137,4 +186,6 @@ def to_json() -> dict[str, Any]:
         "lead": LEAD,
         "rosette_min_sides": ROSETTE_MIN_SIDES,
         "reference": reference_stars(),
+        "girih": girih_json(),
+        "girih_slots": GIRIH_SLOTS,
     }

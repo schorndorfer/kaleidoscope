@@ -500,7 +500,7 @@ def _build_drafting(out_dir: Path) -> list[dict[str, Any]]:
     rel = f"drafting/{drafting.ASSET}.glb"
     write_glb(mesh, out_dir / rel)
     data_rel = "drafting/drafting.json"
-    (out_dir / data_rel).write_text(json.dumps(drafting.to_json()) + "\n")
+    (out_dir / data_rel).write_text(json.dumps(drafting.to_json(), separators=(",", ":")) + "\n")
     return [
         {
             "id": drafting.ASSET,

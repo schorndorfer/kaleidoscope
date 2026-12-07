@@ -74,3 +74,26 @@ def test_reference_stars_are_the_cores():
         star = hankin(regular_polygon(s.offset, s.sides, s.circumradius, s.start_angle), r["angle"])
         assert np.allclose(star.inner, r["inner"], atol=1e-8)
         assert np.allclose(star.midpoints, r["midpoints"], atol=1e-8)
+
+
+def test_girih_patch_covers_the_sheet():
+    """The girih the table draws (pl-aul.2): a patch covering the sheet at the viewer's
+    scale, its straps leaving edge midpoints, its regions coloured from a palette."""
+    from shapely.geometry import Polygon, box
+    from shapely.ops import unary_union
+
+    g = drafting.to_json()["girih"]
+    assert g["strap_angle"] == 54.0
+    tiles = [Polygon(t["vertices"]) for t in g["tiles"]]
+    # The sheet, in edges, with the decagon 70 px round at a millimetre a pixel.
+    k = 70 / g["radius"]
+    w, d = (drafting.WIDTH - 0.08) * 1000 / k, (drafting.DEPTH - 0.08) * 1000 / k
+    assert unary_union(tiles).buffer(1e-3).contains(box(-w / 2, -d / 2, w / 2, d / 2))
+    for t in g["tiles"][:20]:
+        v = np.asarray(t["vertices"])
+        mids = (v + np.roll(v, -1, axis=0)) / 2
+        for a, _ in t["straps"]:
+            assert np.min(np.linalg.norm(mids - a, axis=1)) < 2e-3
+    slots = drafting.to_json()["girih_slots"]
+    assert {r["slot"] for r in g["regions"]} <= set(slots.values())
+    assert all(0 <= s < len(c) for s in slots.values() for c in PALETTES.values())

@@ -34,6 +34,13 @@ export interface DraftingData {
   lead: string;
   rosette_min_sides: number;
   reference: Array<{ tiling: string; shape: number; angle: number; midpoints: XY[]; inner: XY[] }>;
+  girih: {
+    strap_angle: number;
+    radius: number; // the decagon's circumradius, at unit edge
+    tiles: Array<{ kind: string; vertices: XY[]; straps: Array<[XY, XY]> }>;
+    regions: Array<{ tile: number; slot: number; jitter: number; polygon: XY[] }>;
+  };
+  girih_slots: Record<string, number>;
 }
 
 const TILING_NAMES: Record<string, string> = {
@@ -47,6 +54,13 @@ const TILING_NAMES: Record<string, string> = {
 const PENCIL = '#f6edd5';
 const RAY = '#f2c46b';
 const REACH = 1.7; // metres: near enough to the table to draw at it
+const DRAW_SECONDS = 9; // watching a pattern drawn, start to end
+const CAPTIONS = {
+  hankin:
+    'From the middle of every edge two lines leave at the contact angle θ, and where neighbouring edges’ lines meet they make a star’s points (Hankin’s method). A small angle opens the stars wide; near 90° they grow sharp and thin. Each tiling has angles where a star’s two rays fall in one line.',
+  girih:
+    'Girih: five tiles (decagon, pentagon, elongated hexagon, bowtie and rhombus), every angle a multiple of 36°, laid edge to edge. From the middle of every edge a strap leaves at 54°; where two tiles meet, their straps run straight on across the edge, so the tiles vanish and only the strapwork is left.',
+};
 
 // --- Geometry: the core's, ported. ---
 
@@ -188,36 +202,85 @@ function shade(hex: string, f: number): string {
 // --- Drawing. ---
 
 export interface Design {
-  tiling: string;
+  tiling: string; // a tiling's name, or GIRIH
   angle: number;
   palette: string;
   construction: boolean;
 }
 
-/** The pattern filling the canvas, as the glass is drawn (persia/glass.py `_draw_hankin`), the
- * largest polygons `radius` pixels round; with `construction`, the middle tile's rays. */
-export function draw(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design, radius: number): void {
+export const GIRIH = 'girih';
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+/** How far an item at `d` (0 at the middle, 1 at the edge) is through a stage running from
+ * `a` to `b` of the whole drawing at time `t`: the middle's start first, rippling outward. */
+function stage(t: number, a: number, b: number, d: number, spread = 0.6): number {
+  return clamp01(clamp01((t - a) / (b - a)) * (1 + spread) - spread * d);
+}
+
+/** Draw the pattern filling the canvas, as the glass is drawn (persia/glass.py), its largest
+ * polygons `radius` pixels round. `t` runs the drawing being made, 0 to 1: for a tiling,
+ * the tiles' edges, their midpoints, the rays growing from them to meet, then the colour and
+ * the lead as the pencil fades (pl-aul.2); for girih, the hidden tiles, the straps across
+ * them, the colour, then the tiles' edges fading so only the strapwork is left. At 1 (the
+ * default) it's done; with `construction`, the middle tile's rays (girih: every tile's
+ * edges) are drawn over it. */
+export function draw(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design, radius: number, t = 1): void {
   const { width: W, height: H } = ctx.canvas;
-  const t = data.tilings[d.tiling];
-  const top = Math.max(...t.shapes.map((s) => s.sides));
-  const R1 = t.shapes.find((s) => s.sides === top)!.circumradius; // at unit edge
+  const girih = d.tiling === GIRIH;
+  const R1 = girih ? data.girih.radius : (() => {
+    const tl = data.tilings[d.tiling];
+    const top = Math.max(...tl.shapes.map((s) => s.sides));
+    return tl.shapes.find((s) => s.sides === top)!.circumradius;
+  })();
   const k = radius / R1; // pixels per edge
-  const ox = W / 2;
-  const oy = H / 2;
-  const toPx = ([x, y]: XY): XY => [ox + x * k, oy - y * k];
-  const tiles = tileRegion(t, -ox / k, -(H - oy) / k, (W - ox) / k, oy / k);
-  const pal = data.palettes[d.palette];
-  const path = (pts: XY[]) => {
-    ctx.beginPath();
-    pts.forEach((p, i) => {
-      const [x, y] = toPx(p);
-      if (i) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
-    });
-    ctx.closePath();
+  const pen = {
+    k,
+    toPx: ([x, y]: XY): XY => [W / 2 + x * k, H / 2 - y * k],
+    // The distance from the middle, 0 to 1 across the canvas: what ripples outward.
+    far: ([x, y]: XY) => Math.min(1, Math.hypot(x * k, y * k) / Math.hypot(W / 2, H / 2)),
   };
   ctx.fillStyle = data.lead;
   ctx.fillRect(0, 0, W, H);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (girih) drawGirih(ctx, data, d, pen, t);
+  else drawHankin(ctx, data, d, pen, t);
+}
+
+interface Pen {
+  k: number;
+  toPx: (p: XY) => XY;
+  far: (p: XY) => number;
+}
+
+function polyPath(ctx: CanvasRenderingContext2D, pen: Pen, pts: XY[], close = true): void {
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const [x, y] = pen.toPx(p);
+    if (i) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  });
+  if (close) ctx.closePath();
+}
+
+/** A line from p toward q, `f` of the way. */
+function partLine(ctx: CanvasRenderingContext2D, pen: Pen, p: XY, q: XY, f: number): void {
+  if (f <= 0) return;
+  const [x0, y0] = pen.toPx(p);
+  const [x1, y1] = pen.toPx(q);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
+  ctx.stroke();
+}
+
+function drawHankin(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design, pen: Pen, t: number): void {
+  const { width: W, height: H } = ctx.canvas;
+  const { k } = pen;
+  const tl = data.tilings[d.tiling];
+  const top = Math.max(...tl.shapes.map((s) => s.sides));
+  const tiles = tileRegion(tl, -W / 2 / k, -H / 2 / k, W / 2 / k, H / 2 / k);
+  const pal = data.palettes[d.palette];
   const cells = tiles.map((tile) => {
     const star = hankin(tile.vertices, d.angle);
     let rosette: XY[] | null = null;
@@ -225,87 +288,183 @@ export function draw(ctx: CanvasRenderingContext2D, data: DraftingData, d: Desig
       const [dx, dy] = [star.inner[0][0] - tile.center[0], star.inner[0][1] - tile.center[1]];
       rosette = regularPolygon(tile.center, tile.sides, 0.5 * Math.hypot(dx, dy), Math.atan2(dy, dx));
     }
-    return { tile, star, rosette, rank: tile.sides === top ? 0 : 1 };
+    return { tile, star, rosette, rank: tile.sides === top ? 0 : 1, far: pen.far(tile.center) };
   });
+  // Colour, then lead.
   for (const c of cells) {
+    const f = stage(t, 0.58, 0.85, c.far);
+    if (f <= 0) continue;
     const [fTile, fStar, fRos] = c.rank === 0 ? [pal[0], pal[1], pal[2]] : [pal[3], pal[2], pal[5]];
     const j = jitter(c.tile.center);
-    path(c.tile.vertices);
+    ctx.globalAlpha = f;
+    polyPath(ctx, pen, c.tile.vertices);
     ctx.fillStyle = shade(fTile, j);
     ctx.fill();
-    path(outline(c.star));
+    polyPath(ctx, pen, outline(c.star));
     ctx.fillStyle = shade(fStar, j);
     ctx.fill();
     if (c.rosette) {
-      path(c.rosette);
+      polyPath(ctx, pen, c.rosette);
       ctx.fillStyle = shade(fRos, j);
       ctx.fill();
     }
   }
+  ctx.globalAlpha = 1;
   ctx.strokeStyle = data.lead;
-  ctx.lineJoin = 'round';
   for (const c of cells) {
-    ctx.lineWidth = 0.05 * k;
-    path(c.tile.vertices);
+    const l = stage(t, 0.8, 1, c.far);
+    if (l <= 0) continue;
+    ctx.lineWidth = 0.05 * k * l;
+    polyPath(ctx, pen, c.tile.vertices);
     ctx.stroke();
-    ctx.lineWidth = 0.08 * k;
-    path(outline(c.star));
+    ctx.lineWidth = 0.08 * k * l;
+    polyPath(ctx, pen, outline(c.star));
     ctx.stroke();
     if (c.rosette) {
-      ctx.lineWidth = 0.06 * k;
-      path(c.rosette);
+      ctx.lineWidth = 0.06 * k * l;
+      polyPath(ctx, pen, c.rosette);
       ctx.stroke();
     }
   }
-  if (d.construction) {
-    // The largest tile nearest the middle: its edges, their midpoints, and from each the two
-    // rays at the contact angle, drawn on to where they meet their neighbours'.
-    const mid = cells
-      .filter((c) => c.rank === 0)
-      .reduce((best, c) => (Math.hypot(...c.tile.center) < Math.hypot(...best.tile.center) ? c : best));
-    const { midpoints, inner } = mid.star;
-    const n = midpoints.length;
-    ctx.save();
-    ctx.lineWidth = Math.max(1.5, 0.03 * k);
-    ctx.strokeStyle = PENCIL;
-    ctx.setLineDash([0.12 * k, 0.08 * k]);
-    path(mid.tile.vertices);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = RAY;
-    for (let i = 0; i < n; i++) {
-      for (const p of [inner[i], inner[(i + n - 1) % n]]) {
-        const [x0, y0] = toPx(midpoints[i]);
-        const [x1, y1] = toPx(p);
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
+  // The pencil: edges, midpoints, rays, fading once the lead is in.
+  const pencil = 1 - clamp01((t - 0.85) / 0.15);
+  if (t < 1 && pencil > 0) {
+    ctx.globalAlpha = pencil;
+    ctx.lineWidth = Math.max(1, 0.025 * k);
+    for (const c of cells) {
+      const v = c.tile.vertices;
+      const e = stage(t, 0, 0.18, c.far);
+      ctx.strokeStyle = PENCIL;
+      v.forEach((p, i) => partLine(ctx, pen, p, v[(i + 1) % v.length], e));
+      const m = stage(t, 0.15, 0.3, c.far);
+      if (m > 0) {
+        ctx.fillStyle = PENCIL;
+        for (const p of c.star.midpoints) {
+          const [x, y] = pen.toPx(p);
+          ctx.beginPath();
+          ctx.arc(x, y, Math.max(1.5, 0.04 * k) * m, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
+      const r = stage(t, 0.28, 0.6, c.far);
+      ctx.strokeStyle = RAY;
+      const n = c.star.midpoints.length;
+      c.star.midpoints.forEach((p, i) => {
+        partLine(ctx, pen, p, c.star.inner[i], r);
+        partLine(ctx, pen, p, c.star.inner[(i + n - 1) % n], r);
+      });
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (t >= 1 && d.construction) {
+    const mid = cells.filter((c) => c.rank === 0).reduce((best, c) => (c.far < best.far ? c : best));
+    drawConstruction(ctx, pen, mid.tile.vertices, mid.star);
+  }
+}
+
+/** One tile's construction over the finished pattern: its edges dashed, their midpoints, the
+ * rays meeting at the star's points, and θ between an edge and its ray. */
+function drawConstruction(ctx: CanvasRenderingContext2D, pen: Pen, v: XY[], star: Star): void {
+  const { k, toPx } = pen;
+  const { midpoints, inner } = star;
+  const n = midpoints.length;
+  ctx.save();
+  ctx.lineWidth = Math.max(1.5, 0.03 * k);
+  ctx.strokeStyle = PENCIL;
+  ctx.setLineDash([0.12 * k, 0.08 * k]);
+  polyPath(ctx, pen, v);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = RAY;
+  for (let i = 0; i < n; i++) {
+    partLine(ctx, pen, midpoints[i], inner[i], 1);
+    partLine(ctx, pen, midpoints[i], inner[(i + n - 1) % n], 1);
+  }
+  ctx.fillStyle = PENCIL;
+  for (const m of midpoints) {
+    const [x, y] = toPx(m);
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(2.5, 0.05 * k), 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  const [mx, my] = toPx(midpoints[0]);
+  const [ex, ey] = toPx(v[1]);
+  const [rx, ry] = toPx(inner[0]);
+  const a0 = Math.atan2(ey - my, ex - mx);
+  const a1 = Math.atan2(ry - my, rx - mx);
+  const r = 0.3 * k;
+  const turn = ((a1 - a0 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; // the short way round
+  ctx.beginPath();
+  ctx.arc(mx, my, r, a0, a1, turn < 0);
+  ctx.stroke();
+  ctx.font = `${Math.max(12, 0.22 * k)}px system-ui, sans-serif`;
+  ctx.fillStyle = RAY;
+  const am = a0 + turn / 2;
+  ctx.fillText('θ', mx + 1.5 * r * Math.cos(am) - 0.08 * k, my + 1.5 * r * Math.sin(am) + 0.08 * k);
+  ctx.restore();
+}
+
+function drawGirih(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design, pen: Pen, t: number): void {
+  const { k } = pen;
+  const g = data.girih;
+  const pal = data.palettes[d.palette];
+  const centres = g.tiles.map((tile) => centroid(tile.vertices));
+  const far = centres.map((c) => pen.far(c));
+  // The hidden tiles, faintly tinted by kind, while they're being laid.
+  const laid = (i: number) => stage(t, 0, 0.25, far[i]);
+  const gone = 1 - clamp01((t - 0.85) / 0.15); // the tiles' edges, fading at the end
+  if (t < 1) {
+    g.tiles.forEach((tile, i) => {
+      const f = laid(i) * (1 - stage(t, 0.55, 0.85, far[i]));
+      if (f <= 0) return;
+      ctx.globalAlpha = 0.35 * f;
+      polyPath(ctx, pen, tile.vertices);
+      ctx.fillStyle = pal[data.girih_slots[tile.kind] ?? 0];
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+  // The regions the straps enclose, coloured.
+  for (const r of g.regions) {
+    const f = stage(t, 0.55, 0.85, far[r.tile]);
+    if (f <= 0) continue;
+    ctx.globalAlpha = f;
+    polyPath(ctx, pen, r.polygon);
+    ctx.fillStyle = shade(pal[r.slot], r.jitter);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // The straps: pencil as they grow from the midpoints, then lead.
+  g.tiles.forEach((tile, i) => {
+    const s = stage(t, 0.25, 0.6, far[i]);
+    const l = stage(t, 0.75, 1, far[i]);
+    if (s <= 0) return;
+    for (const [a, b] of tile.straps) {
+      if (l < 1) {
+        ctx.strokeStyle = RAY;
+        ctx.lineWidth = Math.max(1, 0.03 * k);
+        partLine(ctx, pen, a, b, s);
+      }
+      if (l > 0) {
+        ctx.strokeStyle = data.lead;
+        ctx.lineWidth = 0.09 * k * l;
+        partLine(ctx, pen, a, b, 1);
       }
     }
-    ctx.fillStyle = PENCIL;
-    for (const m of midpoints) {
-      const [x, y] = toPx(m);
-      ctx.beginPath();
-      ctx.arc(x, y, Math.max(2.5, 0.05 * k), 0, 2 * Math.PI);
-      ctx.fill();
-    }
-    // The contact angle, marked at the first midpoint: from its edge to its ray.
-    const v = mid.tile.vertices;
-    const [mx, my] = toPx(midpoints[0]);
-    const [ex, ey] = toPx(v[1]);
-    const [rx, ry] = toPx(inner[0]);
-    const a0 = Math.atan2(ey - my, ex - mx);
-    const a1 = Math.atan2(ry - my, rx - mx);
-    const r = 0.3 * k;
-    const turn = ((a1 - a0 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; // the short way round
-    ctx.beginPath();
-    ctx.arc(mx, my, r, a0, a1, turn < 0);
-    ctx.stroke();
-    ctx.font = `${Math.max(12, 0.22 * k)}px system-ui, sans-serif`;
-    ctx.fillStyle = RAY;
-    const am = a0 + turn / 2;
-    ctx.fillText('θ', mx + 1.5 * r * Math.cos(am) - 0.08 * k, my + 1.5 * r * Math.sin(am) + 0.08 * k);
+  });
+  // The tiles' edges: pencil while laid, gone at the end unless the construction is asked for.
+  const edges = t < 1 ? gone : d.construction ? 1 : 0;
+  if (edges > 0) {
+    ctx.save();
+    ctx.strokeStyle = PENCIL;
+    ctx.lineWidth = Math.max(1, 0.025 * k);
+    if (t >= 1) ctx.setLineDash([0.12 * k, 0.08 * k]);
+    g.tiles.forEach((tile, i) => {
+      const e = t < 1 ? laid(i) : 1;
+      ctx.globalAlpha = edges;
+      const v = tile.vertices;
+      v.forEach((p, j) => partLine(ctx, pen, p, v[(j + 1) % v.length], e));
+    });
     ctx.restore();
   }
 }
@@ -331,6 +490,8 @@ export class DraftingTable {
   private near = false;
   open = false;
   private readonly ctx: TableContext;
+  private drawingSince: number | null = null; // when the pattern being watched began
+  private watched = false; // the first time at the table, it draws itself
 
   constructor(ctx: TableContext) {
     this.ctx = ctx;
@@ -365,7 +526,10 @@ export class DraftingTable {
     this.view = document.createElement('canvas');
     const controls = document.createElement('div');
     controls.className = 'controls';
-    const tilingSel = select(Object.keys(data.tilings).map((t) => [t, TILING_NAMES[t] ?? t]), tiling);
+    const tilingSel = select(
+      [...Object.keys(data.tilings).map((t): [string, string] => [t, TILING_NAMES[t] ?? t]), [GIRIH, 'girih: five tiles and their strapwork']],
+      tiling,
+    );
     const paletteSel = select(Object.keys(data.palettes).map((p) => [p, p]), this.design.palette);
     const angle = document.createElement('input');
     Object.assign(angle, { type: 'range', min: '1', max: '89', step: '0.5', value: String(this.design.angle) });
@@ -373,24 +537,29 @@ export class DraftingTable {
     const constr = document.createElement('input');
     constr.type = 'checkbox';
     constr.checked = true;
+    const watch = document.createElement('button');
+    watch.textContent = 'Watch it drawn';
     const close = document.createElement('button');
     close.textContent = 'Close (E)';
-    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Palette', paletteSel), label('Construction', constr), close);
+    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Palette', paletteSel), label('Construction', constr), watch, close);
     const caption = document.createElement('p');
     caption.className = 'caption';
-    caption.textContent =
-      'From the middle of every edge two lines leave at the contact angle θ, and where neighbouring edges’ lines meet they make a star’s points (Hankin’s method). A small angle opens the stars wide; near 90° they grow sharp and thin. Each tiling has angles where a star’s two rays fall in one line.';
     this.panel.append(this.view, controls, caption);
     document.body.append(this.panel);
     const update = () => {
+      const girih = tilingSel.value === GIRIH;
       this.design = { tiling: tilingSel.value, angle: Number(angle.value), palette: paletteSel.value, construction: constr.checked };
-      angleOut.textContent = `${this.design.angle.toFixed(1)}°`;
+      angle.disabled = girih; // girih's straps leave at its own 54°
+      angleOut.textContent = girih ? `${data.girih.strap_angle}°` : `${this.design.angle.toFixed(1)}°`;
+      caption.textContent = girih ? CAPTIONS.girih : CAPTIONS.hankin;
+      this.drawingSince = null; // a change shows the finished pattern
       this.redraw();
     };
     tilingSel.addEventListener('change', () => {
-      angle.value = String(data.tilings[tilingSel.value].default_angle);
+      if (tilingSel.value !== GIRIH) angle.value = String(data.tilings[tilingSel.value].default_angle);
       update();
     });
+    watch.addEventListener('click', () => this.watch());
     for (const el of [angle, paletteSel, constr]) el.addEventListener('input', update);
     close.addEventListener('click', () => this.show(false));
     // Keys in the panel's controls are theirs (an arrow turns the angle), not the walker's;
@@ -408,7 +577,11 @@ export class DraftingTable {
       if (e.code === 'KeyE' && (this.near || this.open)) this.show(!this.open);
       else if (e.code === 'Escape' && this.open) this.show(false);
     });
-    addEventListener('resize', () => this.open && this.redraw());
+    addEventListener('resize', () => {
+      if (!this.open) return;
+      this.sizeView();
+      this.redraw();
+    });
     update();
   }
 
@@ -418,20 +591,36 @@ export class DraftingTable {
     this.ctx.pause(on);
     if (on) {
       if (document.pointerLockElement) document.exitPointerLock();
-      this.redraw();
+      this.sizeView();
+      if (!this.watched) this.watch();
+      else this.redraw();
     }
   }
 
-  private redraw(): void {
-    const b = this.board.getContext('2d')!;
-    draw(b, this.ctx.data, this.design, 70); // the largest stars 14 cm across on the sheet
+  /** Draw the pattern from nothing, on the sheet and in the panel (pl-aul.2). */
+  private watch(): void {
+    this.watched = true;
+    this.drawingSince = performance.now();
+    const step = () => {
+      if (this.drawingSince === null) return; // stopped by a change
+      const t = Math.min(1, (performance.now() - this.drawingSince) / 1000 / DRAW_SECONDS);
+      this.redraw(t);
+      if (t < 1) requestAnimationFrame(step);
+      else this.drawingSince = null;
+    };
+    requestAnimationFrame(step);
+  }
+
+  private sizeView(): void {
+    const size = Math.min(innerWidth - 32, innerHeight - 220, 760);
+    this.view.style.width = this.view.style.height = `${size}px`;
+    this.view.width = this.view.height = Math.round(size * devicePixelRatio);
+  }
+
+  private redraw(t = 1): void {
+    draw(this.board.getContext('2d')!, this.ctx.data, this.design, 70, t); // the largest stars 14 cm across on the sheet
     this.boardTexture.needsUpdate = true;
-    if (this.open) {
-      const size = Math.min(innerWidth - 32, innerHeight - 220, 760);
-      this.view.style.width = this.view.style.height = `${size}px`;
-      this.view.width = this.view.height = Math.round(size * devicePixelRatio);
-      draw(this.view.getContext('2d')!, this.ctx.data, this.design, (size * devicePixelRatio) / 5);
-    }
+    if (this.open) draw(this.view.getContext('2d')!, this.ctx.data, this.design, this.view.width / 5, t);
   }
 
   /** Call every frame: whether you're near enough to the table to draw at it. */
