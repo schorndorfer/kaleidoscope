@@ -15,6 +15,7 @@ nothing is imported or copied into this folder.
 - **Record a tour:** `godot/tours/nasir-al-mulk.json` lists shots (a view, an hour, a camera move, an exposure). Set the window size in a temporary `godot/override.cfg` (`[display]` `window/size/viewport_width=1280`, `viewport_height=720`; it's ignored by git), then
   `Godot --path godot --fixed-fps 30 -- --tour $PWD/godot/tours/nasir-al-mulk.json --clean --frames_dir <dir>`
   writes one PNG a frame (add `--quality high` for a film: supersampled 2× each way, an 8192-pixel shadow map with the softest filter, ambient occlusion, a little bloom, a finer fog grid), each drawn on purpose, so it works with the window hidden (Godot's own `--write-movie` keeps saving the last image once macOS stops drawing a window that isn't visible). Encode the PNGs with any tool (ffmpeg, or AVFoundation).
+- **A film with music:** `godot/tours/minute.json` is a one-minute cut of the tour. Record it as above at 1920 × 1080 with `--quality high` (about 13 minutes; run it from a foreground or `nohup` shell, as a detached run once quit after a few frames), render its soundtrack with `uv run python prototypes/music/shur.py --acoustics web/public/assets/persia/acoustics --ambience web/public/assets/persia/ambience --out shur.wav`, and encode both with Blender's own FFmpeg: `blender -b --python blender/encode_film.py -- --frames <dir> --audio shur.wav --out film.mp4 [--quality medium]`.
 
 | File | What it does |
 |---|---|
