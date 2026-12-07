@@ -9,6 +9,11 @@
 # follow (Space.set_sun). V rises to a bird's-eye view of the whole complex with its roofs
 # cut away (aerial.gd), and back down to where you were walking; --view aerial starts there.
 #
+# The drafting table in the Glass Hall (drafting.gd): E near it opens it, to draw star patterns
+# and set them in the east windows; --drafting <tiling>[,angle[,palette]] opens it at the
+# start (--drafting_t <0-1> holds that moment of the drawing, --drafting_set sets it in the
+# windows).
+#
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
 # long, --shot <png> saves a frame and quits, --mute starts with the sound off (M toggles it; shots
 # and recordings are silent), --clean shows only the time (for recordings).
@@ -28,6 +33,7 @@ const Space = preload("res://space.gd")
 const Walker = preload("res://walker.gd")
 const Sound = preload("res://sound.gd")
 const Aerial = preload("res://aerial.gd")
+const Drafting = preload("res://drafting.gd")
 
 const HOURS_PER_SECOND := 1.0  # holding [ or ]
 const DAYS_PER_SECOND := 10.0  # holding , or .
@@ -40,6 +46,7 @@ var args := {}
 var walker: Camera3D
 var aerial: Camera3D  # the bird's-eye view (V)
 var aloft := false
+var drafting: Node3D  # the drafting table in the Glass Hall (E near it)
 var frames := 0
 var hour := 9.0
 var day := 172.0
@@ -122,6 +129,23 @@ func _ready() -> void:
 	add_child(aerial)
 	aerial.setup(layout, scene)
 	aerial.roof_shadows = args.has("roof_shadows")
+	drafting = Drafting.new()
+	add_child(drafting)
+	if drafting.build(layout, assets, lit, scene, walker):
+		if args.has("drafting"):  # --drafting tiling[,angle[,palette]]: open at the table
+			var parts: PackedStringArray = String(args["drafting"]).split(",")
+			var tiling: String = parts[0] if parts[0] != "1" else "4.8.8"
+			drafting.choose(tiling, float(parts[1]) if parts.size() > 1 else drafting.design["angle"], parts[2] if parts.size() > 2 else "")
+			drafting.show_panel(true)
+			if args.has("drafting_t"):
+				drafting.held = float(args["drafting_t"])
+				drafting.watch()
+			if args.has("drafting_set"):
+				drafting.set_in_windows()
+				drafting.show_panel(false)
+	else:
+		drafting.queue_free()
+		drafting = null
 	_set_aloft(start == "aerial")
 	if adapt:
 		eye = _eye_target()

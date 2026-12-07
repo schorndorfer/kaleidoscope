@@ -19,6 +19,11 @@ nothing is imported or copied into this folder.
   where you were. The rooms are sunlit, as if roofless, so you can see into them; `L` keeps
   the roofs' shadows instead, the rooms lit as under them (by the glass and the hammam's
   eyes). `--view aerial` starts there (`--roof_shadows` with `L` on).
+  In the Glass Hall, `E` at the drafting table opens it, as in the web viewer: choose the
+  tiling, turn the contact angle, pick a palette, watch the pattern drawn, and set it in the
+  east windows (their light follows). `--drafting <tiling>[,angle[,palette]]` opens it at the
+  start, `--drafting_t <0-1>` holds a moment of the drawing, `--drafting_set` sets it in the
+  windows.
 - **Render a still view** (for comparisons with Cycles and the web):
   `Godot --path godot --script render.gd -- --glb … --layout … --view glass --hour 8 --day 172 --out view.png [--bake nasir-al-mulk] [--exposure -2] [--fog 0] [--native] [--fps]`. `--fog 0` turns off the light-shaft haze, for comparisons with Cycles (which renders without it).
 
@@ -35,6 +40,7 @@ nothing is imported or copied into this folder.
 | `glass_light.gdshaderinc`, `light_shafts.gdshader` | The glass tint, shared by the surfaces and the air: each roofed room's air is a thin fog that Godot lights with the sun and its shadows, coloured by the glass it came through |
 | `walker.gd` | First-person walking on the layout's walkable area, at its floor's height (levels, the stair), as the web viewer's walker |
 | `aerial.gd` | The bird's-eye view (V): orbiting above the complex, the roofs cut away (sunlit, or with their shadows kept: L) |
+| `drafting.gd` | The drafting table in the Glass Hall (E near it): star patterns drawn live on the six tilings, Penrose rhombs and girih, the construction shown and animated, set in the east windows (`window_compose.gdshader`); a port of the core's construction, checked against it at load (`PL drafting port`) |
 | `world.gd`, `main.tscn` | The walkable scene |
 | `sound.gd` | Its sound (pl-06t), as the web viewer's: the layout's sources (voice, fountain, lapping, qanat, birds, wind) placed in 3D, each with a copy into a "Room" reverb bus set from the reverberation times of the room you stand in (gliding to the next room's over about a second, pl-tv7.10), and footsteps every 0.75 m on stone, carpet or wet floor. M toggles it; `--mute` starts it off; shots and recordings are silent |
 | `render.gd` | Still renders and frame timing |

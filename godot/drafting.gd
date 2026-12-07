@@ -1,0 +1,1081 @@
+# The drafting table in Godot (pl-s35.11), as the web viewer's (web/src/drafting.ts, pl-aul.1-3,
+# pl-rgs): a table in the Glass Hall where you draw star patterns as the glass's were drawn.
+# Walk up to it and press E: choose the tiling (six Archimedean ones, Penrose rhombs, girih),
+# turn the contact angle, pick a palette, watch the pattern drawn from nothing, and set it in
+# the hall's east windows, whose light follows. The drawing lies on the table too, lit through
+# the glass like every surface.
+#
+# From the core (build-assets' "drafting-data", persia/drafting.py): the tilings, palettes,
+# usual angles, girih's patch, and reference stars and Penrose pieces this port checks itself
+# against at load ("PL drafting port", printed). Hankin's star (regular polygons), the
+# irregular tiles' pairing (Penrose rhombs), Penrose's deflation and the cutting of a tile
+# into the pieces its straps enclose are ported from the core, as the web's are.
+#
+# For checks: --drafting <tiling>[,<angle>[,<palette>]] opens the table at the start, with
+# --drafting_t <0-1> held at that moment of the drawing, and --drafting_set setting it in
+# the windows.
+extends Node3D
+
+const REACH := 1.7  # metres: near enough to the table to draw at it
+const DRAW_SECONDS := 9.0
+const PENCIL := Color("#f6edd5")
+const RAY := Color("#f2c46b")
+const GIRIH := "girih"
+const PENROSE := "penrose"
+const PENROSE_RADIUS := 1.8  # edges: Penrose drawn at a given radius matches the others' stars
+const PHI := 1.6180339887498949
+# Godot's vectors are single precision (about 1e-7 of their size): tolerances to match, where
+# the core's and the web's are 1e-7 to 1e-9.
+const EPS := 1e-5
+const NAMES := {
+	"4.4.4.4": "squares (4.4.4.4)", "6.6.6": "hexagons (6.6.6)",
+	"4.8.8": "octagons and squares (4.8.8)", "3.12.12": "dodecagons and triangles (3.12.12)",
+	"4.6.12": "dodecagons, hexagons, squares (4.6.12)", "3.4.6.4": "hexagons, squares, triangles (3.4.6.4)",
+	"penrose": "Penrose rhombs (never repeating)", "girih": "girih: five tiles and their strapwork",
+}
+const CAPTIONS := {
+	"hankin": "From the middle of every edge two lines leave at the contact angle θ, and where neighbouring edges' lines meet they make a star's points (Hankin's method). A small angle opens the stars wide; near 90° they grow sharp and thin.",
+	"penrose": "Penrose rhombs: a thick one (72° and 108°) and a thin one (36° and 144°) tile the plane without ever repeating, made by cutting triangles by the golden ratio again and again. Hankin's rays make tenfold stars and rosettes that never fall into a repeat.",
+	"girih": "Girih: five tiles, every angle a multiple of 36°, laid edge to edge. From the middle of every edge a strap leaves at 54°; where tiles meet, their straps run straight on across the edge, so the tiles vanish and only the strapwork is left.",
+}
+
+var data := {}
+var design := {"tiling": "4.8.8", "angle": 62.0, "palette": "Shiraz", "construction": true}
+var at := Vector3.ZERO  # the table, on the floor under the board's centre
+var near := false
+var open := false
+var t := 1.0  # the drawing being made, 0 to 1
+var drawing_since := -1.0  # seconds; -1 when not playing
+var watched := false
+var walker: Node
+var held := -1.0  # --drafting_t: the drawing held at this moment
+
+var _board_vp: SubViewport
+var _board: Node2D
+var _view_vp: SubViewport
+var _view: Node2D
+var _panel: Control
+var _prompt: Label
+var _caption: Label
+var _angle: HSlider
+var _tiling: OptionButton
+var _palette: OptionButton
+var _angle_out: Label
+var _set_in: Button
+var _windows := {}  # the hall's east windows: frame, mask, origin, scale, pane index, glass material
+var _materials: Array = []  # every surface's material, for the windows' new glass
+var _glass_vp: SubViewport
+
+
+## Set up from the layout and the assets; `lit` is space.gd's light_through_glass result.
+func build(layout: Dictionary, assets: String, lit: Dictionary, scene: Node3D, walker_node: Node) -> bool:
+	walker = walker_node
+	_materials = lit["materials"]
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + "manifest.json"))
+	var by_id := {}
+	for a in manifest["assets"]:
+		by_id[a["id"]] = a
+	var table: Dictionary = {}
+	for o in layout["objects"]:
+		if o["asset"] == "drafting-table":
+			table = o
+	if table.is_empty() or not by_id.has("drafting-data"):
+		return false
+	data = JSON.parse_string(FileAccess.get_file_as_string(assets + by_id["drafting-data"]["path"]))
+	at = Vector3(table["position"][0], table["position"][1], table["position"][2])
+	design["angle"] = float(data["tilings"]["4.8.8"]["default_angle"])
+	design["palette"] = data["palettes"].keys()[0]
+	print("PL drafting port: stars ", port_error(), ", penrose ", penrose_error())
+
+	# The sheet on the board, a millimetre a pixel, lit like every surface.
+	var w := float(data["table"]["width"]) - 0.08
+	var d := float(data["table"]["depth"]) - 0.08
+	_board_vp = _viewport(Vector2i(roundi(w * 1000), roundi(d * 1000)))
+	_board = _drawer(_board_vp, 70.0)
+	var sheet := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(w, d)
+	sheet.mesh = plane
+	sheet.position = at + Vector3(0, float(data["table"]["height"]) + 0.002, 0)
+	sheet.rotation.y = deg_to_rad(float(table.get("rotation_y", 0.0)))
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var base: ShaderMaterial = null
+	for m in _materials:
+		if (m as ShaderMaterial).shader.resource_path.ends_with("space.gdshader"):
+			base = m
+			break
+	var mat := base.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("albedo_color", Color.WHITE)
+	mat.set_shader_parameter("use_texture", true)
+	mat.set_shader_parameter("use_vertex_color", false)
+	mat.set_shader_parameter("alpha_cut", false)
+	mat.set_shader_parameter("albedo_texture", _board_vp.get_texture())
+	sheet.material_override = mat
+	_materials.append(mat)  # set_sun turns its sun with the rest
+	scene.add_child(sheet)
+
+	_windows_from(layout, assets, by_id, scene)
+	_build_panel()
+	redraw()
+	return true
+
+
+func _viewport(size: Vector2i) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+	return vp
+
+
+func _drawer(vp: SubViewport, radius: float) -> Node2D:
+	var node := Drawing.new()
+	node.table = self
+	node.radius = radius
+	vp.add_child(node)
+	return node
+
+
+## Draws the pattern into its viewport (the table's `draw_pattern`).
+class Drawing extends Node2D:
+	var table: Node
+	var radius := 70.0
+	var origin := Vector2(-1, -1)  # where the pattern is centred; the viewport's middle if unset
+	var design_override := {}
+
+	func _draw() -> void:
+		var size := Vector2(get_viewport().size)
+		var o := origin if origin.x >= 0 else size / 2.0
+		var d: Dictionary = design_override if not design_override.is_empty() else table.design
+		table.draw_pattern(self, size, d, radius, 1.0 if not design_override.is_empty() else table.t, o)
+
+
+func redraw() -> void:
+	for pair in [[_board_vp, _board], [_view_vp, _view]]:
+		if pair[0] == null:
+			continue
+		pair[1].queue_redraw()
+		pair[0].render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _process(delta: float) -> void:
+	if walker and data:
+		var feet: Vector3 = walker.feet
+		near = Vector2(feet.x - at.x, feet.z - at.z).length() < REACH and absf(feet.y - at.y) < 2.5
+		_prompt.visible = near and not open
+	if drawing_since >= 0.0:
+		drawing_since += delta
+		t = minf(1.0, drawing_since / DRAW_SECONDS)
+		if held >= 0.0:
+			t = held
+		redraw()
+		if t >= 1.0 or held >= 0.0:
+			drawing_since = -1.0 if held < 0.0 else drawing_since
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_E and (near or open):
+		show_panel(not open)
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_ESCAPE and open:
+		show_panel(false)
+		get_viewport().set_input_as_handled()
+
+
+func show_panel(on: bool) -> void:
+	open = on
+	_panel.visible = on
+	if walker:
+		walker.set_process(not on)
+		walker.set_process_unhandled_input(not on)
+	if on:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if not watched:
+			watch()
+	redraw()
+
+
+## Draw the pattern from nothing, on the panel and the sheet.
+func watch() -> void:
+	watched = true
+	drawing_since = 0.0
+	t = 0.0
+
+
+# --------------------------------------------------------------------------- the panel
+
+
+func _build_panel() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	_prompt = Label.new()
+	_prompt.text = "Press E to draw at the drafting table"
+	_prompt.set_anchors_preset(Control.PRESET_CENTER)
+	_prompt.position = Vector2(-150, 120)
+	_prompt.add_theme_color_override("font_color", Color(0.95, 0.89, 0.72))
+	_prompt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_prompt.visible = false
+	layer.add_child(_prompt)
+
+	_panel = PanelContainer.new()
+	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.012, 0.008, 0.004, 0.88)
+	_panel.add_theme_stylebox_override("panel", bg)
+	_panel.visible = false
+	layer.add_child(_panel)
+	var col := VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 10)
+	_panel.add_child(col)
+	var side := 620
+	_view_vp = _viewport(Vector2i(side, side))
+	_view = _drawer(_view_vp, side / 5.0)
+	var view := TextureRect.new()
+	view.texture = _view_vp.get_texture()
+	view.custom_minimum_size = Vector2(side, side)
+	view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	col.add_child(view)
+
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 14)
+	col.add_child(row)
+	var tiling := OptionButton.new()
+	_tiling = tiling
+	var names: Array = data["tilings"].keys() + [PENROSE, GIRIH]
+	for n in names:
+		tiling.add_item(NAMES.get(n, n))
+		tiling.set_item_metadata(tiling.item_count - 1, n)
+	tiling.select(names.find(design["tiling"]))
+	row.add_child(_labelled("Tiling", tiling))
+	_angle = HSlider.new()
+	_angle.min_value = 1
+	_angle.max_value = 89
+	_angle.step = 0.5
+	_angle.value = design["angle"]
+	_angle.custom_minimum_size = Vector2(180, 0)
+	_angle_out = Label.new()
+	row.add_child(_labelled("Contact angle", _angle, _angle_out))
+	var palette := OptionButton.new()
+	_palette = palette
+	for p in data["palettes"].keys():
+		palette.add_item(p)
+	row.add_child(_labelled("Palette", palette))
+	var constr := CheckBox.new()
+	constr.button_pressed = true
+	row.add_child(_labelled("Construction", constr))
+	var watch_b := Button.new()
+	watch_b.text = "Watch it drawn"
+	row.add_child(watch_b)
+	_set_in = Button.new()
+	_set_in.text = "Set it in the windows"
+	_set_in.visible = not _windows.is_empty()
+	row.add_child(_set_in)
+	var close := Button.new()
+	close.text = "Close (E)"
+	row.add_child(close)
+	_caption = Label.new()
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.custom_minimum_size = Vector2(700, 0)
+	_caption.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_caption)
+
+	var update := func() -> void:
+		design["tiling"] = tiling.get_item_metadata(tiling.selected)
+		design["angle"] = _angle.value
+		design["palette"] = palette.get_item_text(palette.selected)
+		design["construction"] = constr.button_pressed
+		var g: bool = design["tiling"] == GIRIH
+		_angle.editable = not g
+		_angle_out.text = ("%d°" % int(data["girih"]["strap_angle"])) if g else ("%.1f°" % design["angle"])
+		_caption.text = CAPTIONS["girih"] if g else CAPTIONS["penrose"] if design["tiling"] == PENROSE else CAPTIONS["hankin"]
+		_set_in.disabled = g
+		drawing_since = -1.0
+		t = 1.0
+		redraw()
+	tiling.item_selected.connect(func(_i: int) -> void:
+		var n: String = tiling.get_item_metadata(tiling.selected)
+		if n == PENROSE:
+			_angle.set_value_no_signal(float(data["penrose"]["default_angle"]))
+		elif n != GIRIH:
+			_angle.set_value_no_signal(float(data["tilings"][n]["default_angle"]))
+		update.call())
+	_angle.value_changed.connect(func(_v: float) -> void: update.call())
+	palette.item_selected.connect(func(_i: int) -> void: update.call())
+	constr.toggled.connect(func(_b: bool) -> void: update.call())
+	watch_b.pressed.connect(watch)
+	_set_in.pressed.connect(func() -> void: set_in_windows())
+	close.pressed.connect(func() -> void: show_panel(false))
+	update.call()
+
+
+func _labelled(text: String, a: Control, b: Control = null) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	var l := Label.new()
+	l.text = text
+	box.add_child(l)
+	box.add_child(a)
+	if b:
+		box.add_child(b)
+	return box
+
+
+## Choose a design from outside (--drafting): tiling, angle, palette.
+func choose(tiling: String, angle: float, palette: String) -> void:
+	design["tiling"] = tiling
+	design["angle"] = angle
+	if palette != "":
+		design["palette"] = palette
+	watched = true  # don't play over what was asked for
+	for i in _tiling.item_count:
+		if _tiling.get_item_metadata(i) == tiling:
+			_tiling.select(i)
+	for i in _palette.item_count:
+		if _palette.get_item_text(i) == design["palette"]:
+			_palette.select(i)
+	_angle.set_value_no_signal(angle)
+	_angle_out.text = "%.1f°" % angle
+	_caption.text = CAPTIONS["girih"] if tiling == GIRIH else CAPTIONS["penrose"] if tiling == PENROSE else CAPTIONS["hankin"]
+	redraw()
+
+
+# --------------------------------------------------------------------------- the windows
+
+
+func _windows_from(layout: Dictionary, assets: String, by_id: Dictionary, scene: Node3D) -> void:
+	if not by_id.has("hall-window"):
+		return
+	var pane := -1
+	var i := 0
+	for room in layout["rooms"]:  # in space.gd's order: windows room by room, then skylights
+		for wall in room["walls"]:
+			for o in wall["openings"]:
+				if o["kind"] == "window" and o.has("glass") and o.has("panel"):
+					if o["id"] == "hall-east-glass":
+						pane = i
+					i += 1
+		if room.has("skylight"):
+			i += 1
+	if pane < 0 or pane >= 4:
+		return
+	var glass_mat: ShaderMaterial = null
+	for m in scene.find_children("hall-east-glass*", "MeshInstance3D", true, false):
+		var mm := m as MeshInstance3D
+		for s in range(mm.mesh.get_surface_count()):
+			var sm := mm.get_surface_override_material(s) as ShaderMaterial
+			if sm and sm.shader.resource_path.ends_with("glass.gdshader"):
+				glass_mat = sm
+	var a: Dictionary = by_id["hall-window"]
+	_windows = {
+		"pane": pane,
+		"glass": glass_mat,
+		"frame": ImageTexture.create_from_image(Image.load_from_file(assets + a["path"])),
+		"mask": ImageTexture.create_from_image(Image.load_from_file(assets + a["mask"])),
+		"origin": Vector2(a["params"]["origin"][0], a["params"]["origin"][1]),
+		"radius": float(a["params"]["star_radius_px"]) * float(a["params"]["px_per_m"]) / float(a["params"]["reference_px_per_m"]),
+	}
+
+
+## Draw the design into the hall's east windows: at the glass's origin and scale, kept inside
+## the arches, the frame over it (as the core's render_glass), on the GPU; the pane's texture
+## colours the light through it in every surface's shader, so the light follows.
+func set_in_windows() -> void:
+	if _windows.is_empty() or design["tiling"] == GIRIH:
+		return
+	var frame: ImageTexture = _windows["frame"]
+	var size := Vector2i(frame.get_size())
+	var pattern_vp := _viewport(size)
+	var pattern := _drawer(pattern_vp, _windows["radius"])
+	pattern.origin = _windows["origin"]
+	pattern.design_override = design.duplicate()
+	pattern.design_override["construction"] = false
+	if _glass_vp:
+		_glass_vp.queue_free()
+	_glass_vp = _viewport(size)
+	_glass_vp.transparent_bg = true
+	var compose := TextureRect.new()
+	compose.texture = pattern_vp.get_texture()
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://window_compose.gdshader")
+	sm.set_shader_parameter("mask", _windows["mask"])
+	sm.set_shader_parameter("frame", frame)
+	compose.material = sm
+	_glass_vp.add_child(compose)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var image := _glass_vp.get_texture().get_image()
+	pattern_vp.queue_free()
+	image.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(image)
+	for m in _materials:
+		(m as ShaderMaterial).set_shader_parameter("pane_glass_%d" % _windows["pane"], tex)
+	if _windows["glass"]:
+		(_windows["glass"] as ShaderMaterial).set_shader_parameter("glass", tex)
+	print("PL drafting: set %s at %.1f° (%s) in the windows" % [design["tiling"], design["angle"], design["palette"]])
+
+
+# --------------------------------------------------------------------------- drawing
+
+
+static func _clamp01(x: float) -> float:
+	return clampf(x, 0.0, 1.0)
+
+
+## How far an item at `d` (0 middle, 1 edge) is through a stage from `a` to `b` at time `tt`.
+static func _stage(tt: float, a: float, b: float, d: float, spread := 0.6) -> float:
+	return _clamp01(_clamp01((tt - a) / (b - a)) * (1.0 + spread) - spread * d)
+
+
+static func _jitter(c: Vector2, amount := 0.12) -> float:
+	var s := sin(c.x * 12.9898 + c.y * 78.233) * 43758.5453
+	return 1.0 - amount + 2.0 * amount * (s - floor(s))
+
+
+static func _shade(hex: String, f: float, alpha := 1.0) -> Color:
+	var c := Color(hex)
+	return Color(clampf(c.r * f, 0, 1), clampf(c.g * f, 0, 1), clampf(c.b * f, 0, 1), alpha)
+
+
+func draw_pattern(ci: CanvasItem, size: Vector2, d: Dictionary, radius: float, tt: float, o: Vector2) -> void:
+	var tiling: String = d["tiling"]
+	var r1: float
+	if tiling == GIRIH:
+		r1 = float(data["girih"]["radius"])
+	elif tiling == PENROSE:
+		r1 = PENROSE_RADIUS
+	else:
+		var top := 0
+		for s in data["tilings"][tiling]["shapes"]:
+			top = maxi(top, int(s["sides"]))
+		for s in data["tilings"][tiling]["shapes"]:
+			if int(s["sides"]) == top:
+				r1 = float(s["circumradius"])
+	var k := radius / r1
+	var pen := {"k": k, "o": o, "diag": (size / 2.0).length()}
+	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(data["lead"]))
+	if tiling == GIRIH:
+		_draw_strapwork(ci, _girih_work(), d, pen, tt)
+	elif tiling == PENROSE:
+		var hw := maxf(o.x, size.x - o.x) / k
+		var hh := maxf(o.y, size.y - o.y) / k
+		_draw_strapwork(ci, _penrose_work(hw, hh, float(d["angle"])), d, pen, tt)
+	else:
+		var tl: Dictionary = data["tilings"][tiling]
+		var tiles := _tile_region(tl, -o.x / k, -(size.y - o.y) / k, (size.x - o.x) / k, o.y / k)
+		_draw_hankin(ci, tiles, d, pen, tt)
+
+
+static func _px(p: Vector2, pen: Dictionary) -> Vector2:
+	return Vector2(pen["o"].x + p.x * pen["k"], pen["o"].y - p.y * pen["k"])
+
+
+static func _far(p: Vector2, pen: Dictionary) -> float:
+	return minf(1.0, (p * pen["k"]).length() / pen["diag"])
+
+
+static func _poly_px(pts: Array, pen: Dictionary) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(_px(p, pen))
+	return out
+
+
+static func _fill(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
+	if pts.size() >= 3 and not Geometry2D.triangulate_polygon(pts).is_empty():
+		ci.draw_colored_polygon(pts, c)
+
+
+static func _outline(ci: CanvasItem, pts: PackedVector2Array, c: Color, w: float) -> void:
+	var closed := pts.duplicate()
+	closed.append(pts[0])
+	ci.draw_polyline(closed, c, w, true)
+
+
+static func _part_line(ci: CanvasItem, a: Vector2, b: Vector2, f: float, c: Color, w: float) -> void:
+	if f > 0.0:
+		ci.draw_line(a, a + (b - a) * f, c, w, true)
+
+
+func _draw_hankin(ci: CanvasItem, tiles: Array, d: Dictionary, pen: Dictionary, tt: float) -> void:
+	var k: float = pen["k"]
+	var pal: Array = data["palettes"][d["palette"]]
+	var top := 0
+	for tile in tiles:
+		top = maxi(top, tile["sides"])
+	var cells := []
+	for tile in tiles:
+		var star := hankin(tile["vertices"], float(d["angle"]))
+		var rosette := []
+		if tile["sides"] >= int(data["rosette_min_sides"]):
+			var dv: Vector2 = star["inner"][0] - tile["center"]
+			rosette = _regular(tile["center"], tile["sides"], 0.5 * dv.length(), atan2(dv.y, dv.x))
+		cells.append({"tile": tile, "star": star, "rosette": rosette, "rank": 0 if tile["sides"] == top else 1, "far": _far(tile["center"], pen)})
+	for c in cells:
+		var f := _stage(tt, 0.58, 0.85, c["far"])
+		if f <= 0.0:
+			continue
+		var fills: Array = [pal[0], pal[1], pal[2]] if c["rank"] == 0 else [pal[3], pal[2], pal[5]]
+		var j := _jitter(c["tile"]["center"])
+		_fill(ci, _poly_px(c["tile"]["vertices"], pen), _shade(fills[0], j, f))
+		_fill(ci, _poly_px(_star_outline(c["star"]), pen), _shade(fills[1], j, f))
+		if not c["rosette"].is_empty():
+			_fill(ci, _poly_px(c["rosette"], pen), _shade(fills[2], j, f))
+	var lead := Color(data["lead"])
+	for c in cells:
+		var l := _stage(tt, 0.8, 1.0, c["far"])
+		if l <= 0.0:
+			continue
+		_outline(ci, _poly_px(c["tile"]["vertices"], pen), lead, 0.05 * k * l)
+		_outline(ci, _poly_px(_star_outline(c["star"]), pen), lead, 0.08 * k * l)
+		if not c["rosette"].is_empty():
+			_outline(ci, _poly_px(c["rosette"], pen), lead, 0.06 * k * l)
+	var pencil := 1.0 - _clamp01((tt - 0.85) / 0.15)
+	if tt < 1.0 and pencil > 0.0:
+		var pc := Color(PENCIL, pencil)
+		var rc := Color(RAY, pencil)
+		var w := maxf(1.0, 0.025 * k)
+		for c in cells:
+			var v: Array = c["tile"]["vertices"]
+			var e := _stage(tt, 0.0, 0.18, c["far"])
+			for i in v.size():
+				_part_line(ci, _px(v[i], pen), _px(v[(i + 1) % v.size()], pen), e, pc, w)
+			var m := _stage(tt, 0.15, 0.3, c["far"])
+			if m > 0.0:
+				for p in c["star"]["mids"]:
+					ci.draw_circle(_px(p, pen), maxf(1.5, 0.04 * k) * m, pc)
+			var r := _stage(tt, 0.28, 0.6, c["far"])
+			var mids: Array = c["star"]["mids"]
+			var inner: Array = c["star"]["inner"]
+			var n := mids.size()
+			for i in n:
+				_part_line(ci, _px(mids[i], pen), _px(inner[i], pen), r, rc, w)
+				_part_line(ci, _px(mids[i], pen), _px(inner[(i + n - 1) % n], pen), r, rc, w)
+	if tt >= 1.0 and d["construction"]:
+		var mid = null
+		for c in cells:
+			if c["rank"] == 0 and (mid == null or c["far"] < mid["far"]):
+				mid = c
+		if mid:
+			_draw_construction(ci, mid["tile"]["vertices"], mid["star"], pen)
+
+
+func _draw_construction(ci: CanvasItem, v: Array, star: Dictionary, pen: Dictionary) -> void:
+	var k: float = pen["k"]
+	var w := maxf(1.5, 0.03 * k)
+	var pts := _poly_px(v, pen)
+	for i in pts.size():
+		ci.draw_dashed_line(pts[i], pts[(i + 1) % pts.size()], PENCIL, w, 0.12 * k)
+	var mids: Array = star["mids"]
+	var inner: Array = star["inner"]
+	var n := mids.size()
+	for i in n:
+		ci.draw_line(_px(mids[i], pen), _px(inner[i], pen), RAY, w, true)
+		ci.draw_line(_px(mids[i], pen), _px(inner[(i + n - 1) % n], pen), RAY, w, true)
+	for m in mids:
+		ci.draw_circle(_px(m, pen), maxf(2.5, 0.05 * k), PENCIL)
+	var m0 := _px(mids[0], pen)
+	var a0 := (_px(v[1], pen) - m0).angle()
+	var a1 := (_px(inner[0], pen) - m0).angle()
+	var turn := fposmod(a1 - a0 + PI, TAU) - PI
+	ci.draw_arc(m0, 0.3 * k, a0, a0 + turn, 24, RAY, w, true)
+	var am := a0 + turn / 2.0
+	var font := ThemeDB.fallback_font
+	ci.draw_string(font, m0 + Vector2(cos(am), sin(am)) * 0.45 * k - Vector2(0.08 * k, -0.08 * k), "θ", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(12, int(0.22 * k)), RAY)
+
+
+func _draw_strapwork(ci: CanvasItem, g: Dictionary, d: Dictionary, pen: Dictionary, tt: float) -> void:
+	var k: float = pen["k"]
+	var pal: Array = data["palettes"][d["palette"]]
+	var far := []
+	for tile in g["tiles"]:
+		far.append(_far(_centroid(tile["vertices"]), pen))
+	if tt < 1.0:
+		for i in g["tiles"].size():
+			var f := _stage(tt, 0.0, 0.25, far[i]) * (1.0 - _stage(tt, 0.55, 0.85, far[i]))
+			if f > 0.0:
+				_fill(ci, _poly_px(g["tiles"][i]["vertices"], pen), Color(Color(pal[int(g["slots"].get(g["tiles"][i]["kind"], 0))]), 0.35 * f))
+	for r in g["regions"]:
+		var f := _stage(tt, 0.55, 0.85, far[r["tile"]])
+		if f > 0.0:
+			_fill(ci, _poly_px(r["polygon"], pen), _shade(pal[int(r["slot"])], float(r["jitter"]), f))
+	var lead := Color(data["lead"])
+	for i in g["tiles"].size():
+		var s := _stage(tt, 0.25, 0.6, far[i])
+		var l := _stage(tt, 0.75, 1.0, far[i])
+		if s <= 0.0:
+			continue
+		for strap in g["tiles"][i]["straps"]:
+			var a := _px(strap[0], pen)
+			var b := _px(strap[1], pen)
+			if l < 1.0:
+				_part_line(ci, a, b, s, RAY, maxf(1.0, 0.03 * k))
+			if l > 0.0:
+				ci.draw_line(a, b, lead, 0.09 * k * l, true)
+				for p in [a, b]:
+					ci.draw_circle(p, 0.045 * k * l, lead)
+	var edges := 1.0 - _clamp01((tt - 0.85) / 0.15) if tt < 1.0 else (1.0 if d["construction"] else 0.0)
+	if edges > 0.0:
+		var c := Color(PENCIL, edges)
+		for i in g["tiles"].size():
+			var v := _poly_px(g["tiles"][i]["vertices"], pen)
+			var e := _stage(tt, 0.0, 0.25, far[i]) if tt < 1.0 else 1.0
+			for j in v.size():
+				if tt >= 1.0:
+					ci.draw_dashed_line(v[j], v[(j + 1) % v.size()], c, maxf(1.0, 0.025 * k), 0.12 * k)
+				else:
+					_part_line(ci, v[j], v[(j + 1) % v.size()], e, c, maxf(1.0, 0.025 * k))
+
+
+func _girih_work() -> Dictionary:
+	var g: Dictionary = data["girih"]
+	if g.has("_work"):
+		return g["_work"]
+	var tiles := []
+	for tile in g["tiles"]:
+		var straps := []
+		for s in tile["straps"]:
+			straps.append([_v(s[0]), _v(s[1])])
+		tiles.append({"kind": tile["kind"], "vertices": _vs(tile["vertices"]), "straps": straps})
+	var regions := []
+	for r in g["regions"]:
+		regions.append({"tile": int(r["tile"]), "slot": int(r["slot"]), "jitter": float(r["jitter"]), "polygon": _vs(r["polygon"])})
+	g["_work"] = {"tiles": tiles, "regions": regions, "slots": data["girih_slots"]}
+	return g["_work"]
+
+
+var _penrose_cache := {}
+
+
+func _penrose_work(hw: float, hh: float, angle: float) -> Dictionary:
+	var key := "%.3f %.3f %.2f" % [hw, hh, angle]
+	if _penrose_cache.has(key):
+		return _penrose_cache[key]
+	var slots: Dictionary = data["penrose"]["slots"]
+	var out := {"tiles": [], "regions": [], "slots": slots}
+	var rhombs := penrose_patch(hw, hh)
+	for i in rhombs.size():
+		var rh: Dictionary = rhombs[i]
+		var hp := hankin_paths(rh["vertices"], angle)
+		out["tiles"].append({"kind": rh["kind"], "vertices": rh["vertices"], "straps": hp["segments"]})
+		var j := _jitter(_centroid(rh["vertices"]) * 50.0)
+		for piece in split_tile(rh["vertices"], hp["paths"]):
+			out["regions"].append({"tile": i, "slot": int(slots["ground"]) if piece["ground"] else int(slots[rh["kind"]]), "jitter": 1.0 if piece["ground"] else j, "polygon": piece["ring"]})
+	if _penrose_cache.size() > 8:
+		_penrose_cache.clear()
+	_penrose_cache[key] = out
+	return out
+
+
+# --------------------------------------------------------------------------- geometry (the core's, ported)
+
+
+static func _v(a: Array) -> Vector2:
+	return Vector2(a[0], a[1])
+
+
+static func _vs(a: Array) -> Array:
+	var out := []
+	for p in a:
+		out.append(Vector2(p[0], p[1]))
+	return out
+
+
+static func _regular(c: Vector2, sides: int, r: float, start: float) -> Array:
+	var out := []
+	for i in sides:
+		var a := start + TAU * i / sides
+		out.append(c + Vector2(cos(a), sin(a)) * r)
+	return out
+
+
+static func _signed_area(v: Array) -> float:
+	var s := 0.0
+	for i in v.size():
+		s += (v[i] as Vector2).cross(v[(i + 1) % v.size()])
+	return s / 2.0
+
+
+static func _centroid(pts: Array) -> Vector2:
+	var a := 0.0
+	var c := Vector2.ZERO
+	for i in pts.size():
+		var p: Vector2 = pts[i]
+		var q: Vector2 = pts[(i + 1) % pts.size()]
+		var x := p.cross(q)
+		a += x
+		c += (p + q) * x
+	a /= 2.0
+	if absf(a) < 1e-15:
+		var m := Vector2.ZERO
+		for p in pts:
+			m += p
+		return m / pts.size()
+	return c / (6.0 * a)
+
+
+## Hankin's star for a convex polygon (persia/hankin.py `hankin`): its edges' midpoints, and
+## where the rays from edges i and i+1 meet.
+static func hankin(pts: Array, angle: float) -> Dictionary:
+	var n := pts.size()
+	var c := _centroid(pts)
+	var th := deg_to_rad(angle)
+	var co := cos(th)
+	var si := sin(th)
+	var mids := []
+	var edges := []
+	var normals := []
+	for i in n:
+		var p: Vector2 = pts[i]
+		var q: Vector2 = pts[(i + 1) % n]
+		mids.append((p + q) / 2.0)
+		var e := (q - p).normalized()
+		edges.append(e)
+		var nrm := Vector2(-e.y, e.x)
+		if nrm.dot(c - mids[i]) < 0:
+			nrm = -nrm
+		normals.append(nrm)
+	var inner := []
+	for i in n:
+		var k := (i + 1) % n
+		var u: Vector2 = co * edges[i] + si * normals[i]
+		var v: Vector2 = -co * edges[k] + si * normals[k]
+		var d := u.cross(v)
+		if absf(d) < 1e-9:
+			inner.append((mids[i] + mids[k]) / 2.0)
+		else:
+			var tt: float = (mids[k] - mids[i]).cross(v) / d
+			inner.append(mids[i] + u * tt)
+	return {"mids": mids, "inner": inner}
+
+
+static func _star_outline(s: Dictionary) -> Array:
+	var out := []
+	for i in s["mids"].size():
+		out.append(s["mids"][i])
+		out.append(s["inner"][i])
+	return out
+
+
+## Every whole tile overlapping the rectangle (core/tilings.py `tile_region`), unit edge.
+static func _tile_region(t: Dictionary, x0: float, y0: float, x1: float, y1: float) -> Array:
+	var a := _v(t["a"])
+	var b := _v(t["b"])
+	var det := a.cross(b)
+	var margin := 0.0
+	for s in t["shapes"]:
+		margin = maxf(margin, float(s["circumradius"]) + _v(s["offset"]).length())
+	var ij := []
+	for p in [Vector2(x0 - margin, y0 - margin), Vector2(x1 + margin, y0 - margin), Vector2(x0 - margin, y1 + margin), Vector2(x1 + margin, y1 + margin)]:
+		ij.append(Vector2(p.cross(b) / det, a.cross(p) / det))
+	var i0 := INF; var i1 := -INF; var j0 := INF; var j1 := -INF
+	for q in ij:
+		i0 = minf(i0, q.x); i1 = maxf(i1, q.x); j0 = minf(j0, q.y); j1 = maxf(j1, q.y)
+	var out := []
+	for i in range(int(floor(i0)) - 1, int(ceil(i1)) + 2):
+		for j in range(int(floor(j0)) - 1, int(ceil(j1)) + 2):
+			for s in t["shapes"]:
+				var c := a * i + b * j + _v(s["offset"])
+				var v := _regular(c, int(s["sides"]), float(s["circumradius"]), float(s["start_angle"]))
+				var lo := Vector2(INF, INF)
+				var hi := Vector2(-INF, -INF)
+				for p in v:
+					lo = lo.min(p); hi = hi.max(p)
+				if hi.x <= x0 or lo.x >= x1 or hi.y <= y0 or lo.y >= y1:
+					continue
+				out.append({"sides": int(s["sides"]), "center": c, "vertices": v})
+	return out
+
+
+## Penrose rhombs meeting ±hw by ±hh round the sun's centre (persia/penrose.py `patch`).
+static func penrose_patch(hw: float, hh: float) -> Array:
+	var reach := Vector2(hw, hh).length() + 2.0
+	var n := int(ceil(log(reach) / log(PHI)))
+	var radius := pow(PHI, n)
+	var tris := []
+	for i in 10:
+		var b := Vector2.from_angle((2 * i - 1) * PI / 10.0) * radius
+		var c := Vector2.from_angle((2 * i + 1) * PI / 10.0) * radius
+		if i % 2 == 0:
+			var sw := b; b = c; c = sw
+		tris.append(["thin", Vector2.ZERO, b, c])
+	for k in n:
+		var next := []
+		for tr in tris:
+			var a: Vector2 = tr[1]; var b: Vector2 = tr[2]; var c: Vector2 = tr[3]
+			if tr[0] == "thin":
+				var p := a + (b - a) / PHI
+				next.append(["thin", c, p, b]); next.append(["thick", p, c, a])
+			else:
+				var q := b + (a - b) / PHI
+				var r := b + (c - b) / PHI
+				next.append(["thick", r, c, a]); next.append(["thick", q, r, b]); next.append(["thin", r, q, a])
+		var m := 2.0 * pow(PHI, n - k - 1)
+		tris = next.filter(func(tr: Array) -> bool:
+			var lo := (tr[1] as Vector2).min(tr[2]).min(tr[3])
+			var hi := (tr[1] as Vector2).max(tr[2]).max(tr[3])
+			return hi.x >= -hw - m and lo.x <= hw + m and hi.y >= -hh - m and lo.y <= hh + m)
+	var seen := {}
+	var out := []
+	for tr in tris:
+		var a: Vector2 = tr[1]; var b: Vector2 = tr[2]; var c: Vector2 = tr[3]
+		var d := b + c - a
+		var centre := (a + d) / 2.0
+		var key := "%d,%d" % [roundi(centre.x * 1e6), roundi(centre.y * 1e6)]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var v := [a, b, d, c]
+		if _signed_area(v) < 0:
+			v.reverse()
+		var lo: Vector2 = v[0]; var hi: Vector2 = v[0]
+		for p in v:
+			lo = lo.min(p); hi = hi.max(p)
+		if hi.x >= -hw and lo.x <= hw and hi.y >= -hh and lo.y <= hh:
+			out.append({"kind": tr[0], "vertices": v})
+	return out
+
+
+## Hankin's construction for a convex polygon, irregular ones too (persia/hankin.py
+## `hankin_segments`): straps as paths from the boundary to the boundary, and as the core's
+## segments in its order.
+static func hankin_paths(v: Array, angle: float) -> Dictionary:
+	var n := v.size()
+	var th := deg_to_rad(angle)
+	var co := cos(th)
+	var si := sin(th)
+	var sign := 1.0 if _signed_area(v) > 0 else -1.0
+	var mids := []; var edges := []; var normals := []
+	for k in n:
+		mids.append(((v[k] as Vector2) + v[(k + 1) % n]) / 2.0)
+		var e: Vector2 = ((v[(k + 1) % n] as Vector2) - v[k]).normalized()
+		edges.append(e)
+		normals.append(Vector2(-sign * e.y, sign * e.x))
+	var rays := []
+	for k in n:
+		rays.append([k, mids[k], co * edges[k] + si * normals[k]])
+	for k in n:
+		rays.append([k, mids[k], -co * edges[k] + si * normals[k]])
+	var cands := []
+	for i in rays.size():
+		var p: Vector2 = rays[i][1]; var u: Vector2 = rays[i][2]
+		for j in range(i + 1, rays.size()):
+			if rays[i][0] == rays[j][0]:
+				continue
+			var q: Vector2 = rays[j][1]; var w: Vector2 = rays[j][2]
+			var d := u.cross(w)
+			var gap := q - p
+			if absf(d) < 1e-12:
+				if absf(gap.cross(u)) < 1e-9 and u.dot(w) < 0 and gap.dot(u) > 0:
+					cands.append([gap.length(), i, j, (p + q) / 2.0])
+				continue
+			var tt := gap.cross(w) / d
+			var s := gap.cross(u) / d
+			if tt <= 1e-7 or s <= 1e-7:
+				continue
+			var x := p + u * tt
+			var inside := true
+			for k in n:
+				if sign * ((v[(k + 1) % n] as Vector2) - v[k]).cross(x - v[k]) < -EPS:
+					inside = false
+					break
+			if inside:
+				cands.append([tt + s, i, j, x])
+	# Shortest first; ties (in single precision, near-ties too) in the order found, as the
+	# core's stable sort leaves them (Godot's sort isn't stable).
+	cands.sort_custom(func(a: Array, b: Array) -> bool:
+		if absf(a[0] - b[0]) > EPS:
+			return a[0] < b[0]
+		return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]))
+	var used := {}
+	var paths := []
+	var segments := []
+	for cand in cands:
+		var i: int = cand[1]; var j: int = cand[2]
+		if used.has(i) or used.has(j):
+			continue
+		used[i] = true; used[j] = true
+		paths.append([rays[i][1], cand[3], rays[j][1]])
+		segments.append([rays[i][1], cand[3]]); segments.append([rays[j][1], cand[3]])
+	for i in rays.size():
+		if used.has(i):
+			continue
+		var p: Vector2 = rays[i][1]; var u: Vector2 = rays[i][2]
+		var best := INF
+		for k in n:
+			var a: Vector2 = v[k]
+			var e: Vector2 = (v[(k + 1) % n] as Vector2) - a
+			var d := u.cross(e)
+			if absf(d) < 1e-12:
+				continue
+			var tt := (a - p).cross(e) / d
+			var s := (a - p).cross(u) / d
+			if tt > 1e-6 and s >= -1e-9 and s <= 1.0 + 1e-9:
+				best = minf(best, tt)
+		if best < INF:
+			paths.append([p, p + u * best])
+			segments.append([p, p + u * best])
+	return {"paths": paths, "segments": segments}
+
+
+static func _on_segment(p: Vector2, a: Vector2, b: Vector2, tol := EPS) -> bool:
+	var ab := b - a
+	var l := ab.length()
+	if l < 1e-12:
+		return p.distance_to(a) < tol
+	var tt := (p - a).dot(ab) / (l * l)
+	return tt >= -tol and tt <= 1.0 + tol and absf(ab.cross(p - a)) / l < tol
+
+
+## A convex tile cut by its straps into the pieces they enclose (girih.tile_regions): the
+## tile's edges and the straps noded where they meet or cross, each bounded face walked round;
+## a piece is ground when part of its outline runs along the tile's edge.
+static func split_tile(v: Array, paths: Array) -> Array:
+	var segs := []
+	for k in v.size():
+		segs.append([v[k], v[(k + 1) % v.size()]])
+	for path in paths:
+		for i in path.size() - 1:
+			segs.append([path[i], path[i + 1]])
+	var cuts := []
+	for i in segs.size():
+		var a: Vector2 = segs[i][0]; var b: Vector2 = segs[i][1]
+		var ab := b - a
+		var len2 := ab.length_squared()
+		var ts := [0.0, 1.0]
+		for j in segs.size():
+			if i == j:
+				continue
+			var c: Vector2 = segs[j][0]; var dd: Vector2 = segs[j][1]
+			var cd := dd - c
+			var den := ab.cross(cd)
+			if absf(den) > 1e-12:
+				var tt := (c - a).cross(cd) / den
+				var u := (c - a).cross(ab) / den
+				if tt > -EPS and tt < 1.0 + EPS and u > -EPS and u < 1.0 + EPS:
+					ts.append(tt)
+			for q in [c, dd]:
+				if _on_segment(q, a, b):
+					ts.append((q - a).dot(ab) / len2)
+		cuts.append(ts)
+	var pts := []
+	var id := func(p: Vector2) -> int:
+		for k in pts.size():
+			if (pts[k] as Vector2).distance_to(p) < EPS:
+				return k
+		pts.append(p)
+		return pts.size() - 1
+	var adj := {}
+	for i in segs.size():
+		var a: Vector2 = segs[i][0]; var b: Vector2 = segs[i][1]
+		var ts: Array = cuts[i].map(func(x: float) -> float: return clampf(x, 0.0, 1.0))
+		ts.sort()
+		for k in ts.size() - 1:
+			if ts[k + 1] - ts[k] < EPS:
+				continue
+			var p: int = id.call(a + (b - a) * ts[k])
+			var q: int = id.call(a + (b - a) * ts[k + 1])
+			if p == q:
+				continue
+			if not adj.has(p): adj[p] = {}
+			if not adj.has(q): adj[q] = {}
+			adj[p][q] = true
+			adj[q][p] = true
+	var sorted := {}
+	for p in adj:
+		var qs: Array = adj[p].keys()
+		qs.sort_custom(func(x: int, y: int) -> bool: return ((pts[x] as Vector2) - pts[p]).angle() < ((pts[y] as Vector2) - pts[p]).angle())
+		sorted[p] = qs
+	var done := {}
+	var rings := []
+	for p0 in sorted:
+		for q0 in sorted[p0]:
+			if done.has(Vector2i(p0, q0)):
+				continue
+			var ring := []
+			var p: int = p0
+			var q: int = q0
+			var guard := 0
+			while guard < 1000 and not done.has(Vector2i(p, q)):
+				guard += 1
+				done[Vector2i(p, q)] = true
+				ring.append(pts[p])
+				var around: Array = sorted[q]
+				var back := around.find(p)
+				var nxt: int = around[(back - 1 + around.size()) % around.size()]
+				p = q
+				q = nxt
+			if _signed_area(ring) > 1e-12:
+				rings.append(ring)
+	var out := []
+	for ring in rings:
+		var ground := false
+		for i in ring.size():
+			var p: Vector2 = ring[i]
+			var q: Vector2 = ring[(i + 1) % ring.size()]
+			if p.distance_to(q) <= 1e-4:
+				continue
+			for k in v.size():
+				if _on_segment(p, v[k], v[(k + 1) % v.size()]) and _on_segment(q, v[k], v[(k + 1) % v.size()]):
+					ground = true
+		out.append({"ring": ring, "ground": ground})
+	return out
+
+
+## The port against the core's reference stars (every tiling's polygons at four angles).
+func port_error() -> float:
+	var worst := 0.0
+	for r in data["reference"]:
+		var s: Dictionary = data["tilings"][r["tiling"]]["shapes"][int(r["shape"])]
+		var star := hankin(_regular(_v(s["offset"]), int(s["sides"]), float(s["circumradius"]), float(s["start_angle"])), float(r["angle"]))
+		for i in star["mids"].size():
+			worst = maxf(worst, (star["mids"][i] as Vector2).distance_to(_v(r["midpoints"][i])))
+			worst = maxf(worst, (star["inner"][i] as Vector2).distance_to(_v(r["inner"][i])))
+	return worst
+
+
+## The Penrose port against the core's: a small patch's rhombs, and some rhombs' straps and
+## pieces at four angles.
+func penrose_error() -> float:
+	var ref: Dictionary = data["penrose"]["reference"]
+	var mine := penrose_patch(float(ref["half"][0]), float(ref["half"][1]))
+	if mine.size() != ref["rhombs"].size():
+		return INF
+	var theirs := []
+	for r in ref["rhombs"]:
+		theirs.append([r["kind"], _centroid(_vs(r["vertices"]))])
+	for r in mine:
+		var c := _centroid(r["vertices"])
+		var best := INF
+		for x in theirs:
+			if x[0] == r["kind"]:
+				best = minf(best, c.distance_to(x[1]))
+		if best > 2e-3:
+			return INF
+	var worst := 0.0
+	for s in ref["straps"]:
+		var hp := hankin_paths(_vs(s["vertices"]), float(s["angle"]))
+		if hp["segments"].size() != s["segments"].size():
+			return INF
+		for seg in hp["segments"]:  # as a set: near-ties may come in another order
+			var best := INF
+			for theirs_seg in s["segments"]:
+				best = minf(best, maxf((seg[0] as Vector2).distance_to(_v(theirs_seg[0])), (seg[1] as Vector2).distance_to(_v(theirs_seg[1]))))
+			worst = maxf(worst, best)
+		var pieces := []
+		for x in split_tile(_vs(s["vertices"]), hp["paths"]):
+			pieces.append([absf(_signed_area(x["ring"])), 1 if x["ground"] else 0])
+		pieces.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		if pieces.size() != s["regions"].size():
+			return INF
+		for i in pieces.size():
+			worst = maxf(worst, absf(pieces[i][0] - float(s["regions"][i][0])))
+			if pieces[i][1] != int(s["regions"][i][1]):
+				return INF
+	return worst
