@@ -250,10 +250,7 @@ class Pane {
       .and(uv.y.greaterThanEqual(0))
       .and(uv.y.lessThanEqual(1));
     if (this.within && !this.sky) {
-      const p = intoRoom(P);
-      const b = this.within;
-      hit = hit.and(p.x.greaterThanEqual(b.x0)).and(p.x.lessThanEqual(b.x1));
-      hit = hit.and(p.z.greaterThanEqual(b.z0)).and(p.z.lessThanEqual(b.z1));
+      hit = hit.and(inZoneBox(intoRoom(P), this.within));
     }
     if (this.sky) {
       // An open top lights only its own court: P must stand under it. (A window's wall
@@ -421,6 +418,19 @@ function intoRoom(P: Node<'vec3'>): Node<'vec3'> {
   return P === positionWorld ? P.add(normalWorld.mul(0.05)) : P;
 }
 
+/** Room boxes are tested this much larger. A surface point is moved 5 cm into its room
+ * (`intoRoom`), but in a corner, or on a doorway's jamb, it still lies on another wall's
+ * plane, the box's edge, and fell outside every box by rounding: lit as out in the open,
+ * dashed bright lines up the corners of dim rooms (pl-4b7). 2 cm takes it in, and less than
+ * the 5 cm keeps a wall's outer face (moved 5 cm out) outside. */
+const ZONE_SLACK = 0.02;
+
+/** Whether P is in the box, in plan, with the slack. */
+function inZoneBox(P: Node<'vec3'>, b: { x0: number; x1: number; z0: number; z1: number }): Node<'bool'> {
+  const e = ZONE_SLACK;
+  return P.x.greaterThanEqual(b.x0 - e).and(P.x.lessThanEqual(b.x1 + e)).and(P.z.greaterThanEqual(b.z0 - e)).and(P.z.lessThanEqual(b.z1 + e));
+}
+
 /** An open-ended cylinder for the drum's glass, with UVs in the drum's convention. */
 function ringGeometry({ center, radius, y0, y1 }: DrumSpec, segments: number): THREE.BufferGeometry {
   const pos: number[] = [];
@@ -522,8 +532,7 @@ export class GlassLight {
     // With a fixed mip level (in a shader function: the light shafts' march) they can, so
     // each sample traces only the panes, and tests only the columns, of the room it's in.
     const sum = vec3(0).toVar();
-    const inBox = (b: { x0: number; x1: number; z0: number; z1: number }) =>
-      P.x.greaterThanEqual(b.x0).and(P.x.lessThanEqual(b.x1)).and(P.z.greaterThanEqual(b.z0)).and(P.z.lessThanEqual(b.z1));
+    const inBox = (b: { x0: number; x1: number; z0: number; z1: number }) => inZoneBox(P, b);
     for (const p of this.panes) {
       if (!sky && p.sky) continue;
       const add = () => {
@@ -602,11 +611,7 @@ export class GlassLight {
     let inward: Node<'vec3'> = this.inward;
     let daylight: Node<'float'> = float(1);
     for (const z of this.zones) {
-      const inside = P.x
-        .greaterThanEqual(z.x0)
-        .and(P.x.lessThanEqual(z.x1))
-        .and(P.z.greaterThanEqual(z.z0))
-        .and(P.z.lessThanEqual(z.z1));
+      const inside = inZoneBox(P, z);
       bounce = select(inside, z.bounce, bounce);
       inward = select(inside, z.inward, inward);
       daylight = select(inside, float(z.daylight), daylight);
@@ -625,11 +630,7 @@ export class GlassLight {
     let size: Node<'vec3'> = vec3(1);
     let offset: Node<'vec3'> = vec3(0);
     for (const { grid, zone: z, floor: y0, top } of rooms) {
-      const inside = P.x
-        .greaterThanEqual(z.x0)
-        .and(P.x.lessThanEqual(z.x1))
-        .and(P.z.greaterThanEqual(z.z0))
-        .and(P.z.lessThanEqual(z.z1))
+      const inside = inZoneBox(P, z)
         .and(P.y.greaterThanEqual(y0 - 0.05))
         .and(P.y.lessThanEqual(top));
       inBaked = select(inside, float(1), inBaked);
@@ -673,8 +674,7 @@ export class GlassLight {
   zoneOf(P: Node<'vec3'> = positionWorld): Node<'float'> {
     let index: Node<'float'> = float(-1);
     this.zones.forEach((z, i) => {
-      const inside = P.x.greaterThanEqual(z.x0).and(P.x.lessThanEqual(z.x1)).and(P.z.greaterThanEqual(z.z0)).and(P.z.lessThanEqual(z.z1));
-      index = select(inside, float(i), index);
+      index = select(inZoneBox(P, z), float(i), index);
     });
     return index;
   }

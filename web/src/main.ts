@@ -786,7 +786,7 @@ async function windowSetter(data: DraftingData): Promise<((d: Design) => void) |
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.
-if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors, __windowInView: windowInView });
+if (import.meta.env.DEV) Object.assign(window, { __puzzle: puzzle, __scene: scene, __camera: camera, __walker: walker, __baked: baked, __openDoors: openDoors, __windowInView: windowInView });
 
 // The picker chooses the design for one window at a time: the one you last looked at that
 // has designs to choose between (the first such, to begin with). Looking at another, the
