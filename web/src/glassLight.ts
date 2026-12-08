@@ -24,6 +24,7 @@ import {
   frontFacing,
   max,
   min,
+  mx_noise_float,
   normalize,
   normalWorld,
   positionWorld,
@@ -928,10 +929,25 @@ function crownClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, e: Cr
   const root = disc.max(0).sqrt();
   const t1 = b.negate().sub(root).div(a);
   const t2 = b.negate().add(root).div(a);
-  const inside = max(min(t2, tMax).sub(max(t1, 0)), 0).mul(a.sqrt());
+  const near = max(t1, 0);
+  const far = min(t2, tMax);
+  const inside = max(far.sub(near), 0).mul(a.sqrt());
   const depth = smoothstep(0, 1, inside);
-  return select(disc.greaterThan(0), float(1).sub(depth.mul(e.density)), float(1));
+  // Dappling (pl-v2f.4): gaps among the leaves, as noise fixed in the world and read where
+  // the ray is halfway through the crown (t is the same in the ellipsoid's space and the
+  // world's), so the sunflecks lie still on the ground and slide as the sun moves. Two
+  // scales: clumps of leaves (~30 cm) and the gaps between leaves; fewest through the
+  // crown's thick middle, where the light has the most leaves to get past.
+  const mid = P.add(L.mul(near.add(far).mul(0.5)));
+  const leaves = mx_noise_float(mid.mul(LEAF_CLUMPS)).mul(0.65).add(mx_noise_float(mid.mul(LEAF_GAPS)).mul(0.35));
+  const gap = smoothstep(0.02, 0.16, leaves).mul(float(1).sub(depth.mul(0.35)));
+  const stopped = smoothstep(0, 0.6, inside).mul(e.density);
+  return select(disc.greaterThan(0), float(1).sub(stopped.mul(float(1).sub(gap))), float(1));
 }
+
+/** Leaf-noise frequencies for the crowns' dappling, per metre: clumps, and the gaps between leaves. */
+const LEAF_CLUMPS = 2.6;
+const LEAF_GAPS = 7.0;
 
 /**
  * 1 if the ray from P toward the sun reaches the glass (at distance `tMax`) without
