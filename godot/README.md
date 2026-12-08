@@ -40,7 +40,7 @@ nothing is imported or copied into this folder.
 | `glass_light.gdshaderinc`, `light_shafts.gdshader` | The glass tint, shared by the surfaces and the air: each roofed room's air is a thin fog that Godot lights with the sun and its shadows, coloured by the glass it came through |
 | `walker.gd` | First-person walking on the layout's walkable area, at its floor's height (levels, the stair), as the web viewer's walker |
 | `aerial.gd` | The bird's-eye view (V): orbiting above the complex, the roofs cut away (sunlit, or with their shadows kept: L) |
-| `drafting.gd` | The drafting table in the Glass Hall (E near it): star patterns drawn live on the six tilings, Penrose rhombs and girih, the construction shown and animated, set in the east windows (`window_compose.gdshader`); a port of the core's construction, checked against it at load (`PL drafting port`) |
+| `drafting.gd` | The drafting table in the Glass Hall (E near it): star patterns drawn live on the six tilings, Penrose rhombs, girih and the Darb-i Imam's girih within girih, the construction shown and animated, set in the east windows (`window_compose.gdshader`); a port of the core's construction, checked against it at load (`PL drafting port`) |
 | `world.gd`, `main.tscn` | The walkable scene |
 | `sound.gd` | Its sound (pl-06t), as the web viewer's: the layout's sources (voice, fountain, lapping, qanat, birds, wind) placed in 3D, each with a copy into a "Room" reverb bus set from the reverberation times of the room you stand in (gliding to the next room's over about a second, pl-tv7.10), and footsteps every 0.75 m on stone, carpet or wet floor. M toggles it; `--mute` starts it off; shots and recordings are silent |
 | `render.gd` | Still renders and frame timing |

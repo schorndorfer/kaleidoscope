@@ -14,6 +14,7 @@ leave every edge at girih's own 54°, so its angle doesn't turn.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -25,7 +26,7 @@ from persian_light.core.layout import Plan, Vec3
 from persian_light.core.mesh import Mesh, rgba
 from persian_light.core.tilings import TILINGS, archimedean
 from persian_light.persia.girih import STRAP_ANGLE, grow_patch, straps, tile_regions
-from persian_light.persia import penrose
+from persian_light.persia import girih_subdivision, penrose
 from persian_light.persia.hankin import hankin, hankin_segments
 from persian_light.persia.palettes import GIRIH_SLOTS, LEAD, PALETTES, jitter_factor
 from persian_light.persia.pattern import DEFAULT_ANGLE, ROSETTE_MIN_SIDES
@@ -218,6 +219,43 @@ def penrose_json() -> dict[str, Any]:
     }
 
 
+# The Darb-i Imam's two scales on the sheet: small edges round the centre (the viewer draws a
+# small edge a fifth of its "radius", 14 px on the sheet's 1320 × 820).
+DARB_HALF = (48.0, 30.0)
+
+
+def darb_json() -> dict[str, Any]:
+    """Girih within girih (pl-1gd) for the table: each small kind's straps and pieces once, in
+    the frame of its template (unit edge), and where each small tile lies (its template's
+    first vertex and the angle of its first edge); with the large tiles and their straps, in
+    small edges. Compact where girih's exports every piece."""
+    big, small = girih_subdivision.darb_i_imam((-DARB_HALF[0], -DARB_HALF[1], DARB_HALF[0], DARB_HALF[1]))
+    kinds = sorted({t.kind for t in small})
+    templates = {}
+    for kind in kinds:
+        t = girih_subdivision.tile_template(kind)
+        tile = girih_subdivision.GirihTile(kind, t)
+        templates[kind] = {
+            "vertices": _pts(t),
+            "straps": [_pts([a, b]) for a, b in straps(t, STRAP_ANGLE)],
+            "regions": [
+                {"ground": r.ground, "polygon": _pts(np.asarray(r.polygon.exterior.coords)[:-1])}
+                for r in tile_regions(tile, STRAP_ANGLE)
+            ],
+        }
+    placed = []
+    for t in small:
+        m, a = girih_subdivision._frame(t)
+        placed.append([kinds.index(t.kind), round(float(a[0]), 4), round(float(a[1]), 4), round(math.atan2(m[1, 0], m[0, 0]), 6)])
+    return {
+        "ratio": girih_subdivision.RATIO,
+        "kinds": kinds,
+        "templates": templates,
+        "small": placed,
+        "large": [{"kind": t.kind, "vertices": _pts(t.vertices), "straps": [_pts([a, b]) for a, b in straps(t.vertices, STRAP_ANGLE)]} for t in big],
+    }
+
+
 def to_json() -> dict[str, Any]:
     return {
         "table": {"width": WIDTH, "depth": DEPTH, "height": HEIGHT},
@@ -229,4 +267,5 @@ def to_json() -> dict[str, Any]:
         "girih": girih_json(),
         "girih_slots": GIRIH_SLOTS,
         "penrose": penrose_json(),
+        "darb": darb_json(),
     }

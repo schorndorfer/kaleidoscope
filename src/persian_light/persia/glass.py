@@ -14,7 +14,7 @@ from shapely.geometry import box
 
 from persian_light.core.panels import GlassPanel
 from persian_light.persia.girih import grow_patch, straps, tile_regions
-from persian_light.persia import penrose
+from persian_light.persia import girih_subdivision, penrose
 from persian_light.persia.palettes import (
     LEAD,
     PALETTES,
@@ -29,6 +29,7 @@ from persian_light.persia.pattern import edge_for_radius, star_pattern
 
 GIRIH = "girih"
 PENROSE = "penrose"
+DARB_I_IMAM = "darb-i-imam"  # girih subdivided, two scales at once (girih_subdivision.py)
 DECAGON_CIRCUMRADIUS = 1 / (2 * np.sin(np.pi / 10))  # for unit edges
 # Pixel sizes in a design (star radius, lead and frame widths) are given at this resolution
 # and scale with the panel's ``px_per_m``, so a sharper panel shows the same glass.
@@ -41,7 +42,8 @@ class GlassDesign:
 
     For girih, ``contact_angle`` is the strap angle (54° is the traditional one) and
     ``star_radius_px`` sizes the decagons. For ``tiling="penrose"`` (Penrose rhombs, pl-rgs)
-    ``star_radius_px`` is the rhombs' edge.
+    ``star_radius_px`` is the rhombs' edge. For ``tiling="darb-i-imam"`` (girih within girih,
+    pl-1gd) it sizes the small decagons, and the large ones are 2φ³ times bigger.
     """
 
     tiling: str
@@ -75,6 +77,8 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
         _draw_girih(d, design, W, H, origin, k)
     elif design.tiling == PENROSE:
         _draw_penrose(d, design, W, H, origin, k)
+    elif design.tiling == DARB_I_IMAM:
+        _draw_darb_i_imam(d, design, W, H, origin, k)
     else:
         _draw_hankin(d, design, W, H, origin, k)
     _mask_and_frame(img, panel, ss, k)
@@ -97,6 +101,8 @@ def render_pattern(
         _draw_girih(d, design, W, H, origin, ss)
     elif design.tiling == PENROSE:
         _draw_penrose(d, design, W, H, origin, ss)
+    elif design.tiling == DARB_I_IMAM:
+        _draw_darb_i_imam(d, design, W, H, origin, ss)
     else:
         _draw_hankin(d, design, W, H, origin, ss)
     return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
@@ -207,6 +213,45 @@ def _draw_penrose(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k:
             d.line([tuple(p) for p in ends], fill=lead, width=width)
             for p in ends:
                 d.ellipse([p[0] - rr, p[1] - rr, p[0] + rr, p[1] + rr], fill=lead)
+
+
+def _draw_darb_i_imam(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k: float) -> None:
+    """Girih within girih, as at the Darb-i Imam: the small tiles coloured and leaded as girih
+    is, and over them the large tiles' straps as wide bands (on the shrine, the large pattern
+    reads as raised lines across the small one)."""
+    edge = design.star_radius_px * k / DECAGON_CIRCUMRADIUS  # the small tiles' edge, px
+    ox, oy = origin
+    big, small = girih_subdivision.darb_i_imam(
+        (-ox / edge, (oy - H) / edge, (W - ox) / edge, oy / edge)
+    )
+
+    def px(pts) -> np.ndarray:
+        p = np.asarray(pts, dtype=float)
+        return np.column_stack([ox + p[:, 0] * edge, oy - p[:, 1] * edge])
+
+    for t in small:
+        j = jitter_factor(t.vertices.mean(axis=0) * 50 / girih_subdivision.RATIO)
+        for r in tile_regions(t, design.contact_angle):
+            color = girih_color(design.palette, r.tile_kind, r.ground)
+            _poly(d, px(np.asarray(r.polygon.exterior.coords)[:-1]), fill=shade(color, 1.0 if r.ground else j))
+    lead = hex_to_rgb(LEAD)
+    width = max(1, round(0.09 * edge))
+    for t in small:
+        for a, b in straps(t.vertices, design.contact_angle):
+            d.line([tuple(p) for p in px([a, b])], fill=lead, width=width)
+    band = hex_to_rgb(PALETTES[design.palette][3])
+    wide = max(2, round(0.45 * edge))
+    for t in big:
+        for a, b in straps(t.vertices, design.contact_angle):
+            ends = px([a, b])
+            d.line([tuple(p) for p in ends], fill=lead, width=wide + 2 * width)
+    for t in big:
+        for a, b in straps(t.vertices, design.contact_angle):
+            ends = px([a, b])
+            d.line([tuple(p) for p in ends], fill=band, width=wide)
+            for p in ends:
+                r = wide / 2
+                d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=band)
 
 
 def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:

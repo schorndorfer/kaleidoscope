@@ -23,6 +23,8 @@ const RAY := Color("#f2c46b")
 const GIRIH := "girih"
 const PENROSE := "penrose"
 const PENROSE_RADIUS := 1.8  # edges: Penrose drawn at a given radius matches the others' stars
+const DARB := "darb-i-imam"  # girih within girih (pl-1gd, pl-s35.12)
+const DARB_RADIUS := 5.0  # small edges: drawn at a given radius, a large decagon nearly fills the view
 const PHI := 1.6180339887498949
 # Godot's vectors are single precision (about 1e-7 of their size): tolerances to match, where
 # the core's and the web's are 1e-7 to 1e-9.
@@ -32,10 +34,12 @@ const NAMES := {
 	"4.8.8": "octagons and squares (4.8.8)", "3.12.12": "dodecagons and triangles (3.12.12)",
 	"4.6.12": "dodecagons, hexagons, squares (4.6.12)", "3.4.6.4": "hexagons, squares, triangles (3.4.6.4)",
 	"penrose": "Penrose rhombs (never repeating)", "girih": "girih: five tiles and their strapwork",
+	"darb-i-imam": "Darb-i Imam: girih within girih",
 }
 const CAPTIONS := {
 	"hankin": "From the middle of every edge two lines leave at the contact angle θ, and where neighbouring edges' lines meet they make a star's points (Hankin's method). A small angle opens the stars wide; near 90° they grow sharp and thin.",
 	"penrose": "Penrose rhombs: a thick one (72° and 108°) and a thin one (36° and 144°) tile the plane without ever repeating, made by cutting triangles by the golden ratio again and again. Hankin's rays make tenfold stars and rosettes that never fall into a repeat.",
+	"darb": "Girih within girih, as at the Darb-i Imam shrine in Isfahan (1453): large decagons and bowties, each filled with small girih tiles 2φ³ times smaller, their straps running on unbroken from one large tile to the next; the large tiles' own straps lie over them as wide bands. The rules are read from Lu & Steinhardt (2007).",
 	"girih": "Girih: five tiles, every angle a multiple of 36°, laid edge to edge. From the middle of every edge a strap leaves at 54°; where tiles meet, their straps run straight on across the edge, so the tiles vanish and only the strapwork is left.",
 }
 
@@ -248,7 +252,7 @@ func _build_panel() -> void:
 	col.add_child(row)
 	var tiling := OptionButton.new()
 	_tiling = tiling
-	var names: Array = data["tilings"].keys() + [PENROSE, GIRIH]
+	var names: Array = data["tilings"].keys() + [PENROSE, GIRIH] + ([DARB] if data.has("darb") else [])
 	for n in names:
 		tiling.add_item(NAMES.get(n, n))
 		tiling.set_item_metadata(tiling.item_count - 1, n)
@@ -292,10 +296,10 @@ func _build_panel() -> void:
 		design["angle"] = _angle.value
 		design["palette"] = palette.get_item_text(palette.selected)
 		design["construction"] = constr.button_pressed
-		var g: bool = design["tiling"] == GIRIH
+		var g: bool = design["tiling"] in [GIRIH, DARB]  # straps at girih's own 54°
 		_angle.editable = not g
 		_angle_out.text = ("%d°" % int(data["girih"]["strap_angle"])) if g else ("%.1f°" % design["angle"])
-		_caption.text = CAPTIONS["girih"] if g else CAPTIONS["penrose"] if design["tiling"] == PENROSE else CAPTIONS["hankin"]
+		_caption.text = _caption_for(design["tiling"])
 		_set_in.disabled = g
 		drawing_since = -1.0
 		t = 1.0
@@ -304,7 +308,7 @@ func _build_panel() -> void:
 		var n: String = tiling.get_item_metadata(tiling.selected)
 		if n == PENROSE:
 			_angle.set_value_no_signal(float(data["penrose"]["default_angle"]))
-		elif n != GIRIH:
+		elif n != GIRIH and n != DARB:
 			_angle.set_value_no_signal(float(data["tilings"][n]["default_angle"]))
 		update.call())
 	_angle.value_changed.connect(func(_v: float) -> void: update.call())
@@ -342,7 +346,9 @@ func choose(tiling: String, angle: float, palette: String) -> void:
 			_palette.select(i)
 	_angle.set_value_no_signal(angle)
 	_angle_out.text = "%.1f°" % angle
-	_caption.text = CAPTIONS["girih"] if tiling == GIRIH else CAPTIONS["penrose"] if tiling == PENROSE else CAPTIONS["hankin"]
+	_caption.text = _caption_for(tiling)
+	_angle.editable = not (tiling in [GIRIH, DARB])
+	_set_in.disabled = tiling in [GIRIH, DARB]
 	redraw()
 
 
@@ -387,7 +393,7 @@ func _windows_from(layout: Dictionary, assets: String, by_id: Dictionary, scene:
 ## the arches, the frame over it (as the core's render_glass), on the GPU; the pane's texture
 ## colours the light through it in every surface's shader, so the light follows.
 func set_in_windows() -> void:
-	if _windows.is_empty() or design["tiling"] == GIRIH:
+	if _windows.is_empty() or design["tiling"] in [GIRIH, DARB]:
 		return
 	var frame: ImageTexture = _windows["frame"]
 	var size := Vector2i(frame.get_size())
@@ -450,6 +456,8 @@ func draw_pattern(ci: CanvasItem, size: Vector2, d: Dictionary, radius: float, t
 		r1 = float(data["girih"]["radius"])
 	elif tiling == PENROSE:
 		r1 = PENROSE_RADIUS
+	elif tiling == DARB:
+		r1 = DARB_RADIUS
 	else:
 		var top := 0
 		for s in data["tilings"][tiling]["shapes"]:
@@ -462,6 +470,8 @@ func draw_pattern(ci: CanvasItem, size: Vector2, d: Dictionary, radius: float, t
 	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(data["lead"]))
 	if tiling == GIRIH:
 		_draw_strapwork(ci, _girih_work(), d, pen, tt)
+	elif tiling == DARB:
+		_draw_darb(ci, d, pen, tt)
 	elif tiling == PENROSE:
 		var hw := maxf(o.x, size.x - o.x) / k
 		var hh := maxf(o.y, size.y - o.y) / k
@@ -487,8 +497,11 @@ static func _poly_px(pts: Array, pen: Dictionary) -> PackedVector2Array:
 	return out
 
 
-static func _fill(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
-	if pts.size() >= 3 and not Geometry2D.triangulate_polygon(pts).is_empty():
+static func _fill(ci: CanvasItem, pts: PackedVector2Array, c: Color, trusted := false) -> void:
+	# Pieces from the core (girih's, the Darb-i Imam's) are valid polygons; the others are
+	# checked first, as Godot logs an error for one it can't triangulate. The check costs:
+	# thousands of pieces a frame while the Darb-i Imam is drawn.
+	if pts.size() >= 3 and (trusted or not Geometry2D.triangulate_polygon(pts).is_empty()):
 		ci.draw_colored_polygon(pts, c)
 
 
@@ -604,7 +617,7 @@ func _draw_strapwork(ci: CanvasItem, g: Dictionary, d: Dictionary, pen: Dictiona
 	for r in g["regions"]:
 		var f := _stage(tt, 0.55, 0.85, far[r["tile"]])
 		if f > 0.0:
-			_fill(ci, _poly_px(r["polygon"], pen), _shade(pal[int(r["slot"])], float(r["jitter"]), f))
+			_fill(ci, _poly_px(r["polygon"], pen), _shade(pal[int(r["slot"])], float(r["jitter"]), f), g.get("trusted", false))
 	var lead := Color(data["lead"])
 	for i in g["tiles"].size():
 		var s := _stage(tt, 0.25, 0.6, far[i])
@@ -633,6 +646,101 @@ func _draw_strapwork(ci: CanvasItem, g: Dictionary, d: Dictionary, pen: Dictiona
 					_part_line(ci, v[j], v[(j + 1) % v.size()], e, c, maxf(1.0, 0.025 * k))
 
 
+func _caption_for(tiling: String) -> String:
+	if tiling == DARB:
+		return CAPTIONS["darb"]
+	if tiling == GIRIH:
+		return CAPTIONS["girih"]
+	return CAPTIONS["penrose"] if tiling == PENROSE else CAPTIONS["hankin"]
+
+
+var _darb_cache := {}
+
+
+## The Darb-i Imam's small tiles (pl-1gd) placed from their kinds' templates, as the web's.
+func _darb_work() -> Dictionary:
+	if not _darb_cache.is_empty():
+		return _darb_cache
+	var g: Dictionary = data["darb"]
+	var slots: Dictionary = data["girih_slots"]
+	var tiles := []
+	var regions := []
+	for i in g["small"].size():
+		var s: Array = g["small"][i]
+		var kind: String = g["kinds"][int(s[0])]
+		var tpl: Dictionary = g["templates"][kind]
+		var xf := Transform2D(float(s[3]), Vector2(s[1], s[2]))
+		var verts := []
+		for p in tpl["vertices"]:
+			verts.append(xf * _v(p))
+		var straps := []
+		for st in tpl["straps"]:
+			straps.append([xf * _v(st[0]), xf * _v(st[1])])
+		tiles.append({"kind": kind, "vertices": verts, "straps": straps})
+		var m := Vector2.ZERO
+		for p in verts:
+			m += p / verts.size()
+		var j := _jitter(m * 50.0 / float(g["ratio"]))
+		for r in tpl["regions"]:
+			var poly := []
+			for p in r["polygon"]:
+				poly.append(xf * _v(p))
+			regions.append({"tile": i, "slot": int(slots["ground"]) if r["ground"] else int(slots[kind]), "jitter": 1.0 if r["ground"] else j, "polygon": poly})
+	var large := []
+	for t in g["large"]:
+		var straps := []
+		for st in t["straps"]:
+			straps.append([_v(st[0]), _v(st[1])])
+		large.append({"vertices": _vs(t["vertices"]), "straps": straps})
+	_darb_cache = {"tiles": tiles, "regions": regions, "slots": slots, "large": large, "trusted": true}
+	return _darb_cache
+
+
+## Girih within girih: the large tiles laid out and their straps drawn first, then the small
+## girih worked inside them, and the large straps going on over it as wide bands.
+func _draw_darb(ci: CanvasItem, d: Dictionary, pen: Dictionary, tt: float) -> void:
+	var k: float = pen["k"]
+	var w := _darb_work()
+	var fade := 1.0 - _clamp01((tt - 0.85) / 0.15) if tt < 1.0 else 0.0
+	var small := 1.0 if tt >= 1.0 else _clamp01((tt - 0.3) / 0.7)
+	if small > 0.0:
+		var plain := d.duplicate()
+		plain["construction"] = false
+		_draw_strapwork(ci, w, plain, pen, small)
+	var far := []
+	for tile in w["large"]:
+		far.append(_far(_centroid(tile["vertices"]), pen))
+	if fade > 0.0:
+		var width := maxf(1.5, 0.06 * k)
+		for i in w["large"].size():
+			var tile: Dictionary = w["large"][i]
+			var v := _poly_px(tile["vertices"], pen)
+			var e := _stage(tt, 0.0, 0.15, far[i])
+			for j in v.size():
+				_part_line(ci, v[j], v[(j + 1) % v.size()], e, Color(PENCIL, fade), width)
+			var s := _stage(tt, 0.1, 0.3, far[i])
+			for st in tile["straps"]:
+				_part_line(ci, _px(st[0], pen), _px(st[1], pen), s, Color(RAY, fade), width)
+	var band := Color(data["palettes"][d["palette"]][3])
+	for pass_ in [[Color(data["lead"]), 0.63 * k], [band, 0.45 * k]]:
+		for i in w["large"].size():
+			var b := 1.0 if tt >= 1.0 else _stage(tt, 0.85, 1.0, far[i])
+			if b <= 0.0:
+				continue
+			for st in w["large"][i]["straps"]:
+				var a := _px(st[0], pen)
+				var q := _px(st[1], pen)
+				var c: Color = pass_[0]
+				ci.draw_line(a, q, Color(c, b), pass_[1], true)
+				ci.draw_circle(a, pass_[1] / 2.0, Color(c, b))
+				ci.draw_circle(q, pass_[1] / 2.0, Color(c, b))
+	if tt >= 1.0 and d["construction"]:
+		for tile in w["large"]:
+			var v := _poly_px(tile["vertices"], pen)
+			for j in v.size():
+				ci.draw_dashed_line(v[j], v[(j + 1) % v.size()], PENCIL, maxf(1.5, 0.06 * k), 0.4 * k)
+
+
 func _girih_work() -> Dictionary:
 	var g: Dictionary = data["girih"]
 	if g.has("_work"):
@@ -646,7 +754,7 @@ func _girih_work() -> Dictionary:
 	var regions := []
 	for r in g["regions"]:
 		regions.append({"tile": int(r["tile"]), "slot": int(r["slot"]), "jitter": float(r["jitter"]), "polygon": _vs(r["polygon"])})
-	g["_work"] = {"tiles": tiles, "regions": regions, "slots": data["girih_slots"]}
+	g["_work"] = {"tiles": tiles, "regions": regions, "slots": data["girih_slots"], "trusted": true}
 	return g["_work"]
 
 

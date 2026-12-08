@@ -41,6 +41,13 @@ export interface DraftingData {
     regions: Array<{ tile: number; slot: number; jitter: number; polygon: XY[] }>;
   };
   girih_slots: Record<string, number>;
+  darb: {
+    ratio: number; // large edge / small edge (2φ³)
+    kinds: string[];
+    templates: Record<string, { vertices: XY[]; straps: Array<[XY, XY]>; regions: Array<{ ground: boolean; polygon: XY[] }> }>;
+    small: Array<[number, number, number, number]>; // kind index, first vertex x, y, first edge's angle
+    large: Array<{ kind: string; vertices: XY[]; straps: Array<[XY, XY]> }>;
+  };
   penrose: {
     default_angle: number;
     slots: Record<string, number>;
@@ -67,6 +74,8 @@ const DRAW_SECONDS = 9; // watching a pattern drawn, start to end
 const CAPTIONS = {
   hankin:
     'From the middle of every edge two lines leave at the contact angle θ, and where neighbouring edges’ lines meet they make a star’s points (Hankin’s method). A small angle opens the stars wide; near 90° they grow sharp and thin. Each tiling has angles where a star’s two rays fall in one line.',
+  darb:
+    'Girih within girih, as at the Darb-i Imam shrine in Isfahan (1453): large decagons and bowties, each filled with small girih tiles 2φ³ times smaller, their straps running on unbroken from one large tile to the next; the large tiles’ own straps lie over them as wide bands. The rules are read from Lu & Steinhardt (2007).',
   penrose:
     'Penrose rhombs: a thick one (72° and 108°) and a thin one (36° and 144°) tile the plane without ever repeating, made here by cutting triangles by the golden ratio again and again. Hankin’s rays from their edges make tenfold stars and rosettes that never fall into a repeat; around 36° the thin rhombs’ star points meet at their centres.',
   girih:
@@ -200,6 +209,8 @@ export function portError(data: DraftingData): number {
 // --- Penrose rhombs (pl-rgs), the core's (persia/penrose.py and hankin.py), ported. ---
 
 export const PENROSE = 'penrose';
+export const DARB = 'darb-i-imam';
+const DARB_RADIUS = 5; // small edges: drawn at a given radius, a large decagon nearly fills the view
 const PENROSE_RADIUS = 1.8; // edges: drawn at a given radius, Penrose's rosettes match the other stars' size
 const PHI = (1 + Math.sqrt(5)) / 2;
 type Tri = [string, XY, XY, XY]; // kind, apex, base ends: half a rhomb
@@ -547,8 +558,9 @@ export function draw(
   const [ox, oy] = at ?? [W / 2, H / 2];
   const girih = d.tiling === GIRIH;
   const penrose = d.tiling === PENROSE;
+  const darb = d.tiling === DARB;
   // Penrose's 'largest polygon' is taken as 1.8 edges round, about its rosettes' size.
-  const R1 = girih ? data.girih.radius : penrose ? PENROSE_RADIUS : (() => {
+  const R1 = girih ? data.girih.radius : penrose ? PENROSE_RADIUS : darb ? DARB_RADIUS : (() => {
     const tl = data.tilings[d.tiling];
     const top = Math.max(...tl.shapes.map((s) => s.sides));
     return tl.shapes.find((s) => s.sides === top)!.circumradius;
@@ -567,6 +579,7 @@ export function draw(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (girih) drawStrapwork(ctx, { ...data.girih, slots: data.girih_slots }, data, d, pen, t);
+  else if (darb) drawDarb(ctx, data, d, pen, t);
   else if (penrose) {
     const hw = Math.max(ox, W - ox) / k;
     const hh = Math.max(oy, H - oy) / k;
@@ -688,6 +701,87 @@ function drawHankin(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design
   if (t >= 1 && d.construction) {
     const mid = cells.filter((c) => c.rank === 0).reduce((best, c) => (c.far < best.far ? c : best));
     drawConstruction(ctx, pen, mid.tile.vertices, mid.star);
+  }
+}
+
+let darbCache: { data: DraftingData; work: Strapwork } | null = null;
+
+/** The Darb-i Imam's small tiles (pl-1gd) placed from their kinds' templates. */
+function darbWork(data: DraftingData): Strapwork {
+  if (darbCache?.data === data) return darbCache.work;
+  const g = data.darb;
+  const slots = data.girih_slots;
+  const work: Strapwork = { tiles: [], regions: [], slots };
+  g.small.forEach(([ki, ax, ay, angle], i) => {
+    const kind = g.kinds[ki];
+    const T = g.templates[kind];
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const f = ([x, y]: XY): XY => [ax + c * x - s * y, ay + s * x + c * y];
+    const vertices = T.vertices.map(f);
+    work.tiles.push({ kind, vertices, straps: T.straps.map(([p, q]) => [f(p), f(q)] as [XY, XY]) });
+    const m = vertices.reduce<XY>((a, p) => [a[0] + p[0] / vertices.length, a[1] + p[1] / vertices.length], [0, 0]);
+    const j = jitter([(m[0] * 50) / g.ratio, (m[1] * 50) / g.ratio]); // as the glass's
+    for (const r of T.regions) {
+      work.regions.push({ tile: i, slot: r.ground ? slots.ground : slots[kind], jitter: r.ground ? 1 : j, polygon: r.polygon.map(f) });
+    }
+  });
+  darbCache = { data, work };
+  return work;
+}
+
+/** Girih within girih, as at the Darb-i Imam (pl-1gd): the large decagons and bowties laid
+ * out and their straps drawn first, then the small girih worked inside them (as girih is
+ * drawn), and the large straps going on over it as wide bands, as the shrine shows them. */
+function drawDarb(ctx: CanvasRenderingContext2D, data: DraftingData, d: Design, pen: Pen, t: number): void {
+  const { k } = pen;
+  const g = data.darb;
+  const fade = t < 1 ? 1 - clamp01((t - 0.85) / 0.15) : 0;
+  const small = t >= 1 ? 1 : clamp01((t - 0.3) / 0.7);
+  if (small > 0) drawStrapwork(ctx, darbWork(data), data, { ...d, construction: false }, pen, small);
+  const far = g.large.map((tile) => pen.far(centroid(tile.vertices)));
+  // The large tiles' edges and straps in pencil while the drawing's made.
+  if (fade > 0) {
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.lineWidth = Math.max(1.5, 0.06 * k);
+    g.large.forEach((tile, i) => {
+      const e = stage(t, 0, 0.15, far[i]);
+      ctx.strokeStyle = PENCIL;
+      tile.vertices.forEach((p, j) => partLine(ctx, pen, p, tile.vertices[(j + 1) % tile.vertices.length], e));
+      const s = stage(t, 0.1, 0.3, far[i]);
+      ctx.strokeStyle = RAY;
+      for (const [a, b] of tile.straps) partLine(ctx, pen, a, b, s);
+    });
+    ctx.restore();
+  }
+  // The large straps as bands over the small pattern.
+  const band = data.palettes[d.palette][3];
+  for (const [pass, colour, width] of [
+    [0, data.lead, 0.63 * k],
+    [1, band, 0.45 * k],
+  ] as const) {
+    g.large.forEach((tile, i) => {
+      const b = t >= 1 ? 1 : stage(t, 0.85, 1, far[i]);
+      if (b <= 0) return;
+      ctx.globalAlpha = b;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      for (const [a, q] of tile.straps) partLine(ctx, pen, a, q, 1);
+      void pass;
+    });
+  }
+  ctx.globalAlpha = 1;
+  if (t >= 1 && d.construction) {
+    ctx.save();
+    ctx.strokeStyle = PENCIL;
+    ctx.lineWidth = Math.max(1.5, 0.06 * k);
+    ctx.setLineDash([0.4 * k, 0.3 * k]);
+    for (const tile of g.large) {
+      polyPath(ctx, pen, tile.vertices);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 }
 
@@ -866,6 +960,7 @@ export class DraftingTable {
         ...Object.keys(data.tilings).map((t): [string, string] => [t, TILING_NAMES[t] ?? t]),
         [PENROSE, 'Penrose rhombs (never repeating)'],
         [GIRIH, 'girih: five tiles and their strapwork'],
+        [DARB, 'Darb-i Imam: girih within girih'],
       ],
       tiling,
     );
@@ -889,20 +984,21 @@ export class DraftingTable {
     this.panel.append(this.view, controls, caption);
     document.body.append(this.panel);
     const update = () => {
-      const girih = tilingSel.value === GIRIH;
+      const girih = tilingSel.value === GIRIH || tilingSel.value === DARB; // straps at girih's 54°
       this.design = { tiling: tilingSel.value, angle: Number(angle.value), palette: paletteSel.value, construction: constr.checked };
       angle.disabled = girih; // girih's straps leave at its own 54°
       // Girih's patch covers the sheet, not the windows: its windows are the picker's.
       setIn.disabled = girih;
       setIn.title = girih ? 'Girih windows are among the designs in the glass picker' : '';
       angleOut.textContent = girih ? `${data.girih.strap_angle}°` : `${this.design.angle.toFixed(1)}°`;
-      caption.textContent = girih ? CAPTIONS.girih : tilingSel.value === PENROSE ? CAPTIONS.penrose : CAPTIONS.hankin;
+      caption.textContent =
+        tilingSel.value === DARB ? CAPTIONS.darb : girih ? CAPTIONS.girih : tilingSel.value === PENROSE ? CAPTIONS.penrose : CAPTIONS.hankin;
       this.drawingSince = null; // a change shows the finished pattern
       this.redraw();
     };
     tilingSel.addEventListener('change', () => {
       if (tilingSel.value === PENROSE) angle.value = String(data.penrose.default_angle);
-      else if (tilingSel.value !== GIRIH) angle.value = String(data.tilings[tilingSel.value].default_angle);
+      else if (tilingSel.value !== GIRIH && tilingSel.value !== DARB) angle.value = String(data.tilings[tilingSel.value].default_angle);
       update();
     });
     watch.addEventListener('click', () => this.watch());
