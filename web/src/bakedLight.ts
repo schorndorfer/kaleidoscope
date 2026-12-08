@@ -7,9 +7,11 @@
 // The light comes in two parts: the sky's (one bake: the sky is the same at every hour),
 // scaled by how bright the sky is; and the sun's bounce, baked at several moments through
 // the day and the year, scaled by the sun's strength. As the sun moves, the moments whose
-// sun was nearest its direction are blended with the sky, on the CPU, into one set of six
-// textures (WebGPU allows 16 per shader stage). All the rooms share them: each room's grid
-// sits at its own offset in an atlas.
+// sun was nearest its direction are blended with the sky, on the CPU, into one texture: the
+// six directions' grids stacked along z, so a shader samples it with one sampler (Apple
+// silicon allows 16 a shader stage, and six of them went on this before; the first playable
+// needed 17, pl-24v). All the rooms share it: each room's grid sits at its own offset in an
+// atlas, and the directions repeat the atlas along z.
 import * as THREE from 'three/webgpu';
 import { clamp, normalWorld, positionWorld, select, texture3D, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
@@ -36,7 +38,8 @@ const BLEND_RADIUS = THREE.MathUtils.degToRad(30);
 
 export class BakedLight {
   readonly meta: BakeMeta;
-  private readonly grids: THREE.Data3DTexture[]; // +x, −x, +y, −y, +z, −z: the blend
+  // The blend: the atlas six times along z, for +x, −x, +y, −y, +z, −z.
+  private readonly grid: THREE.Data3DTexture;
   /** Each source's RGB, room by room, each room direction-major, x fastest: the sun
    * moments, then the sky. */
   private readonly sources: Float32Array[];
@@ -59,15 +62,13 @@ export class BakedLight {
       return at;
     });
     const [X, Y, Z] = meta.atlas;
-    this.grids = Array.from({ length: 6 }, () => {
-      const t = new THREE.Data3DTexture(new Uint16Array(X * Y * Z * 4), X, Y, Z);
-      t.type = THREE.HalfFloatType;
-      t.format = THREE.RGBAFormat;
-      t.minFilter = t.magFilter = THREE.LinearFilter;
-      t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping;
-      t.unpackAlignment = 1;
-      return t;
-    });
+    const t = new THREE.Data3DTexture(new Uint16Array(X * Y * Z * 6 * 4), X, Y, Z * 6);
+    t.type = THREE.HalfFloatType;
+    t.format = THREE.RGBAFormat;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping;
+    t.unpackAlignment = 1;
+    this.grid = t;
   }
 
   /** Load the manifest `<url>.json` and every bake it lists (float16 RGB). */
@@ -118,8 +119,8 @@ export class BakedLight {
     if (d === undefined) return;
     const start = performance.now();
     const used = this.coefficients.flatMap((x, i) => (x > 0 ? [[x, this.sources[i]] as const] : []));
-    const [X, Y] = this.meta.atlas;
-    const out = this.grids[d].image.data as Uint16Array;
+    const [X, Y, Z] = this.meta.atlas;
+    const out = this.grid.image.data as Uint16Array;
     const toHalf = THREE.DataUtils.toHalfFloat;
     this.meta.rooms.forEach((room, r) => {
       const [nx, ny, nz] = room.size;
@@ -127,7 +128,7 @@ export class BakedLight {
       let k = (this.roomStart[r] * 6 + d * nx * ny * nz) * 3; // this room's grid for d
       for (let z = 0; z < nz; z++) {
         for (let y = 0; y < ny; y++) {
-          let o = (((oz + z) * Y + oy + y) * X + ox) * 4;
+          let o = (((d * Z + oz + z) * Y + oy + y) * X + ox) * 4; // direction d's copy of the atlas
           for (let x = 0; x < nx; x++, k += 3, o += 4) {
             let red = 0;
             let green = 0;
@@ -145,7 +146,7 @@ export class BakedLight {
         }
       }
     });
-    this.grids[d].needsUpdate = true;
+    this.grid.needsUpdate = true;
     this.lastBlendMs = performance.now() - start;
   }
 
@@ -169,9 +170,12 @@ export class BakedLight {
   ): Node<'vec3'> {
     const q = P.add(N.mul(this.meta.spacing * 0.5));
     const cell = clamp(q.sub(origin).div(this.meta.spacing), vec3(0), size.sub(1));
-    // Cell centre i sits at texture coordinate (i + 0.5) / n.
-    const uvw = offset.add(cell).add(0.5).div(vec3(...this.meta.atlas));
-    const at = (d: number) => texture3D(this.grids[d], uvw).rgb;
+    // Cell centre i sits at texture coordinate (i + 0.5) / n; direction d's atlas is the d-th
+    // along z. The cell is clamped to the room's, so filtering never reaches the next copy.
+    const [X, Y, Z] = this.meta.atlas;
+    const at3 = offset.add(cell).add(0.5);
+    const grid = texture3D(this.grid);
+    const at = (d: number) => grid.sample(at3.add(vec3(0, 0, d * Z)).div(vec3(X, Y, Z * 6))).rgb;
     const n2 = N.mul(N); // the ambient cube's weights: they sum to 1
     const x = select(N.x.greaterThan(0), at(0), at(1));
     const y = select(N.y.greaterThan(0), at(2), at(3));
