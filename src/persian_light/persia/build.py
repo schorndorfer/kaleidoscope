@@ -79,7 +79,7 @@ from persian_light.persia.nasir_al_mulk import DOME, DOME_ASSET, IWAN, IWAN_ASSE
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.persia.tiles import render_tile
-from persian_light.persia.trees import CYPRESS, CYPRESS_ASSET, ORANGE, ORANGE_ASSET, tree_mesh
+from persian_light.persia.trees import ALL_TREES, tree_mesh
 from persian_light.persia.vaults import build_vaults, vault_tiles
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
@@ -397,9 +397,9 @@ def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
 
 
 def _build_trees(out_dir: Path) -> list[dict[str, Any]]:
-    """The garden's cypress and orange tree, each drawn once per tree."""
+    """The garden's cypresses and orange trees, a few variants of each, each instanced per tree."""
     assets = []
-    for spec in (CYPRESS, ORANGE):
+    for spec in ALL_TREES:
         mesh = tree_mesh(spec)
         rel = f"trees/{spec.asset}.glb"
         write_glb(mesh, out_dir / rel)
@@ -612,8 +612,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         DOME_ASSET: build_dome(DOME),
         IWAN_ASSET: build_iwan(IWAN),
         **_hammam_meshes(),
-        CYPRESS_ASSET: tree_mesh(CYPRESS),
-        ORANGE_ASSET: tree_mesh(ORANGE),
+        **{spec.asset: tree_mesh(spec) for spec in ALL_TREES},
         drafting.ASSET: drafting.table_mesh(),
     }
     textures = {

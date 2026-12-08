@@ -5,9 +5,13 @@ flame-shaped, planted along the axes, an emblem of the eternal in poetry. The bi
 (*nāranj*) is the shade tree of Shiraz's courtyards (the Narenjestan, "orangery", is named
 for it): a short trunk and a round, dense crown, glossy dark green with fruit through winter.
 
-Each is a mesh standing on the origin (plan coordinates, z up): a tapered trunk and a crown
-whose surface is broken into clumps of foliage by seamless noise round and up it, darker in
-the hollows. Renderers' light traces don't use the mesh: they block the sun with the crown's
+Each is a mesh standing on the origin (plan coordinates, z up): a tapered trunk, leaning a
+little; a dark, clumped heart well inside the crown, as the shadowed inside of a dense tree;
+and thousands of leaves as small double-sided diamonds, lighter outside and toward the top.
+The orange tree's leaves are in clumps round its crown's shell, on scaffold branches seen
+between them, with oranges among the outer leaves; the cypress's are upright sprays all over
+its flame. Each kind comes in a few seeded variants (``variants``) so no two neighbours are
+alike. Renderers' light traces don't use the mesh: they block the sun with the crown's
 ellipsoid (``core.layout.Tree``), whose size the meshes here are built to.
 
 Sizes are those of mature garden trees kept by gardeners, not measurements of one court.
@@ -15,7 +19,7 @@ Sizes are those of mature garden trees kept by gardeners, not measurements of on
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -44,10 +48,43 @@ class TreeSpec:
     crown_half_height: float
     density: float
     asset: str
+    seed: int = 7  # the crown's clumps (and the orange's fruit)
+    lean: float = 0.0  # radians: the trunk rises at a slant to the crown, which stays upright
 
 
 CYPRESS = TreeSpec("cypress", 0.12, 1.2, 3.4, 0.62, 3.0, 0.9, CYPRESS_ASSET)
 ORANGE = TreeSpec("orange", 0.09, 1.6, 2.4, 1.45, 1.15, 0.8, ORANGE_ASSET)
+
+
+VARIANTS = 3  # of each kind: no two neighbours alike, and few meshes for the renderers
+
+
+def variants(spec: TreeSpec) -> tuple[TreeSpec, ...]:
+    """A kind's variants: each a little taller or shorter (±12%), wider or narrower (±10%),
+    its trunk leaning a few degrees and its crown clumped by its own seed. The crown stays
+    upright on the tree's centre, so the light trace's ellipsoid still fits it."""
+    rng = np.random.default_rng(11 if spec.kind == "cypress" else 23)
+    out = []
+    for k in range(VARIANTS):
+        h, w = rng.uniform(0.88, 1.12), rng.uniform(0.9, 1.1)
+        out.append(
+            replace(
+                spec,
+                trunk_height=round(spec.trunk_height * h, 4),
+                crown_y=round(spec.crown_y * h, 4),
+                crown_half_height=round(spec.crown_half_height * h, 4),
+                crown_radius=round(spec.crown_radius * w, 4),
+                seed=100 + k,
+                lean=round(float(rng.uniform(0.03, 0.08)), 4),
+                asset=f"{spec.asset}-{k + 1}",
+            )
+        )
+    return tuple(out)
+
+
+CYPRESSES = variants(CYPRESS)
+ORANGES = variants(ORANGE)
+ALL_TREES = CYPRESSES + ORANGES
 
 
 def tree_at(spec: TreeSpec, center: tuple[float, float], base: float = 0.0) -> Tree:
@@ -80,15 +117,15 @@ def bed_trees(beds: tuple[GardenBed, ...]) -> tuple[Tree, ...]:
 
         ground = bed.kerb_height - 0.03  # the planting, a little below the kerb
         for t in (-0.5 + 0.9 / span, 0.5 - 0.9 / span):
-            out.append(tree_at(CYPRESS, at(t), ground))
+            out.append(tree_at(CYPRESSES[len(out) * 2 % VARIANTS], at(t), ground))
         for t in (-1 / 6, 1 / 6):
-            out.append(tree_at(ORANGE, at(t), ground))
+            out.append(tree_at(ORANGES[(len(out) * 2 + 1) % VARIANTS], at(t), ground))
     return tuple(out)
 
 
-def tree_mesh(spec: TreeSpec, seed: int = 7) -> Mesh:
+def tree_mesh(spec: TreeSpec) -> Mesh:
     """The tree's mesh, standing on the origin."""
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(spec.seed)
     verts: list[np.ndarray] = []
     faces: list[np.ndarray] = []
     colors: list[np.ndarray] = []
@@ -107,42 +144,223 @@ def tree_mesh(spec: TreeSpec, seed: int = 7) -> Mesh:
     for h, r in ((0.0, spec.trunk_radius * 1.25), (spec.trunk_height, spec.trunk_radius * 0.6)):
         rows.append(np.stack([r * np.cos(a), r * np.sin(a), np.full(seg, h)], axis=1))
     v = np.concatenate(rows)
+    # Leaning: the foot set off to one side, the trunk rising at a slant to the crown's centre.
+    foot = spec.trunk_height * np.tan(spec.lean)
+    turn = rng.uniform(0, 2 * np.pi)
+    v[:, :2] += np.outer(
+        1 - v[:, 2] / spec.trunk_height, foot * np.array([np.cos(turn), np.sin(turn)])
+    )
     i = np.arange(seg)
     j = (i + 1) % seg
     f = np.concatenate([np.stack([i, j, j + seg], 1), np.stack([i, j + seg, i + seg], 1)])
     add(v, f, np.tile(rgba(BARK), (len(v), 1)), "trunk")
 
-    # The crown: a grid round (u) and up (w) a profile, its radius broken by clumps.
-    nu, nw = 40, 28 if spec.kind == "cypress" else 22
+    # The crown's dark heart: a clumped skin drawn in well inside the leaves, shaded as the
+    # shadowed inside of a dense crown, so the gaps among the leaves read as depth, not sky.
+    cypress = spec.kind == "cypress"
+    nu, nw = 40, 28 if cypress else 22
     u = np.linspace(0, 2 * np.pi, nu, endpoint=False)
     t = np.linspace(0, 1, nw)  # bottom to top
-    if spec.kind == "cypress":
-        # Flame-shaped: widest a third of the way up, drawn to a point at the top.
-        profile = np.sin(np.pi * np.minimum(t / 0.34, 1.0) / 2) ** 0.8 * (1 - t) ** 0.55 / 0.8
-        profile = profile / profile.max()
-    else:
-        profile = np.sin(np.pi * t) ** 0.75  # round
-    lumps = _clumps(nu, nw, rng, 5 if spec.kind == "cypress" else 4)
-    depth = 0.12 if spec.kind == "cypress" else 0.18
-    r = spec.crown_radius * profile[None, :] * (1 + depth * lumps)
-    y0 = spec.crown_y - spec.crown_half_height
-    h = y0 + 2 * spec.crown_half_height * t
+    profile = _cypress_profile(t) if cypress else np.sin(np.pi * t) ** 0.75
+    lumps = _clumps(nu, nw, rng, 5 if cypress else 4)
+    core = CORE[spec.kind]
+    r = spec.crown_radius * core * profile[None, :] * (1 + 0.15 * lumps)
+    hh = spec.crown_half_height * (0.92 if cypress else 0.8)
+    h = spec.crown_y - hh + 2 * hh * t
     U, H = np.meshgrid(u, h, indexing="ij")
     v = np.stack([r * np.cos(U), r * np.sin(U), H], axis=-1).reshape(-1, 3)
-    # Hollows darker, clumps' tops lighter; the orange tree's fruit among the leaves.
-    green = np.array(rgba(CYPRESS_GREEN if spec.kind == "cypress" else ORANGE_GREEN), float)
-    shade = (1 + 0.35 * lumps + 0.12 * (t[None, :] - 0.5)).reshape(-1, 1)
-    c = np.clip(green[None, :3] * shade, 0, 255)
-    if spec.kind == "orange":
-        fruit = (rng.random(len(c)) < 0.035) & (lumps.reshape(-1) > 0.1)
-        c[fruit] = rgba(FRUIT)[:3]
-    c = np.concatenate([c, np.full((len(c), 1), 255)], axis=1).astype(np.uint8)
+    green = np.array(rgba(CYPRESS_GREEN if cypress else ORANGE_GREEN), float)[:3]
+    shade = (0.6 + 0.15 * lumps).reshape(-1, 1)
     k = (np.arange(nu)[:, None] * nw + np.arange(nw - 1)[None, :]).reshape(-1)
     k2 = ((np.arange(nu)[:, None] + 1) % nu * nw + np.arange(nw - 1)[None, :]).reshape(-1)
     f = np.concatenate([np.stack([k, k2, k2 + 1], 1), np.stack([k, k2 + 1, k + 1], 1)])
-    add(v, f, c, "crown")
+    add(v, f, _rgba(green[None, :] * shade), "crown")
 
+    if cypress:
+        _cypress_foliage(spec, rng, green, add)
+    else:
+        _orange_foliage(spec, rng, green, add)
     return Mesh(np.concatenate(verts), np.concatenate(faces), np.concatenate(colors), parts)
+
+
+CORE = {"cypress": 0.74, "orange": 0.56}  # the dark heart's size, of the crown's
+
+
+def _cypress_profile(t: np.ndarray) -> np.ndarray:
+    """Flame-shaped: widest a third of the way up, drawn to a point at the top (0..1)."""
+    profile = np.sin(np.pi * np.minimum(t / 0.34, 1.0) / 2) ** 0.8 * (1 - t) ** 0.55
+    return profile / (np.sin(np.pi / 2) ** 0.8 * 0.66**0.55)
+
+
+def _rgba(rgb: np.ndarray) -> np.ndarray:
+    rgb = np.clip(rgb, 0, 255)
+    return np.concatenate([rgb, np.full((len(rgb), 1), 255.0)], axis=1).astype(np.uint8)
+
+
+def _unit(v: np.ndarray) -> np.ndarray:
+    return v / np.maximum(1e-12, np.linalg.norm(v, axis=-1, keepdims=True))
+
+
+def _leaves(
+    centres: np.ndarray,
+    facing: np.ndarray,
+    along: np.ndarray | None,
+    size: tuple[float, float],
+    rng: np.random.Generator,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Leaves as small diamonds (two triangles each; the material is double-sided): each at its
+    centre, facing roughly ``facing``, its length along ``along`` (or any way, if None)."""
+    n = len(centres)
+    normal = _unit(facing + rng.normal(0, 0.45, (n, 3)))
+    a = rng.normal(0, 1, (n, 3)) if along is None else along + rng.normal(0, 0.3, (n, 3))
+    a = _unit(a - np.einsum("ij,ij->i", a, normal)[:, None] * normal)
+    b = np.cross(normal, a)
+    length = size[0] * rng.uniform(0.75, 1.25, (n, 1))
+    width = size[1] * rng.uniform(0.75, 1.25, (n, 1))
+    v = np.stack(
+        [
+            centres - a * length / 2,
+            centres + b * width / 2,
+            centres + a * length / 2,
+            centres - b * width / 2,
+        ],
+        1,
+    ).reshape(-1, 3)
+    k = np.arange(n) * 4
+    f = np.concatenate([np.stack([k, k + 1, k + 2], 1), np.stack([k, k + 2, k + 3], 1)])
+    return v, f
+
+
+def _leaf_colours(
+    green: np.ndarray, outward: np.ndarray, height: np.ndarray, rng: np.random.Generator
+) -> np.ndarray:
+    """Per leaf, its four corners alike: lighter outside and toward the top (where the sky
+    lights it), each leaf a little different, the top ones a touch yellower (young growth)."""
+    light = 0.72 + 0.42 * np.clip(outward, 0, 1) + 0.16 * height
+    rgb = green[None, :] * (light * rng.uniform(0.85, 1.15, len(light)))[:, None]
+    rgb += np.outer(np.clip(height - 0.6, 0, 1), [14.0, 12.0, -4.0])
+    return _rgba(np.repeat(rgb, 4, axis=0))
+
+
+def _limb(
+    a: np.ndarray, b: np.ndarray, r0: float, r1: float, seg: int = 6
+) -> tuple[np.ndarray, np.ndarray]:
+    """A tapered branch from a to b, open at both ends."""
+    axis = _unit(b - a)
+    side = _unit(np.cross(axis, [0.0, 0.0, 1.0] if abs(axis[2]) < 0.9 else [1.0, 0.0, 0.0]))
+    up = np.cross(axis, side)
+    ang = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+    ring = np.cos(ang)[:, None] * side + np.sin(ang)[:, None] * up
+    v = np.concatenate([a + r0 * ring, b + r1 * ring])
+    i = np.arange(seg)
+    j = (i + 1) % seg
+    return v, np.concatenate([np.stack([i, j, j + seg], 1), np.stack([i, j + seg, i + seg], 1)])
+
+
+def _orange_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray, add) -> None:
+    """The orange tree: scaffold branches out from the trunk's top, clumps of leaves round
+    the crown's shell (thinner beneath), and oranges among the outer leaves."""
+    R, hh, cy = spec.crown_radius, spec.crown_half_height, spec.crown_y
+    scale = np.array([R, R, hh])
+
+    def point(d: np.ndarray, e: np.ndarray) -> np.ndarray:  # direction d at ellipsoid radius e
+        return d * e[:, None] * scale + [0.0, 0.0, cy]
+
+    def outward(p: np.ndarray) -> np.ndarray:
+        return _unit((p - [0.0, 0.0, cy]) / scale**2)
+
+    # Scaffold branches, and two smaller ones off each, out toward the leaves.
+    bark = []
+    base = np.array([0.0, 0.0, spec.trunk_height])
+    n = 5
+    for i in range(n):
+        az = 2 * np.pi * (i + rng.uniform(-0.25, 0.25)) / n
+        el = rng.uniform(0.45, 0.95)
+        d = np.array([np.cos(az) * np.cos(el), np.sin(az) * np.cos(el), np.sin(el)])
+        tip = point(d[None, :], np.array([0.72]))[0]
+        bark.append(_limb(base, tip, spec.trunk_radius * 0.55, spec.trunk_radius * 0.18))
+        mid = base + (tip - base) * rng.uniform(0.45, 0.65)
+        for _ in range(2):
+            d2 = _unit(d + rng.normal(0, 0.5, 3))
+            bark.append(
+                _limb(
+                    mid,
+                    point(d2[None, :], np.array([0.78]))[0],
+                    spec.trunk_radius * 0.3,
+                    spec.trunk_radius * 0.1,
+                )
+            )
+    for v, f in bark:
+        add(v, f, np.tile(rgba(BARK), (len(v), 1)), "branches")
+
+    # Clumps of leaves in the crown's shell; fewer beneath, where a crown thins.
+    d = _unit(rng.normal(0, 1, (900, 3)))
+    d = d[rng.random(len(d)) < np.clip(0.75 + 0.5 * d[:, 2], 0.2, 1.0)][:170]
+    centres = point(d, rng.uniform(0.55, 0.84, len(d)))
+    clump = 0.2 * R
+    per = 40
+    where = np.repeat(centres, per, axis=0)
+    spread = _unit(np.repeat(outward(centres), per, axis=0) + rng.normal(0, 0.8, (len(where), 3)))
+    leaf_at = where + spread * clump * rng.uniform(0.35, 1.0, (len(where), 1))
+    v, f = _leaves(leaf_at, spread, None, (0.15, 0.065), rng)
+    out = np.einsum("ij,ij->i", spread, outward(leaf_at))
+    height = (leaf_at[:, 2] - (cy - hh)) / (2 * hh)
+    add(v, f, _leaf_colours(green, out, height, rng), "leaves")
+
+    # Oranges: on the outward-facing leaves near the crown's surface.
+    e = np.linalg.norm((leaf_at - [0.0, 0.0, cy]) / scale, axis=1)
+    candidates = np.flatnonzero((out > 0.4) & (e > 0.82))
+    picks = rng.choice(candidates, size=min(42, len(candidates)), replace=False)
+    ball_v, ball_f = _ball()
+    for i in picks:
+        p = leaf_at[i] + outward(leaf_at[i : i + 1])[0] * 0.03
+        add(p + ball_v * 0.045, ball_f, np.tile(rgba(FRUIT), (len(ball_v), 1)), "fruit")
+
+
+def _cypress_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray, add) -> None:
+    """The cypress: dense upright sprays all over its flame, each a few scale-leaves fanning
+    up, as the tree's foliage grows."""
+    R, hh, cy = spec.crown_radius, spec.crown_half_height, spec.crown_y
+    n = 1100
+    # Up the flame, as much foliage as there is surface (the profile weights it).
+    grid = np.linspace(0.01, 0.99, 400)
+    weight = _cypress_profile(grid)
+    t = rng.choice(grid, size=n, p=weight / weight.sum()) + rng.uniform(-0.0012, 0.0012, n)
+    u = rng.uniform(0, 2 * np.pi, n)
+    radial = np.stack([np.cos(u), np.sin(u), np.zeros(n)], 1)
+    r = R * _cypress_profile(t) * rng.uniform(0.84, 1.0, n)
+    base = radial * r[:, None] + np.stack([np.zeros(n), np.zeros(n), cy - hh + 2 * hh * t], 1)
+    per = 5
+    up = np.array([0.0, 0.0, 1.0])
+    spray = np.repeat(base, per, axis=0)
+    rad = np.repeat(radial, per, axis=0)
+    k = np.tile(np.arange(per), n)
+    spray = spray + up * (k[:, None] * 0.035) + rad * rng.uniform(-0.03, 0.03, (len(spray), 1))
+    along = _unit(up + rad * rng.uniform(0.3, 0.7, (len(spray), 1)))
+    v, f = _leaves(spray, rad, along, (0.13, 0.045), rng)
+    height = np.repeat(t, per)
+    add(v, f, _leaf_colours(green, np.full(len(spray), 0.7), height, rng), "leaves")
+
+
+def _ball() -> tuple[np.ndarray, np.ndarray]:
+    """A unit sphere, coarse (an octahedron split once: 32 faces)."""
+    v = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+    f = [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]
+    verts = [np.array(p, float) for p in v]
+    out = []
+    mid: dict[tuple[int, int], int] = {}
+
+    def m(a: int, b: int) -> int:
+        key = (min(a, b), max(a, b))
+        if key not in mid:
+            verts.append(_unit(verts[a] + verts[b]))
+            mid[key] = len(verts) - 1
+        return mid[key]
+
+    for a, b, c in f:
+        ab, bc, ca = m(a, b), m(b, c), m(c, a)
+        out += [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+    return np.array(verts), np.array(out)
 
 
 def _clumps(nu: int, nw: int, rng: np.random.Generator, size: int) -> np.ndarray:

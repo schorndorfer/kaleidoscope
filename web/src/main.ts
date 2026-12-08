@@ -561,7 +561,9 @@ for (const [id, group] of treesByAsset) {
     });
     if (!source) return;
     const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld);
-    const instances = new THREE.InstancedMesh(geometry, glassLight.material(vertexColor().rgb), group.length);
+    // Double-sided: the leaves are thin diamonds, seen from either side (trees.py _leaves).
+    const material = glassLight.material(vertexColor().rgb, THREE.DoubleSide);
+    const instances = new THREE.InstancedMesh(geometry, material, group.length);
     const m = new THREE.Matrix4();
     group.forEach((t, i) => {
       m.makeRotationY(i * 2.39996).setPosition(t.center[0], t.base, t.center[1]); // the golden angle
