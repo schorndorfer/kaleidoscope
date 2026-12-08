@@ -180,7 +180,36 @@ def tree_mesh(spec: TreeSpec) -> Mesh:
         _cypress_foliage(spec, rng, green, add)
     else:
         _orange_foliage(spec, rng, green, add)
-    return Mesh(np.concatenate(verts), np.concatenate(faces), np.concatenate(colors), parts)
+    mesh = Mesh(np.concatenate(verts), np.concatenate(faces), np.concatenate(colors), parts)
+    # How far each vertex sways in the wind: the leaves and fruit most toward the crown's top
+    # and edge, its dark heart a little (so leaves don't slide over it), trunk and branches not.
+    v = mesh.vertices
+    e = np.sqrt(
+        (np.hypot(v[:, 0], v[:, 1]) / spec.crown_radius) ** 2
+        + ((v[:, 2] - spec.crown_y) / spec.crown_half_height) ** 2
+    )
+    up = np.clip(
+        (v[:, 2] - (spec.crown_y - spec.crown_half_height)) / (2 * spec.crown_half_height), 0, 1
+    )
+    reach = 0.35 + 0.65 * up if cypress else 0.5 + 0.5 * np.clip(e, 0, 1)
+    weights = {"leaves": reach, "fruit": reach, "crown": 0.4 * reach}
+    return with_sway(mesh, weights)
+
+
+def with_sway(mesh: Mesh, weights: dict[str, np.ndarray | float]) -> Mesh:
+    """``mesh`` with each vertex's sway in the wind (0 still … 1 most) in its colour's alpha,
+    as 1 − alpha: renderers' vertex shaders move it (Godot's space.gdshaderinc, the web's
+    `swaying`); every other mesh keeps alpha 1 and stays still. Materials are opaque, so
+    the alpha is never drawn. ``weights`` gives, per part, one weight or one per vertex."""
+    colors = mesh.colors.copy()
+    parts = np.array(mesh.face_parts)
+    for part, w in weights.items():
+        idx = np.unique(mesh.faces[parts == part])
+        if not len(idx):
+            continue
+        w = np.broadcast_to(np.asarray(w, dtype=float), (len(mesh.vertices),))[idx]
+        colors[idx, 3] = np.round(255 * (1 - np.clip(w, 0, 1))).astype(np.uint8)
+    return Mesh(mesh.vertices, mesh.faces, colors, mesh.face_parts, mesh.uvs)
 
 
 CORE = {"cypress": 0.74, "orange": 0.56}  # the dark heart's size, of the crown's

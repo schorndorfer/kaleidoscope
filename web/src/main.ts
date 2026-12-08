@@ -4,7 +4,25 @@
 // to the URL to force the fallback). Custom shading is written in TSL, three's
 // shader-node language, which compiles to WGSL for WebGPU and GLSL for WebGL.
 import * as THREE from 'three/webgpu';
-import { abs, cameraPosition, float, fract, mix, positionWorld, step, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import {
+  abs,
+  cameraPosition,
+  dot,
+  float,
+  fract,
+  instanceIndex,
+  mix,
+  positionLocal,
+  positionWorld,
+  sin,
+  step,
+  texture,
+  time,
+  uv,
+  vec2,
+  vec3,
+  vertexColor,
+} from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
@@ -548,6 +566,22 @@ for (const [id, columns] of columnsByAsset) {
   });
 }
 
+/** Leaves, petals and fruit move in the wind: each vertex as freely as 1 − its colour's
+ * alpha says (the core's trees.py with_sway; 0 for everything else), as Godot's
+ * space.gdshaderinc `swayed` does — a slow, gusting sway, out of step from one instance to
+ * the next, and a quick flutter leaf by leaf. */
+function swaying(material: THREE.MeshBasicNodeMaterial): THREE.MeshBasicNodeMaterial {
+  const w = float(1).sub(vertexColor().a);
+  const p = positionLocal;
+  const t = time;
+  const phase = float(instanceIndex).mul(2.39996).add(dot(p.xz, vec2(0.31, 0.23)));
+  const gust = sin(t.mul(0.37).add(float(instanceIndex).mul(0.7))).mul(0.45).add(0.55);
+  const sway = vec3(sin(t.mul(1.1).add(phase)), 0, sin(t.mul(1.43).add(phase.mul(1.3))).mul(0.6)).mul(gust);
+  const flutter = sin(t.mul(6.3).add(dot(p, vec3(13.1, 17.7, 11.3))));
+  material.positionNode = p.add(sway.mul(0.045).add(vec3(0.008, 0.012, 0.008).mul(flutter)).mul(w));
+  return material;
+}
+
 // Trees: one instanced draw per kind, each turned a different way so they don't repeat.
 const treesByAsset = new Map<string, TreeJSON[]>();
 for (const t of layout.trees ?? []) treesByAsset.set(t.asset, [...(treesByAsset.get(t.asset) ?? []), t]);
@@ -563,7 +597,7 @@ for (const [id, group] of treesByAsset) {
     if (!source) return;
     const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld);
     // Double-sided: the leaves are thin diamonds, seen from either side (trees.py _leaves).
-    const material = glassLight.material(vertexColor().rgb, THREE.DoubleSide);
+    const material = swaying(glassLight.material(vertexColor().rgb, THREE.DoubleSide));
     const instances = new THREE.InstancedMesh(geometry, material, group.length);
     const m = new THREE.Matrix4();
     group.forEach((t, i) => {
@@ -592,7 +626,7 @@ for (const [id, group] of bedsByPlanting) {
     });
     if (!source) return;
     const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld);
-    const material = glassLight.material(vertexColor().rgb, THREE.DoubleSide); // leaves, petals
+    const material = swaying(glassLight.material(vertexColor().rgb, THREE.DoubleSide)); // leaves, petals
     const instances = new THREE.InstancedMesh(geometry, material, group.length);
     const m = new THREE.Matrix4();
     group.forEach((b, i) => {

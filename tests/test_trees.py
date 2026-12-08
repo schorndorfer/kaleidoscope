@@ -82,7 +82,9 @@ def test_neighbouring_trees_differ_and_each_crown_matches_its_variant():
     layout = courtyard()
     by_asset = {spec.asset: spec for spec in ALL_TREES}
     trees = layout.trees
-    for a, b in zip(trees[::2], trees[1::2], strict=True):  # each bed's two cypresses, then its two oranges
+    for a, b in zip(
+        trees[::2], trees[1::2], strict=True
+    ):  # each bed's two cypresses, then its two oranges
         assert a.asset != b.asset
     for t in trees:
         spec = by_asset[t.asset]
@@ -103,4 +105,28 @@ def test_a_leaning_trunk_still_meets_its_upright_crown():
         assert np.allclose(top[:, :2].mean(0), 0, atol=1e-9)  # the crown's centre
         assert np.hypot(*foot[:, :2].mean(0)) == pytest.approx(
             spec.trunk_height * np.tan(spec.lean)
+        )
+
+
+@pytest.mark.parametrize("spec", ALL_TREES)
+def test_leaves_sway_and_trunks_stand_still(spec):
+    """Sway rides in the vertex colours' alpha (1 − alpha: how freely the wind moves it):
+    the leaves move, the trunk and branches don't, and nothing else is touched."""
+    m = tree_mesh(spec)
+    parts = np.array(m.face_parts)
+    sway = 1 - m.colors[:, 3] / 255
+
+    def of(part):
+        return sway[np.unique(m.faces[parts == part])]
+
+    assert of("leaves").min() > 0.3 and of("leaves").max() <= 1.0
+    assert (of("trunk") == 0).all()
+    if spec.kind == "orange":
+        assert (of("branches") == 0).all() and (of("fruit") > 0).all()
+    if spec.kind == "cypress":  # a cypress moves most at its top
+        leaves = np.unique(m.faces[parts == "leaves"])
+        z = m.vertices[leaves, 2]
+        assert (
+            sway[leaves][z > np.percentile(z, 90)].mean()
+            > sway[leaves][z < np.percentile(z, 10)].mean() + 0.3
         )

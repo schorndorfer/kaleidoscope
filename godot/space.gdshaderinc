@@ -72,8 +72,27 @@ uniform float recess_depth = 0.4;
 uniform vec2 recess_period = vec2(3.6, 7.0);
 varying float recess_sun; // how much of the sun reaches this point of a recess (fragment to light)
 
+uniform float wind = 1.0; // 0 still air … 1 a light breeze (leaves move a few centimetres)
+
+// Where the wind has moved a vertex that sways (its colour's alpha below one: 1 − alpha is
+// how freely, set by the core, persia/trees.py with_sway): a slow sway with gusts, the same
+// across a tree but out of step from tree to tree, and a quick flutter that differs leaf by
+// leaf. Driven by TIME, which a tour's --fixed-fps steps exactly, so films reproduce.
+vec3 swayed(vec3 p, float w, float t) {
+	float phase = dot(p.xz, vec2(0.31, 0.23));
+	float gust = 0.55 + 0.45 * sin(t * 0.37 + p.x * 0.07 + p.z * 0.05);
+	vec3 sway = vec3(sin(t * 1.1 + phase), 0.0, 0.6 * sin(t * 1.43 + 1.3 * phase)) * gust;
+	float flutter = sin(t * 6.3 + dot(p, vec3(13.1, 17.7, 11.3)));
+	return p + w * wind * (0.045 * sway + vec3(0.008, 0.012, 0.008) * flutter);
+}
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float w = 1.0 - COLOR.a;
+	if (use_vertex_color && w > 0.004) {
+		world_pos = swayed(world_pos, w, TIME);
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(world_pos, 1.0)).xyz;
+	}
 }
 
 // Direction d's light at atlas coordinate `cell` (in cells), blended over the bakes.

@@ -17,7 +17,7 @@ from PIL import Image
 
 from persian_light.core.mesh import Mesh
 from persian_light.persia.palettes import hex_to_rgb
-from persian_light.persia.trees import _ball, _leaves, _rgba, _unit
+from persian_light.persia.trees import _ball, _leaves, _rgba, _unit, with_sway
 
 
 @dataclass(frozen=True)
@@ -122,7 +122,20 @@ def planting_mesh(p: Planting) -> Mesh:
     _hedge(p, rng, add)
     _roses(p, rng, add)
     _border_flowers(p, rng, add)
-    return Mesh(np.concatenate(verts), np.concatenate(faces), np.concatenate(colors), parts)
+    mesh = Mesh(np.concatenate(verts), np.concatenate(faces), np.concatenate(colors), parts)
+    # Sway: flowers and their stems from the foot up (tips most), the roses a little; the
+    # clipped hedge is stiff.
+    tip = np.clip(mesh.vertices[:, 2] / 0.6, 0, 1)
+    return with_sway(
+        mesh,
+        {
+            "flowers": 1.0,
+            "stems": tip,
+            "border-leaves": tip,
+            "rose-leaves": 0.35 * tip,
+            "roses": 0.45 * tip,
+        },
+    )
 
 
 def _hedge(p: Planting, rng: np.random.Generator, add) -> None:

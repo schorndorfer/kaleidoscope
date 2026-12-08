@@ -61,3 +61,18 @@ def test_every_court_bed_is_planted_in_the_glb():
     nodes = [n for n in scene.graph.nodes_geometry if n.endswith("/planting")]
     assert len(nodes) == len(layout.beds)
     assert {scene.graph[n][1] for n in nodes} == {PLANTING_ASSET}  # one mesh, shared
+
+
+def test_flowers_sway_and_the_hedge_is_stiff(bed):
+    _, m = bed
+    parts = np.array(m.face_parts)
+    sway = 1 - m.colors[:, 3] / 255
+
+    def of(part):
+        return sway[np.unique(m.faces[parts == part])]
+
+    assert (of("hedge") == 0).all()
+    assert (of("flowers") > 0.9).all()
+    stems = np.unique(m.faces[parts == "stems"])  # stems sway from the foot up
+    z = m.vertices[stems, 2]
+    assert sway[stems][z < 0.01].max() < 0.05 and sway[stems][z > 0.3].min() > 0.4
