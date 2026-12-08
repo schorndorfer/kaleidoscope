@@ -231,6 +231,7 @@ static func light_through_glass(
 		scene.add_child(fog)
 		materials.append(fm)
 	_add_wall_bands(scene, layout)
+	_thicken_roofs(scene)
 	return {"materials": materials, "bakes": bakes}
 
 
@@ -241,6 +242,26 @@ static func light_through_glass(
 # behind its top, above its openings, that only casts shadows. (0.3 m left part of the line,
 # 0.5 m a trace, 0.8 m none.) Rooms above ground have none: there it would shade windows.
 const WALL_BAND := 1.0  # metres behind the wall, and above its top
+
+# Where a wall's top meets its roof exactly (the hot hall's arches, the stair's ceiling), a
+# point on the wall's last row lies on its own shadow caster, and no bias shadows it: a
+# hairline of sun (pl-53m). Give each roof a twin a few centimetres above it that only casts
+# shadows, so what's at the roof's edge sees a caster above it. Thin, as it narrows the light
+# through the eyes in the vaults by its height × tan of the sun's zenith angle: at 2.5 cm the
+# hot hall's floor keeps 95% of its sun at 9:00 in June (5 cm kept 91%), and the lines go.
+const ROOF_TWIN := 0.025
+const ROOFS := ["dome-chamber", "dome-chamber_dome", "hammam-stair", "hammam-sarbineh-dome",
+	"hammam-vaults", "muqarnas-iwan", "muqarnas-iwan_vault"]
+static func _thicken_roofs(scene: Node3D) -> void:
+	for m in scene.find_children("*", "MeshInstance3D", true, false):
+		var name := String(m.name)
+		if not (name.ends_with("_ceiling") or name.begins_with("glass-hall-vaults") or name in ROOFS):
+			continue
+		var twin := MeshInstance3D.new()
+		twin.mesh = m.mesh
+		twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		twin.transform = m.transform.translated(Vector3(0, ROOF_TWIN, 0))
+		m.get_parent().add_child(twin)
 static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
 	for room in layout["rooms"]:
 		if float(room.get("level", 0.0)) >= 0.0:
