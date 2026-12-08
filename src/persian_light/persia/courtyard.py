@@ -27,6 +27,7 @@ from PIL import Image, ImageDraw
 
 from persian_light.core.bays import arch_rise
 from persian_light.core.layout import GardenBed, Layout, Pool, Room, View
+from persian_light.persia.garden import PLANTING_ASSET
 from persian_light.persia.palettes import hex_to_rgb
 from persian_light.persia.tiles import TileDesign, render_tile
 from persian_light.persia.trees import bed_trees
@@ -62,7 +63,11 @@ def courtyard_beds(asset: str = COURT_BED_ASSET) -> tuple[GardenBed, ...]:
         for z0, z1 in ((-z_far, -z_near), (z_near, z_far)):
             beds.append(
                 GardenBed(
-                    ((x0 + x1) / 2, (z0 + z1) / 2), round(x1 - x0, 4), round(z1 - z0, 4), asset
+                    ((x0 + x1) / 2, (z0 + z1) / 2),
+                    round(x1 - x0, 4),
+                    round(z1 - z0, 4),
+                    asset,
+                    planting=PLANTING_ASSET,
                 )
             )
     return tuple(beds)

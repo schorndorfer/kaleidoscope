@@ -361,6 +361,7 @@ class GardenBed:
     length: float
     asset: str  # a planting texture from build-assets, covering the whole bed
     kerb_height: float = 0.15
+    planting: str = ""  # a mesh of what grows in it (centred on the bed, x across, y along)
 
     @property
     def footprint(self) -> Polygon:
@@ -598,6 +599,7 @@ class Layout:
                     "length": b.length,
                     "asset": b.asset,
                     "kerb_height": b.kerb_height,
+                    "planting": b.planting,
                 }
                 for b in self.beds
             ],

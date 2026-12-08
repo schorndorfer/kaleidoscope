@@ -43,7 +43,7 @@ from persian_light.persia.courtyard import (
 from persian_light.persia.divan import check as check_divan
 from persian_light.persia.divan import load as load_divan
 from persian_light.persia.dome import build_dome, dome_tiles
-from persian_light.persia.garden import BedDesign, render_bed
+from persian_light.persia.garden import PLANTING_ASSET, BedDesign, Planting, planting_mesh, render_bed
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
 from persian_light.persia.glass import (
     REFERENCE_PX_PER_M,
@@ -467,9 +467,13 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
     mask_rel = f"courtyard/{COURT_FACADE_ASSET}-recess.png"
     render_facade_recess(facade).save(out_dir / mask_rel, optimize=True)
     bed = courtyard().beds[0]
-    bed_design = BedDesign(bed.width, bed.length)
+    bed_design = BedDesign(bed.width, bed.length, roses=0.0)  # the roses stand in 3D now
     bed_rel = f"courtyard/{COURT_BED_ASSET}.png"
     render_bed(bed_design).save(out_dir / bed_rel, optimize=True)
+    planting = _court_planting()
+    mesh = planting_mesh(planting)
+    planting_rel = f"courtyard/{PLANTING_ASSET}.glb"
+    write_glb(mesh, out_dir / planting_rel)
     return [
         {
             "id": COURT_FACADE_ASSET,
@@ -482,7 +486,29 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
             "texture with its recesses unpainted, and their mask: white inside an opening)",
         },
         {"id": COURT_BED_ASSET, "kind": "bed", "path": bed_rel, "params": asdict(bed_design)},
+        {
+            "id": PLANTING_ASSET,
+            "kind": "mesh",
+            "path": planting_rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "params": asdict(planting),
+            "note": "y up; centred on a bed, on its planting's ground; drawn once per bed",
+        },
     ]
+
+
+def _court_planting() -> Planting:
+    """The court's beds' planting (all four alike), clear of their trees' trunks."""
+    layout = courtyard()
+    bed = layout.beds[0]
+    (bx, bz), (w, ln) = bed.center, (bed.width / 2, bed.length / 2)
+    trunks = tuple(
+        (round(t.center[0] - bx, 4), round(-(t.center[1] - bz), 4))  # plan y is world -z
+        for t in layout.trees
+        if abs(t.center[0] - bx) < w and abs(t.center[1] - bz) < ln
+    )
+    return Planting(bed.width, bed.length, clear_of=trunks)
 
 
 IR_SAMPLE_RATE = 48000
@@ -613,6 +639,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         IWAN_ASSET: build_iwan(IWAN),
         **_hammam_meshes(),
         **{spec.asset: tree_mesh(spec) for spec in ALL_TREES},
+        PLANTING_ASSET: planting_mesh(_court_planting()),
         drafting.ASSET: drafting.table_mesh(),
     }
     textures = {

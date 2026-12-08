@@ -20,6 +20,7 @@ import {
   footstepsAt,
   roomAt,
   innerDoors,
+  type BedJSON,
   type LayoutJSON,
   sunlitDoors,
   WATER,
@@ -567,6 +568,35 @@ for (const [id, group] of treesByAsset) {
     const m = new THREE.Matrix4();
     group.forEach((t, i) => {
       m.makeRotationY(i * 2.39996).setPosition(t.center[0], t.base, t.center[1]); // the golden angle
+      instances.setMatrixAt(i, m);
+    });
+    scene.add(instances);
+  });
+}
+
+// The beds' planting (hedge, roses, border flowers): one instanced draw per planting, on its
+// bed's planting ground, a little below the kerb's top (as layout.ts sets the bed's texture).
+const BED_SINK = 0.03;
+const bedsByPlanting = new Map<string, BedJSON[]>();
+for (const b of layout.beds) {
+  if (b.planting) bedsByPlanting.set(b.planting, [...(bedsByPlanting.get(b.planting) ?? []), b]);
+}
+for (const [id, group] of bedsByPlanting) {
+  const asset = assetById.get(id) as MeshAsset | undefined;
+  if (!asset) continue;
+  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
+    let source: THREE.Mesh | undefined;
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if (!source && o instanceof THREE.Mesh) source = o;
+    });
+    if (!source) return;
+    const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld);
+    const material = glassLight.material(vertexColor().rgb, THREE.DoubleSide); // leaves, petals
+    const instances = new THREE.InstancedMesh(geometry, material, group.length);
+    const m = new THREE.Matrix4();
+    group.forEach((b, i) => {
+      m.makeTranslation(b.center[0], b.kerb_height - BED_SINK, b.center[1]);
       instances.setMatrixAt(i, m);
     });
     scene.add(instances);

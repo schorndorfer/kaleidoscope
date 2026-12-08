@@ -98,6 +98,8 @@ export interface BedJSON {
   length: number;
   asset: string;
   kerb_height: number;
+  /** A mesh of what grows in it (centred on the bed, on its planting's ground), if any. */
+  planting?: string;
 }
 
 export interface ViewJSON {

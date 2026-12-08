@@ -184,6 +184,24 @@ def space_scene(
             scene.add_geometry(quad, node_name=f"bed-{i}", geom_name=f"bed-{i}")
         kerb = _frame(bed.footprint, KERB_WIDTH, bed.kerb_height, "stone")
         scene.add_geometry(kerb, node_name=f"bed-{i}/kerb", geom_name=f"bed-{i}/kerb")
+        # What grows in it: one mesh, shared by every bed planted alike.
+        if bed.planting in meshes:
+            node = f"bed-{i}/planting"
+            transform = _translate((bed.center[0], y, bed.center[1]))
+            if bed.planting in scene.geometry:
+                scene.graph.update(
+                    frame_to=node,
+                    frame_from=scene.graph.base_frame,
+                    geometry=bed.planting,
+                    matrix=transform,
+                )
+            else:
+                scene.add_geometry(
+                    to_trimesh(meshes[bed.planting]),
+                    geom_name=bed.planting,
+                    node_name=node,
+                    transform=transform,
+                )
 
     for room in layout.rooms:
         for index, openings in room.openings.items():
