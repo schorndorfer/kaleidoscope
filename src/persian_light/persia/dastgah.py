@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from persian_light.core.music import Mode, Pluck, Strike
+from persian_light.core.music import Membrane, Mode, Pluck, Strike
 
 KORON = -50.0  # cents: a note lowered "about a quarter tone" (Vaziri); in practice it varies
 SORI = 50.0  # cents: raised about a quarter tone
@@ -138,6 +138,10 @@ SETAR = Pluck(decay=0.9975, brightness=0.3, position=0.25, detune=2.0, body=((42
 SANTUR = Strike(partials=9, stretch=0.0004, decay=0.9, decay_per_partial=1.4, detune=2.5)
 
 INSTRUMENTS = {"tar": TAR, "setar": SETAR, "santur": SANTUR}
+# The daf: a large frame drum (half a metre and more across) with rings of metal inside its
+# frame, played in Sufi gatherings: a deep, slow dum from the middle of the skin, a bright
+# tak near the rim, and the rings' shimmer. A drum, so not among the tuned INSTRUMENTS.
+DAF = Membrane(fundamental=58.0, decay=3.2, decay_per_mode=2.2, jingles=0.28, glide=0.05)
 
 
 def to_json() -> dict:

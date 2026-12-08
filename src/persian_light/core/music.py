@@ -19,6 +19,14 @@ Two string models:
   is inharmonic), the higher dying faster, paired strings a little apart, and a short
   bright strike. Every partial is set to its exact frequency, so it tunes perfectly.
 
+And a drum:
+
+- ``drum``: a frame drum's skin as an ideal circular membrane, its modes at the ratios of
+  the Bessel zeros, struck in the middle (the round modes ring: a low *dum*) or near the rim
+  (all of them, dying sooner: a bright *tak*); the tension falling back after the blow bends
+  the pitch down a little; rings or jingles in the frame (as a daf has) shimmer over it as
+  quickly dying inharmonic partials and a short rattle of noise.
+
 Synthesized only: no samples of real instruments.
 """
 
@@ -66,6 +74,62 @@ class Strike:
     decay_per_partial: float = 1.4  # per second, added for each higher partial
     detune: float = 2.5  # cents each side for the paired strings
     strike: float = 0.6  # loudness of the hammer's noise
+
+
+@dataclass(frozen=True)
+class Membrane:
+    """A frame drum's character."""
+
+    fundamental: float = 62.0  # Hz, the skin's lowest mode
+    decay: float = 4.0  # per second, for the lowest mode
+    decay_per_mode: float = 2.5  # per second, added for each step up the modes
+    jingles: float = 0.3  # loudness of the rings in the frame
+    glide: float = 0.05  # fraction the pitch falls as the skin's tension settles
+
+
+# An ideal circular membrane's modes: frequency over the lowest's (Bessel-function zeros
+# j_mn / j_01), and whether the mode is round (m = 0: struck in the middle, these ring).
+MEMBRANE_MODES = (
+    (1.000, True), (1.594, False), (2.136, False), (2.296, True), (2.653, False),
+    (2.918, False), (3.156, False), (3.501, False), (3.600, True),
+)  # fmt: skip
+
+
+def drum(
+    seconds: float,
+    voice: Membrane = Membrane(),
+    stroke: str = "dum",
+    seed: int = 0,
+    sample_rate: int = SAMPLE_RATE,
+) -> np.ndarray:
+    """One stroke on a frame drum, ``seconds`` long, peak 1: ``dum`` (the middle of the
+    skin) or ``tak`` (near the rim)."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * sample_rate)
+    t = np.arange(n) / sample_rate
+    rim = stroke == "tak"
+    glide = 1 - voice.glide * (1 - np.exp(-t * 18.0))  # the pitch settles after the blow
+    out = np.zeros(n)
+    for k, (ratio, round_) in enumerate(MEMBRANE_MODES):
+        weight = (1.0 if round_ else 0.12) if not rim else (0.5 if round_ else 0.7) / (1 + 0.25 * k)
+        rate = (voice.decay + voice.decay_per_mode * k) * (2.2 if rim else 1.0)
+        phase = 2 * np.pi * np.cumsum(voice.fundamental * ratio * glide) / sample_rate
+        out += weight * np.exp(-rate * t) * np.sin(phase + rng.uniform(0, 2 * np.pi))
+    # The blow itself: a short thud of low noise.
+    thud = rng.standard_normal(n) * np.exp(-t * (90.0 if rim else 45.0))
+    out += (0.35 if rim else 0.25) * np.convolve(thud, np.ones(24) / 24, mode="same")
+    # The rings: high inharmonic partials, each starting a few milliseconds late, dying fast,
+    # and a rattle of bright noise.
+    rings = np.zeros(n)
+    for _ in range(14):
+        f = rng.uniform(2500.0, 8500.0)
+        start = int(rng.uniform(0.0, 0.018) * sample_rate)
+        tt = t[: n - start]
+        rings[start:] += rng.uniform(0.3, 1.0) * np.exp(-tt * rng.uniform(9.0, 22.0)) * np.sin(2 * np.pi * f * tt)
+    rattle = rng.standard_normal(n) * np.exp(-t * 30.0)
+    rattle -= np.convolve(rattle, np.ones(6) / 6, mode="same")  # keep the highs
+    out += voice.jingles * (1.6 if rim else 1.0) * (rings / 14 + 0.6 * rattle)
+    return out / max(1e-9, np.abs(out).max())
 
 
 def pluck(

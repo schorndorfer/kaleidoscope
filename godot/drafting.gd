@@ -69,6 +69,10 @@ var _set_in: Button
 var _windows := {}  # the hall's east windows: frame, mask, origin, scale, pane index, glass material
 var _materials: Array = []  # every surface's material, for the windows' new glass
 var _glass_vp: SubViewport
+var _assets_by_id := {}
+var _assets_dir := ""
+var quiet := false  # in a tour: no prompt on screen
+var skipping := false  # a tour fast-forwarding to its first frame: keep time, don't draw
 
 
 ## Set up from the layout and the assets; `lit` is space.gd's light_through_glass result.
@@ -79,6 +83,8 @@ func build(layout: Dictionary, assets: String, lit: Dictionary, scene: Node3D, w
 	var by_id := {}
 	for a in manifest["assets"]:
 		by_id[a["id"]] = a
+	_assets_by_id = by_id
+	_assets_dir = assets
 	var table: Dictionary = {}
 	for o in layout["objects"]:
 		if o["asset"] == "drafting-table":
@@ -128,6 +134,7 @@ func _viewport(size: Vector2i) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.size = size
 	vp.transparent_bg = false
+	vp.msaa_2d = Viewport.MSAA_4X  # smooths the batched strokes (Fills), drawn without feathering
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(vp)
 	return vp
@@ -157,8 +164,8 @@ class Drawing extends Node2D:
 
 func redraw() -> void:
 	for pair in [[_board_vp, _board], [_view_vp, _view]]:
-		if pair[0] == null:
-			continue
+		if pair[0] == null or (pair[0] == _view_vp and not open):
+			continue  # the panel's copy only while the panel is open (show_panel redraws it)
 		pair[1].queue_redraw()
 		pair[0].render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -167,13 +174,14 @@ func _process(delta: float) -> void:
 	if walker and data:
 		var feet: Vector3 = walker.feet
 		near = Vector2(feet.x - at.x, feet.z - at.z).length() < REACH and absf(feet.y - at.y) < 2.5
-		_prompt.visible = near and not open
+		_prompt.visible = near and not open and not quiet
 	if drawing_since >= 0.0:
 		drawing_since += delta
 		t = minf(1.0, drawing_since / DRAW_SECONDS)
 		if held >= 0.0:
 			t = held
-		redraw()
+		if not skipping:
+			redraw()
 		if t >= 1.0 or held >= 0.0:
 			drawing_since = -1.0 if held < 0.0 else drawing_since
 
@@ -419,12 +427,28 @@ func set_in_windows() -> void:
 	var image := _glass_vp.get_texture().get_image()
 	pattern_vp.queue_free()
 	image.generate_mipmaps()
-	var tex := ImageTexture.create_from_image(image)
+	_window_glass(ImageTexture.create_from_image(image))
+	print("PL drafting: set %s at %.1f° (%s) in the windows" % [design["tiling"], design["angle"], design["palette"]])
+
+
+## The hall's east windows glazed with `tex`: the glass itself, and the pane every surface's
+## shader colours the sun by.
+func _window_glass(tex: Texture2D) -> void:
 	for m in _materials:
 		(m as ShaderMaterial).set_shader_parameter("pane_glass_%d" % _windows["pane"], tex)
 	if _windows["glass"]:
 		(_windows["glass"] as ShaderMaterial).set_shader_parameter("glass", tex)
-	print("PL drafting: set %s at %.1f° (%s) in the windows" % [design["tiling"], design["angle"], design["palette"]])
+
+
+## Glaze the east windows with one of the built glass designs (a manifest id), for tours
+## (pl-yd9): e.g. "hall-darb-i-imam-isfahan".
+func set_window_glass(id: String) -> void:
+	if _windows.is_empty() or not _assets_by_id.has(id):
+		push_warning("no window glass %s" % id)
+		return
+	var image := Image.load_from_file(_assets_dir + _assets_by_id[id]["path"])
+	image.generate_mipmaps()
+	_window_glass(ImageTexture.create_from_image(image))
 
 
 # --------------------------------------------------------------------------- drawing
@@ -466,7 +490,8 @@ func draw_pattern(ci: CanvasItem, size: Vector2, d: Dictionary, radius: float, t
 			if int(s["sides"]) == top:
 				r1 = float(s["circumradius"])
 	var k := radius / r1
-	var pen := {"k": k, "o": o, "diag": (size / 2.0).length()}
+	# rect: what can be seen, a little grown so wide bands and strap ends at the edge still draw
+	var pen := {"k": k, "o": o, "diag": (size / 2.0).length(), "rect": Rect2(Vector2.ZERO, size).grow(0.7 * k)}
 	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(data["lead"]))
 	if tiling == GIRIH:
 		_draw_strapwork(ci, _girih_work(), d, pen, tt)
@@ -486,6 +511,15 @@ static func _px(p: Vector2, pen: Dictionary) -> Vector2:
 	return Vector2(pen["o"].x + p.x * pen["k"], pen["o"].y - p.y * pen["k"])
 
 
+## Whether a tile (its vertices in pattern units) reaches into the drawing at all: the Darb-i
+## Imam has two thousand small tiles and the sheet shows only some, and every command costs.
+static func _seen(verts: Array, pen: Dictionary) -> bool:
+	var box := Rect2(_px(verts[0], pen), Vector2.ZERO)
+	for p in verts:
+		box = box.expand(_px(p, pen))
+	return box.intersects(pen["rect"], true)
+
+
 static func _far(p: Vector2, pen: Dictionary) -> float:
 	return minf(1.0, (p * pen["k"]).length() / pen["diag"])
 
@@ -503,6 +537,52 @@ static func _fill(ci: CanvasItem, pts: PackedVector2Array, c: Color, trusted := 
 	# thousands of pieces a frame while the Darb-i Imam is drawn.
 	if pts.size() >= 3 and (trusted or not Geometry2D.triangulate_polygon(pts).is_empty()):
 		ci.draw_colored_polygon(pts, c)
+
+
+## Fills gathered into one triangle array. Each draw_colored_polygon is its own GPU polygon,
+## made and freed every redraw; the Darb-i Imam's ~19 000 a frame grew Metal's wired memory by
+## gigabytes during the film render. Triangulations are cached on the piece (shapes never change).
+class Fills:
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+
+	func add(piece: Dictionary, poly: PackedVector2Array, c: Color) -> void:
+		if not piece.has("tri"):
+			piece["tri"] = Geometry2D.triangulate_polygon(poly) if poly.size() >= 3 else PackedInt32Array()
+		var tri: PackedInt32Array = piece["tri"]
+		if tri.is_empty():
+			return
+		var base := pts.size()
+		pts.append_array(poly)
+		for _i in poly.size():
+			cols.append(c)
+		for t in tri:
+			idx.append(base + t)
+
+	## A stroke as a quad (smoothed by the viewport's MSAA, not by Godot's per-line feather).
+	func line(a: Vector2, b: Vector2, c: Color, w: float, f := 1.0) -> void:
+		if f <= 0.0:
+			return
+		b = a + (b - a) * minf(f, 1.0)
+		var n := (b - a).orthogonal().normalized() * (w / 2.0)
+		var base := pts.size()
+		pts.append_array([a + n, b + n, b - n, a - n])
+		cols.append_array([c, c, c, c])
+		idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+
+	func disc(p: Vector2, r: float, c: Color) -> void:
+		var base := pts.size()
+		pts.append(p)
+		cols.append(c)
+		for i in 12:
+			pts.append(p + Vector2.from_angle(TAU * i / 12.0) * r)
+			cols.append(c)
+			idx.append_array([base, base + 1 + i, base + 1 + (i + 1) % 12])
+
+	func draw(ci: CanvasItem) -> void:
+		if not idx.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, pts, cols)
 
 
 static func _outline(ci: CanvasItem, pts: PackedVector2Array, c: Color, w: float) -> void:
@@ -607,43 +687,60 @@ func _draw_strapwork(ci: CanvasItem, g: Dictionary, d: Dictionary, pen: Dictiona
 	var k: float = pen["k"]
 	var pal: Array = data["palettes"][d["palette"]]
 	var far := []
+	var seen := []
 	for tile in g["tiles"]:
 		far.append(_far(_centroid(tile["vertices"]), pen))
+		seen.append(_seen(tile["vertices"], pen))
 	if tt < 1.0:
+		var under := Fills.new()
 		for i in g["tiles"].size():
+			if not seen[i]:
+				continue
 			var f := _stage(tt, 0.0, 0.25, far[i]) * (1.0 - _stage(tt, 0.55, 0.85, far[i]))
 			if f > 0.0:
-				_fill(ci, _poly_px(g["tiles"][i]["vertices"], pen), Color(Color(pal[int(g["slots"].get(g["tiles"][i]["kind"], 0))]), 0.35 * f))
+				var tile: Dictionary = g["tiles"][i]
+				under.add(tile, _poly_px(tile["vertices"], pen), Color(Color(pal[int(g["slots"].get(tile["kind"], 0))]), 0.35 * f))
+		under.draw(ci)
+	var fills := Fills.new()
 	for r in g["regions"]:
+		if not seen[r["tile"]]:
+			continue
 		var f := _stage(tt, 0.55, 0.85, far[r["tile"]])
 		if f > 0.0:
-			_fill(ci, _poly_px(r["polygon"], pen), _shade(pal[int(r["slot"])], float(r["jitter"]), f), g.get("trusted", false))
+			fills.add(r, _poly_px(r["polygon"], pen), _shade(pal[int(r["slot"])], float(r["jitter"]), f))
+	fills.draw(ci)
 	var lead := Color(data["lead"])
+	var straps := Fills.new()
 	for i in g["tiles"].size():
 		var s := _stage(tt, 0.25, 0.6, far[i])
 		var l := _stage(tt, 0.75, 1.0, far[i])
-		if s <= 0.0:
+		if s <= 0.0 or not seen[i]:
 			continue
 		for strap in g["tiles"][i]["straps"]:
 			var a := _px(strap[0], pen)
 			var b := _px(strap[1], pen)
 			if l < 1.0:
-				_part_line(ci, a, b, s, RAY, maxf(1.0, 0.03 * k))
+				straps.line(a, b, RAY, maxf(1.0, 0.03 * k), s)
 			if l > 0.0:
-				ci.draw_line(a, b, lead, 0.09 * k * l, true)
-				for p in [a, b]:
-					ci.draw_circle(p, 0.045 * k * l, lead)
+				straps.line(a, b, lead, 0.09 * k * l)
+				straps.disc(a, 0.045 * k * l, lead)
+				straps.disc(b, 0.045 * k * l, lead)
+	straps.draw(ci)
 	var edges := 1.0 - _clamp01((tt - 0.85) / 0.15) if tt < 1.0 else (1.0 if d["construction"] else 0.0)
 	if edges > 0.0:
 		var c := Color(PENCIL, edges)
+		var pencil := Fills.new()
 		for i in g["tiles"].size():
+			if not seen[i]:
+				continue
 			var v := _poly_px(g["tiles"][i]["vertices"], pen)
 			var e := _stage(tt, 0.0, 0.25, far[i]) if tt < 1.0 else 1.0
 			for j in v.size():
 				if tt >= 1.0:
 					ci.draw_dashed_line(v[j], v[(j + 1) % v.size()], c, maxf(1.0, 0.025 * k), 0.12 * k)
 				else:
-					_part_line(ci, v[j], v[(j + 1) % v.size()], e, c, maxf(1.0, 0.025 * k))
+					pencil.line(v[j], v[(j + 1) % v.size()], c, maxf(1.0, 0.025 * k), e)
+		pencil.draw(ci)
 
 
 func _caption_for(tiling: String) -> String:

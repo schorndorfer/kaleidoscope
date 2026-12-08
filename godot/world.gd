@@ -46,6 +46,8 @@ var args := {}
 var walker: Camera3D
 var aerial: Camera3D  # the bird's-eye view (V)
 var aloft := false
+var film: SubViewport  # --film_size: the frames drawn offscreen at the film's size
+var film_camera: Camera3D
 var drafting: Node3D  # the drafting table in the Glass Hall (E near it)
 var frames := 0
 var hour := 9.0
@@ -154,6 +156,22 @@ func _ready() -> void:
 	sound = Sound.new()
 	add_child(sound)
 	sound.setup(layout, assets, args.has("mute") or args.has("shot") or args.has("frames_dir"))
+	# --film_size WxH (with --frames_dir): frames drawn offscreen at that size (4K, say),
+	# beyond what a window on this screen can be; the same world, its camera following the
+	# shot's; supersampled as --quality high asks.
+	if args.has("film_size") and args.has("frames_dir"):
+		var wh: PackedStringArray = String(args["film_size"]).split("x")
+		film = SubViewport.new()
+		film.size = Vector2i(int(wh[0]), int(wh[1]))
+		film.world_3d = get_viewport().world_3d
+		film.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		film.scaling_3d_scale = get_viewport().scaling_3d_scale
+		film.msaa_3d = get_viewport().msaa_3d
+		film.screen_space_aa = get_viewport().screen_space_aa
+		film_camera = Camera3D.new()
+		film.add_child(film_camera)
+		film_camera.current = true
+		add_child(film)
 	if args.has("tour"):
 		tour = JSON.parse_string(FileAccess.get_file_as_string(args["tour"]))["shots"]
 		_start_shot(0)
@@ -178,7 +196,28 @@ func _process(delta: float) -> void:
 	if not tour.is_empty():
 		_play_tour(delta)
 		if args.has("frames_dir"):
+			# --from_frame N: play the tour up to frame N without drawing it (to finish a
+			# recording in parts, each a fresh process); --to_frame M: quit after frame M - 1.
+			var first := int(args.get("from_frame", "0"))
+			var warm := 4  # frames drawn (not saved) before the first, so nothing stale is kept
+			if drafting:
+				drafting.skipping = saved < first - warm  # keeps its time, draws nothing
+			if saved < first:
+				if film:
+					var drawing := saved >= first - warm
+					film.render_target_update_mode = SubViewport.UPDATE_ALWAYS if drawing else SubViewport.UPDATE_DISABLED
+					if drawing:
+						var cam: Camera3D = aerial if aloft else walker
+						film_camera.global_transform = cam.global_transform
+						film_camera.fov = cam.fov
+						RenderingServer.force_draw(false)
+				saved += 1
+				return
+			if film:
+				film.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 			_save_frame()
+			if args.has("to_frame") and saved >= int(args["to_frame"]):
+				get_tree().quit()
 		return
 	# Held keys sweep; P plays the day (from dawn again after dusk).
 	var held := 0.0
@@ -221,6 +260,7 @@ func _update_sun() -> void:
 	var h := int(floor(hour))
 	var m := int(round((hour - h) * 60.0)) % 60
 	label.text = caption + "%d:%02d · %s" % [h, m, _date(int(day))]
+	label.visible = not args.has("bare")  # --bare: no caption at all (the film, pl-yd9)
 	if not args.has("clean"):
 		if aloft:
 			label.text += "\n[ ] hour   , . date   P play   drag to turn   wheel/Q E zoom   WASD move   L roofs' light   V walk   M sound"
@@ -241,7 +281,8 @@ func _start_shot(i: int) -> void:
 	shot = i
 	shot_time = 0.0
 	var s: Dictionary = tour[i]
-	var view: Dictionary = views[s["view"]]
+	# A named view, or the shot's own eye and target (metres).
+	var view: Dictionary = {"eye": s["eye"], "target": s["target"], "name": s.get("name", "")} if s.has("eye") else views[s["view"]]
 	walker.look_from(Space._v3(view["eye"]), Space._v3(view["target"]))
 	walker._place()
 	hour = float(s["hour"])
@@ -249,6 +290,26 @@ func _start_shot(i: int) -> void:
 	caption = "%s   " % s.get("name", view["name"])
 	# Eyes adapting: each shot its own exposure.
 	env.tonemap_exposure = pow(2.0, float(s.get("exposure", args.get("exposure", "0"))))
+	# The film's shots (pl-yd9): the windows' glass, the drafting table drawing, the aerial.
+	if drafting:
+		drafting.quiet = true
+		if s.has("glass"):
+			drafting.set_window_glass(s["glass"])
+		if s.has("drafting"):  # [tiling, angle, palette]: the board draws it from nothing
+			var dr: Array = s["drafting"]
+			drafting.choose(dr[0], float(dr[1]), dr[2])
+			drafting.watch()
+	var air: Dictionary = s.get("aerial", {})
+	aerial.roof_shadows = bool(air.get("roof_shadows", false))  # the light as under the roofs
+	_set_aloft(not air.is_empty())
+	if not air.is_empty():
+		aerial.yaw = deg_to_rad(float(air.get("yaw", 40.0)))
+		aerial.pitch = deg_to_rad(float(air.get("pitch", 45.0)))
+		aerial.distance = float(air.get("distance", aerial.span * 1.1))
+		if air.has("centre"):
+			aerial.center = Space._v3(air["centre"])
+		aerial.set_process(false)  # the tour turns it, not the keys
+		aerial._place()
 	_update_sun()
 
 
@@ -262,6 +323,10 @@ func _play_tour(delta: float) -> void:
 		else:
 			get_tree().quit()
 		return
+	if aloft:  # an aerial shot: turning round the centre, and coming nearer or going further
+		aerial.yaw += deg_to_rad(float(s.get("pan", 0.0))) * delta
+		aerial.distance *= pow(2.0, float(s.get("zoom", 0.0)) * delta)
+		aerial._place()
 	walker.yaw += deg_to_rad(float(s.get("pan", 0.0))) * delta
 	walker.pitch += deg_to_rad(float(s.get("tilt", 0.0))) * delta
 	walker.walk(float(s.get("walk", 0.0)), 0.0, delta)
@@ -272,8 +337,13 @@ func _play_tour(delta: float) -> void:
 
 # Draw this frame now (whether or not the window can be seen) and save it as the next PNG.
 func _save_frame() -> void:
+	if film:  # the film's own frame, whatever the window's size: its camera follows the shot's
+		var cam: Camera3D = aerial if aloft else walker
+		film_camera.global_transform = cam.global_transform
+		film_camera.fov = cam.fov
+		film_camera.near = cam.near
 	RenderingServer.force_draw(false)
-	var image := get_viewport().get_texture().get_image()
+	var image := (film.get_texture() if film else get_viewport().get_texture()).get_image()
 	image.save_png(args["frames_dir"].path_join("frame%06d.png" % saved))
 	saved += 1
 

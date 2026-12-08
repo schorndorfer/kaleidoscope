@@ -86,3 +86,27 @@ def test_the_build_writes_the_modes_and_the_voices(tmp_path):
     assert set(modes["modes"]) == set(dastgah.MODES) and "ours" in modes["status"]
     voices = {a["params"]["instrument"] for a in music if "params" in a}
     assert voices == set(dastgah.INSTRUMENTS)
+
+
+def test_the_daf_sounds_its_skin_and_rings():
+    """The frame drum (pl-yd9): a centre stroke's energy at the skin's lowest mode (settling
+    a little below its tuning), a rim stroke brighter and shorter, the rings above 2 kHz."""
+    from persian_light.core.music import SAMPLE_RATE, drum
+    from persian_light.persia.dastgah import DAF
+
+    dum = drum(1.5, DAF, "dum", 1)
+    tak = drum(1.5, DAF, "tak", 1)
+    assert np.isfinite(dum).all() and np.abs(dum).max() == pytest.approx(1.0)
+    spec = np.abs(np.fft.rfft(dum))
+    freqs = np.fft.rfftfreq(dum.size, 1 / SAMPLE_RATE)
+    peak = freqs[np.argmax(spec * (freqs < 500))]
+    assert DAF.fundamental * (1 - DAF.glide) - 3 <= peak <= DAF.fundamental + 1
+
+    def centroid(x):
+        s = np.abs(np.fft.rfft(x))
+        return (s * freqs).sum() / s.sum()
+
+    assert centroid(tak) > centroid(dum)
+    tail = slice(int(0.6 * SAMPLE_RATE), None)
+    assert np.abs(tak[tail]).max() < np.abs(dum[tail]).max()  # the rim stroke dies sooner
+    assert (spec * (freqs > 2000)).sum() > 0.01 * spec.sum()  # the rings
