@@ -760,3 +760,11 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 - **The first playable's puzzle** is carried field by field (`engine_puzzle_json`): the arch and shards' wall points x → −x, floor points z → −z, a shard's turn back into the arch −(angle + π), the inscription's u → −Ru so it reads. Its glass images are mirrored left to right and the floor's shards top to bottom, so every pixel stands where the reflection puts it.
 - **The renderers' own sums** negate z: the sun (Godot, web, Blender, Unreal), the stars' horizon basis (now a rotation, determinant +1), and so the moon; the wind goes out in the new axes (`weather.engine_wind`). The tours' cameras are reflected and their pans turn the other way.
 - **Bakes** were re-made from the reflected space (they are local, not committed).
+
+## Public, as Kaleidoscope
+9 Dec 2026, the owner's decision. The repository is public, partial work and all, under a new name, **kaleidoscope** (github.com/schorndorfer/kaleidoscope): the game's instrument, and a name that isn't tied to its first world. The Python package and CLI keep `persian_light` / `persian-light`.
+- **Licences, by kind of work** (README, "License"): Apache-2.0 for the engine-independent code; PolyForm Noncommercial 1.0.0 for each world's own code (`src/persian_light/persia/`), so the world can't be regenerated and sold; CC BY-NC 4.0 for content and every generated asset. Third-party material keeps its own terms (`NOTICE`).
+- **History rewritten before publishing:** every commit's author and committer now use GitHub's private address, and old `pyproject.toml` versions no longer carry an email (`git filter-repo --mailmap` and `--replace-text`). The old repository, `persian-light`, keeps the original history, its pull requests and the beads data, and is private.
+- **Beads stays private.** Its Dolt database records every change's author email, so `refs/dolt/data` was not pushed here and `.beads/config.yaml` syncs to the private `persian-light` repository.
+- **The notebook and viewer are on GitHub Pages** (https://schorndorfer.github.io/kaleidoscope/), published by hand from Actions (`.github/workflows/pages.yml`).
+- **Acknowledged openly:** the README says the project is built with AI coding agents and invites corrections from people who know Persian architecture, music and poetry.
