@@ -31,9 +31,11 @@ import {
   time,
   uniform,
   vec2,
+  vec3,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { GlassLight } from './glassLight';
+import type { Ripples } from './ripples';
 
 export interface ReflectiveOptions {
   /** Height of the plane, m. */
@@ -46,6 +48,8 @@ export interface ReflectiveOptions {
   blur?: number;
   /** How far ripples shift the reflection, as a fraction of the screen; 0 for none. */
   ripple?: number;
+  /** The water's ripples (ripples.ts): they tilt its surface, instead of `ripple`'s waves. */
+  ripples?: Ripples;
 }
 
 export class ReflectiveSurface {
@@ -56,7 +60,7 @@ export class ReflectiveSurface {
   readonly blur: THREE.UniformNode<'float', number>;
 
   constructor(light: GlassLight, albedo: THREE.Color, options: ReflectiveOptions = {}) {
-    const { height = 0, resolutionScale = 0.5, f0 = 0.05, blur = 1, ripple = 0 } = options;
+    const { height = 0, resolutionScale = 0.5, f0 = 0.05, blur = 1, ripple = 0, ripples } = options;
     this.f0 = uniform(f0);
     this.blur = uniform(blur);
 
@@ -64,7 +68,14 @@ export class ReflectiveSurface {
     // light shafts render the scene through their own pass).
     const reflection = reflector({ resolutionScale, generateMipmaps: blur > 0, bounces: false });
     if (blur > 0) reflection.levelNode = this.blur;
-    if (ripple > 0) {
+    let normal: Node<'vec3'> = normalWorld;
+    if (ripples) {
+      // The surface's slope shifts the reflection (a tilted mirror looks elsewhere) and tilts
+      // the normal the Fresnel is taken from, as Godot's water does.
+      const g = ripples.slope;
+      reflection.uvNode = (reflection.uvNode as Node<'vec2'>).add(g.mul(vec2(0.25, -0.25)));
+      normal = vec3(g.x.negate(), 1, g.y.negate()).normalize();
+    } else if (ripple > 0) {
       // Two crossing wave trains in world space (so they don't swim with the camera).
       const p = positionWorld.xz;
       const t = time;
@@ -79,7 +90,7 @@ export class ReflectiveSurface {
     this.target.position.y = height;
 
     const view = cameraPosition.sub(positionWorld).normalize();
-    const cos = max(dot(normalWorld, view), 0);
+    const cos = max(dot(normal, view), 0);
     const fresnel = this.f0.add(float(1).sub(this.f0).mul(pow(float(1).sub(cos), 5)));
 
     this.material = new THREE.MeshBasicNodeMaterial();

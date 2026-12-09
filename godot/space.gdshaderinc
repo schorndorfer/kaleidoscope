@@ -21,6 +21,37 @@ uniform bool alpha_cut = false; // a glTF MASK material (a carpet's fringe): cut
 uniform bool use_texture = false;
 uniform bool use_vertex_color = false;
 uniform float roughness = 0.9; // matte, but water and polished floors (space.gd) reflect
+// The water's mirror (water.gd): a camera reflected under the water plane renders the scene
+// into mirror_tex; the water shows it where it lies on that plane, projecting each point
+// through mirror_vp. While that camera draws (its cull mask carries MIRROR_LAYER), everything
+// at or below the plane is cut away, as if the water were a window onto the reflected world.
+uniform bool is_water = false;
+uniform float mirror_clip = -1.0e6; // the mirrored plane's height (world y)
+uniform sampler2D mirror_tex : filter_linear, repeat_disable;
+uniform mat4 mirror_vp;
+const uint MIRROR_LAYER = 1u << 19u;
+// Ripples (pl-s92.2), as the web's (web/src/ripples.ts): a breeze, and up to eight rings
+// (x, z, start time on water_time's clock) spreading from where something fell in.
+uniform vec3 ripples[8];
+uniform float water_time = 0.0;
+
+// The water's slope (dh/dx, dh/dz) at p (world x, z) at time t.
+vec2 water_slope(vec2 p, float t) {
+	float a = p.x * 2.3 + p.y * 0.7 + t * 1.1;
+	float b = p.y * 3.7 - t * 1.6;
+	vec2 g = vec2(cos(a) * 2.3, cos(a) * 0.7 + cos(b) * 3.7) * 0.004;
+	for (int i = 0; i < 8; i++) {
+		float age = t - ripples[i].z;
+		if (age < 0.0 || age > 8.0) continue;
+		vec2 d = p - ripples[i].xy;
+		float r = length(d) + 1e-4;
+		float x = r - age * 0.45; // RING_SPEED
+		float w = 0.08 + 0.06 * age;
+		float envelope = exp(-x * x / (w * w)) * exp(-0.5 * age) / sqrt(1.0 + 4.0 * r);
+		g += d / r * envelope * cos(x * TAU / 0.14) * 0.35; // RING_WAVELENGTH
+	}
+	return g;
+}
 // Grime where light reaches least (the baked light is low: corners, the backs of niches,
 // under vaults) and a faint band along the foot of a wall.
 uniform float grime = 0.18; // the most it darkens a surface
@@ -147,6 +178,9 @@ vec3 indirect(vec3 P, vec3 N) {
 }
 
 void fragment() {
+	if ((CAMERA_VISIBLE_LAYERS & MIRROR_LAYER) != 0u && world_pos.y < mirror_clip + 0.005) {
+		discard;
+	}
 	vec4 a = albedo_color;
 	if (use_texture) a *= texture(albedo_texture, UV);
 	// Vertex colours (columns, muqarnas, trees): glTF's are linear and Godot's importer keeps
@@ -225,6 +259,19 @@ void fragment() {
 	float rough = smoothstep(0.3, 0.6, roughness);
 	vec3 sheen = (outside ? sky(R) : indirect(world_pos, R)) * fresnel * rough;
 	EMISSION = a.rgb * bounce * (1.0 - fresnel * rough) + sheen;
+	if (is_water && abs(world_pos.y - mirror_clip) < 0.02) {
+		// The mirror: Schlick's Fresnel for water (f0 0.02), what it doesn't reflect lit as
+		// before. Rough to SSR, which the mirror replaces.
+		// The ripples tilt the surface: it looks elsewhere in the mirror, and its Fresnel turns.
+		vec2 g = water_slope(world_pos.xz, water_time);
+		vec3 Nw = normalize(vec3(-g.x, 1.0, -g.y));
+		vec4 c = mirror_vp * vec4(world_pos, 1.0);
+		vec2 uv = vec2(0.5 + 0.5 * c.x / c.w, 0.5 - 0.5 * c.y / c.w) + g * vec2(0.25, -0.25);
+		float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(Nw, V), 0.0, 1.0), 5.0);
+		ROUGHNESS = 1.0;
+		ALBEDO = a.rgb * (1.0 - F);
+		EMISSION = a.rgb * bounce * (1.0 - F) + F * texture(mirror_tex, uv).rgb;
+	}
 }
 
 void light() {

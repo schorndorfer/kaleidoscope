@@ -203,6 +203,7 @@ static func light_through_glass(
 				sm.set_shader_parameter("pile_sheen", CARPET_SHEEN)  # the pile leans along +z
 			if mat.resource_name == "water":
 				sm.set_shader_parameter("roughness", WATER_ROUGHNESS)
+				sm.set_shader_parameter("is_water", true)
 			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):
 				sm.set_shader_parameter("roughness", POLISHED_ROUGHNESS)
 			for k in params:

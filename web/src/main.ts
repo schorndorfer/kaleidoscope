@@ -55,6 +55,7 @@ import { DustMotes } from './dust';
 import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
 import { Flock } from './birds';
+import { Ripples } from './ripples';
 import { Walker } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
 import './style.css';
@@ -350,11 +351,13 @@ const floor =
 // Still water: a mirror, but for slow ripples. One reflection plane serves all the pools at
 // one water level (the court's, the hammam's).
 const waters = new Map<number, ReflectiveSurface>();
+const ripples = new Ripples(); // the breeze, and rings where things fall in (ripples.ts)
+(window as unknown as { __ripples: Ripples }).__ripples = ripples;
 function waterAt(height: number): THREE.Material {
   if (!reflect) return glassLight.material(WATER);
   let surface = waters.get(height);
   if (!surface) {
-    surface = new ReflectiveSurface(glassLight, WATER, { height, resolutionScale, f0: 0.02, blur: 0, ripple: 0.0015 });
+    surface = new ReflectiveSurface(glassLight, WATER, { height, resolutionScale, f0: 0.02, blur: 0, ripples });
     waters.set(height, surface);
     scene.add(surface.target);
   }
@@ -1064,6 +1067,7 @@ renderer.setAnimationLoop((now) => {
   }
   walker.update(dt);
   flock?.update(timer.getElapsed());
+  ripples.update(timer.getElapsed());
   glassLight.eyeZone.value = glassLight.zoneAt(camera.position.x, camera.position.z);
   puzzle?.frame(camera, sunDir, glassLight.strength.value);
   drafting?.frame(camera);

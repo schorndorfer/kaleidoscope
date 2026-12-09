@@ -65,6 +65,7 @@ var shot_time := 0.0
 var caption := ""  # the place, before the time
 var saved := 0  # --frames: frames written
 var sound: Node  # the sources and footsteps (sound.gd)
+var mirror: WaterMirror  # the water's mirror and ripples (water.gd)
 var env: Environment
 var zones := []  # each room's box on the ground and its daylight factor: [x0, x1, z0, z1, daylight]
 var adapt := false
@@ -175,6 +176,15 @@ func _ready() -> void:
 		film.add_child(film_camera)
 		film_camera.current = true
 		add_child(film)
+	# The water's mirror (water.gd): --nomirror leaves the water to SSR, as before.
+	if not args.has("nomirror"):
+		mirror = WaterMirror.new()
+		add_child(mirror)
+		if mirror.setup(layout, lit, env, float(args.get("mirror_scale", "0.5"))):
+			mirror.film_camera = film_camera
+		else:
+			mirror.queue_free()
+			mirror = null
 	if args.has("tour"):
 		tour = JSON.parse_string(FileAccess.get_file_as_string(args["tour"]))["shots"]
 		_start_shot(0)
@@ -332,6 +342,11 @@ func _play_tour(delta: float) -> void:
 		aerial._place()
 	walker.yaw += deg_to_rad(float(s.get("pan", 0.0))) * delta
 	walker.pitch += deg_to_rad(float(s.get("tilt", 0.0))) * delta
+	# Rings on the water at given moments of the shot: "drops": [[x, z, seconds], ...].
+	if mirror:
+		for d in s.get("drops", []):
+			if shot_time - delta < float(d[2]) and float(d[2]) <= shot_time:
+				mirror.drop(float(d[0]), float(d[1]))
 	walker.walk(float(s.get("walk", 0.0)), 0.0, delta)
 	walker._place()
 	hour += float(s.get("hours", 0.0)) / float(s["seconds"]) * delta
