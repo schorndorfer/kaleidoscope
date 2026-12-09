@@ -691,6 +691,20 @@ It is one lathed skin with its radius carved, so it stays closed and outward-fac
 
 The Glass Hall's bounce light was re-baked for the orosi and the brick walls (pl-51j.5). The hall's indirect light is now 4–11% dimmer, depending on the moment; the other rooms differ by about sampling noise. The bakes are generated files and are not committed.
 
+## 2026-12-07 — Engine: Godot on the Mac now; the most beautiful game possible long-term
+- **Decision:** Godot 4 on the MacBook Pro (M5 Max) for the game phase. This settles the engine question the fidelity spike left open, and corrects the reason given above for ruling Unreal out of the films (see the engine review below). The web build stays the version shared with friends and family.
+- **Long-term goal:** the most beautiful game possible. Godot is the tool for now, not the ceiling; the work is organised so a later move to whatever renders best then costs as little as possible.
+- **Rules that keep that path open:**
+  - The Python core stays engine-independent: geometry, layouts, glass designs, sun maths, acoustics and light data export to glTF and JSON, and nothing exists only inside an engine's editor.
+  - Cycles is the ground truth. A fixed set of reference views (e.g. Glass view 8:00 on 21 June, vestibule at dusk, dome chamber at noon) is rendered in Cycles and in each real-time renderer, so any engine can be scored the same way.
+  - Signature effects are owned in code: the coloured sun-through-glass trace, building and column occlusion, and baked bounce probes port from the web to Godot and beyond, rather than depending on an engine feature.
+  - Beauty comes mostly from art direction and materials (marble wear, glaze variation, dust in the air, the palette of Shiraz glass); generated materials upgrade every surface at once.
+  - Defer new hardware until Persia is ready for a final-quality build; then reassess (a top NVIDIA card on Windows, or Apple GPUs if Epic's Mac ray tracing has matured).
+- **Engine review (researched 2026-12-07):**
+  - *Unreal 5:* best general realism (Lumen, Nanite, MegaLights, Substrate). **Correction to the fidelity spike:** Epic's "Using Colored Translucent Shadows" page lists Lumen GI and hardware ray tracing as *not* supporting translucent coloured shadows; only CPU/GPU Lightmass (static lights) and the Path Tracer (Thin Translucent shading model) do. So a ray-tracing GPU would not give Unreal the moving coloured sun through glass in real time. **Second correction:** Windows isn't strictly required for Unreal's hardware ray tracing: Epic's macOS requirements list hardware-ray-traced Lumen and MegaLights as Experimental on Apple Silicon M2+. The spike's `raytracing=0` was on an M2 Pro; the M5 Max has ray-tracing hardware and is worth a re-test with `r.RayTracing=1` if Unreal is reconsidered. Windows/DX12 remains Unreal's most mature path (NVIDIA GPUs, PC VR).
+  - *Unity HDRP:* has ray-traced coloured shadows for directional lights (Color Shadow, with Thin/Box/Sphere refraction), the stained-glass effect built in, but HDRP ray tracing needs Windows/DX12 (Metal support only "explored" on Unity's roadmap), and Unity's 2026 render-pipeline strategy plans no new HDRP features (focus on URP). Not chosen.
+  - *Godot 4:* weaker built-in realism than Unreal, but runs well on the Mac, text scenes, GDScript, and our own glass trace and baked probes port directly. Its strength in shipped games is art direction and atmosphere (Road to Vostok, Buckshot Roulette for 3D light and mood).
+
 ## The hub's night sky (pl-gdo.3)
 
 9 Dec 2026. The hub's sky is the real one, per the owner's decision above. Its pieces:

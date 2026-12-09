@@ -1,0 +1,128 @@
+# Making worlds without the owner in the room
+
+*Draft, 8 Dec 2026. How a new world goes from a vague idea to a finished world built to [`standard.md`](standard.md), mostly without the owner supervising, in a way that leaves room for surprise. Persia was built the other way: owner present, deciding as it went. This is the process for every world after it.*
+
+## What it's for
+The owner wants to **discover** new worlds, not specify them. A seed can be a few vague lines ("the Emerald City, from the book"); he'll know what he likes when he sees it, and part of the point is being surprised. So the process has two jobs that pull against each other:
+
+- **Hold the quality.** Everything Persia established (light that performs, generated geometry, sound from the architecture, sources, budgets) holds for every world. That's [`standard.md`](standard.md), and the agents are held to it without the owner checking.
+- **Protect the surprise.** The owner sees as little as possible before he walks the world, and what he does see is chosen so it opens possibilities rather than settling them.
+
+The trick is to separate the two: **the standard fixes how good a world is, never what it is.** Content is the agents' to invent; quality is checked by machines and by a critic; the owner spends his attention only where taste is the only judge.
+
+## The shape: open, choose, build, walk, learn
+
+```
+ seed ─► excavate ─► diverge ─► [owner chooses by looking] ─► sketch ─► [owner looks once]
+                                                                          │
+ taste.md ◄── reflect ◄── [owner walks it cold] ◄── build to the standard ◄┘
+    └────────────────────────────── read by every later excavation ───────┘
+```
+
+Two short looks before the world exists and one long walk after. Everything else runs without him.
+
+### 0. Seed (owner, minutes)
+A brief from [`brief-template.md`](brief-template.md). Only the seed itself is required; it can be one line. Optional: things he wants, things he doesn't, which sources are allowed, and the **surprise dial** (how much the agents hold back from him; default *high*).
+
+### 1. Excavate (agents, no owner)
+Read the primary sources properly, the way the Persian work read Lu and Steinhardt or Nasir al-Mulk's descriptions, and look for what is **surprising in the source itself**. Most of a world's best ideas are already in its source and forgotten (Persia: the girih are nearly quasicrystalline; the Darb-i Imam's subdivision is in a 1453 wall). Outputs, all sealed from the owner:
+
+- **A source digest**, with every claim marked Sourced, General or Ours, as in `references.md`, and a rights note for each source.
+- **At least eight candidate generative ideas.** A generative idea is a rule that can make a world, the way Hankin's polygons-in-contact make glass, tile and lamp shades. One must be **the obvious interpretation, labelled as such** (for the Emerald City: "make everything green"). It may be chosen, but only on purpose.
+- **The world's light**: where on Earth (or what invented sky) its sun moves through, and which hours and seasons could make each kind of space perform.
+- **Its sound**: what its rooms are made of, and whether it has a musical grammar (scales, instruments, meter) with sources.
+
+### 2. Diverge (agents)
+From the candidates, build **three proposals**, deliberately spread out:
+
+- **Faithful**: the source taken seriously and made real.
+- **Oblique**: one forgotten detail of the source made into the whole world's rule.
+- **Strange**: the seed crossed with a **lens** drawn at random.
+
+**Lenses** are the generative part of the creative process itself: a deck of prompts, each a different way into a world. They cover:
+- a phenomenon of light: caustics, polarisation, thin-film colour, camera obscura, total internal reflection, moonlight
+- a mathematical structure: a symmetry group, a tiling, a fractal, a projection
+- a craft: glassblowing, marquetry, enamel, weaving, bookbinding, lacquer
+- a material
+- a weather or a season
+- a kind of sound: echo, drone, bells, water
+- a scale: the world at the size of a jewel box, or of a valley
+
+The deck lives in `docs/worlds/lenses.md`, grows over time, and the draw is seeded and logged. Like the Book's addresses, the space of ideas becomes something you can walk and return to: proposal `emerald-city/v1/lens:caustics+marquetry` can be rebuilt or varied.
+
+Each proposal reaches the owner as **the back of a book, not the book**:
+- a title
+- one sentence
+- **one frame**: a single grey-box space with its real light, path-traced in Cycles from the reference-view set
+
+Everything else about it stays sealed.
+
+### 3. Choose by looking (owner, minutes)
+He picks one, combines two ("the light of this one, the place of that one"), or rejects all three, which sends the agents back to diverge with new draws and his note. Nothing is asked of him in words he'd have to work out in advance. Every reaction, including rejections, goes to `taste.md`.
+
+### 4. Sketch (agents, then one look)
+The chosen proposal is built as **one space** in grey-box with its light, sound and generative rule working, plus one hero frame and ten seconds of film. The owner sees the frame and the clip, nothing else. This is the last point where a wrong direction is cheap to fix. After it, a no costs days instead of hours.
+
+### 5. Build to the standard (agents, days to weeks)
+The world is built in milestones, as Persia was: grammar, spaces, light, sound, puzzles, the hub's lamp shade. Each milestone has:
+- its own beads and branch
+- every automated gate in the standard
+- a **critic's pass**
+
+**The critic** is a separate agent that hasn't seen the work being made. It scores the hero frames against the rubric in `standard.md` and against Persia's best frames, and files beads for what fails. The builder never grades itself.
+
+The owner hears nothing during the build except a spoiler-free line at each milestone ("Milestone 3 of 6: the light is in; all gates green"). The exceptions are decisions that are his:
+- **rights**: a source whose licence is unclear
+- **cultural care**: anything an expert should see before it's shown
+- **anything irreversible**
+- **a quality failure** the agents can't fix in three tries
+
+### 6. Walk it cold (owner, hours)
+He enters through the hub's lamp, as a player would, with the design notes sealed. Two files are written during the build and kept for after:
+- **The ledger**: every secret, rare detail, rule and intended moment, with where and when to find it. He opens it after he has walked.
+- **The field notebook**: his reactions as he goes, spoken or typed, timestamped. That's the raw material for the next step.
+
+### 7. Reflect (owner and agents)
+He reads the ledger. What he found, what he missed, what delighted him and what fell flat becomes:
+- **revision beads** for this world
+- **lines in `taste.md`**, the record of his judgement that every later excavation reads
+
+Over many worlds, `taste.md` is how the process learns what "I'll know it when I see it" means, without him having to say it in advance.
+
+## Rules that protect the surprise
+- **Spoiler discipline.** Agents' messages to the owner describe progress, not content, unless he asks. Checkpoint material is chosen to show possibility (one frame, one sentence), not detail.
+- **The obvious is named, not banned.** Every excavation lists the obvious interpretation; it can win, but never by default.
+- **One deliberate break per world.** Each world breaks one *default* in the standard, on purpose and for a reason, recorded in the ledger. Never an *invariant*.
+- **Ideas the owner has already heard don't count as surprises.** If a candidate was discussed in conversation, the brief lists it as *already seen*; it can still be used, but not as the world's reveal.
+- **Seeded, logged and reproducible.** Lens draws, proposal seeds and generator seeds are recorded, so any version of any world can be rebuilt and compared.
+
+## Roles
+Each is an agent session with its own instructions; one person, or one agent at a time, can play several, except the critic.
+
+| Role | Does | Sees |
+|---|---|---|
+| Researcher | Excavation: sources, digest, rights, candidates | Everything |
+| Architect | Proposals, the world's grammar in `src/persian_light/<world>/` | Everything |
+| Builder | Spaces, light, sound, puzzles, renderers | Everything |
+| Critic | Scores frames and films against the rubric; files beads | Only the outputs, the standard and Persia's exemplars |
+| Keeper | Ledger, `taste.md`, the owner's checkpoint messages | Everything; speaks to the owner |
+
+## Running it
+- Briefs live in `docs/worlds/briefs/<world>.md`; each world's working files in `docs/worlds/<world>/`. Sealed files go in `docs/worlds/<world>/sealed/`, which the owner agrees not to open until after the walk. It's a promise, not a lock.
+- Work is tracked in beads, one epic per world. Each milestone is a branch, merged after its gates and critic pass. The owner merges, or delegates merging explicitly.
+- Long runs happen in Claude Code sessions, started by hand or on a schedule. The keeper's checkpoint messages reach the owner wherever he reads them (Slack or email).
+
+## Before trusting it with a world: a dry run
+The plan's scope rule (no second world before Persia passed Phase 1) is met, but Persia is far from finished, and a whole world built by an untested process would be expensive to throw away. The first test is therefore **a single room**, not a world. Take the Emerald City brief through stages 1–4 only:
+- excavate
+- three proposals, three frames
+- the owner picks one
+- one sketched space
+
+Then compare it with what the owner would have made himself. The gaps show where `standard.md` is missing a rule, and that's the real output of the dry run.
+
+## Open questions
+- How much of the standard is Persia's taste rather than the game's? The dry run will show which defaults are really invariants and which are just Persian.
+- Should the lens deck be curated by the owner, grown by the agents, or both?
+- Can the critic be trusted on beauty at all? Calibrate it first: have it score Persia's films, then compare its ranking with the owner's.
+- How sealed is sealed? Some owners would rather see more and be surprised less. The surprise dial is per world; see whether one setting suits every world.
