@@ -13,11 +13,13 @@ def test_a_tree_fits_the_crown_the_light_trace_uses(spec):
     it: none far outside (unshadowed leaves), the crown as wide and as tall as it says."""
     m = tree_mesh(spec)
     parts = np.array(m.face_parts)
-    v = m.vertices[np.unique(m.faces[np.isin(parts, ["crown", "leaves", "fruit", "branches"])])]
+    head = ["crown", "leaves", "fruit", "branches", "fronds"]
+    v = m.vertices[np.unique(m.faces[np.isin(parts, head)])]
     r = np.hypot(v[:, 0], v[:, 1]) / spec.crown_radius
     y = (v[:, 2] - spec.crown_y) / spec.crown_half_height
     e = np.sqrt(r**2 + y**2)  # 1 on the ellipsoid
-    assert e.max() < 1.25
+    # A palm's arching fronds are no ellipsoid: a looser fit, its shade being light anyway.
+    assert e.max() < (1.32 if spec.kind == "palm" else 1.25)
     assert np.percentile(r, 99.5) > 0.9  # as wide as the ellipsoid says
     assert y.max() == pytest.approx(1.0, abs=0.2)
     assert y.min() == pytest.approx(-1.0, abs=0.3)
@@ -33,26 +35,43 @@ def test_a_trees_solid_parts_face_outward(spec):
     normal = np.cross(b - a, c - a)
     area = np.linalg.norm(normal, axis=1)
     out = (a + b + c) / 3
+    # From the trunk's axis, which leans: its foot set off, its top on the crown's centre.
+    trunk = m.vertices[np.unique(m.faces[np.array(m.face_parts) == "trunk"])]
+    foot = trunk[trunk[:, 2] < 1e-6, :2].mean(0)
+    in_trunk = np.array(m.face_parts)[solid] == "trunk"
+    out[in_trunk, :2] -= np.outer(1 - out[in_trunk, 2] / spec.trunk_height, foot)
     out[:, 2] = 0
     big = area > area.max() * 1e-3  # skip the slivers at the crown's points
     assert (np.einsum("ij,ij->i", normal[big], out[big]) > 0).mean() > 0.97
 
 
 @pytest.mark.parametrize("spec", ALL_TREES)
-def test_a_crown_is_leaves_and_an_orange_tree_bears_fruit(spec):
+def test_a_crown_is_leaves_and_a_fruit_tree_bears_fruit(spec):
     m = tree_mesh(spec)
     parts = np.array(m.face_parts)
     assert (parts == "leaves").sum() >= 2 * 3000  # thousands of leaves, two triangles each
-    if spec.kind == "orange":
-        assert (parts == "fruit").sum() >= 30 * 32 and (parts == "branches").any()
+    fruit = {"orange": 30, "pomegranate": 15, "palm": 40}.get(spec.kind, 0)
+    assert (parts == "fruit").sum() >= fruit * 32
+    if spec.kind in ("orange", "pomegranate"):
+        assert (parts == "branches").any()
+    if spec.kind == "palm":
+        assert (parts == "fronds").any()
     assert len(m.faces) < 20_000  # instanced per variant, but still a budget for the web
 
 
-def test_the_court_has_cypresses_and_orange_trees_in_its_beds():
+def test_the_court_has_cypresses_fruit_trees_and_palms():
     layout = courtyard()
     kinds = [t.kind for t in layout.trees]
-    assert kinds.count("cypress") == 8 and kinds.count("orange") == 8
+    assert kinds.count("cypress") == 8 and kinds.count("orange") == 4
+    assert kinds.count("pomegranate") == 4 and kinds.count("palm") == 4
     for t in layout.trees:
+        if t.kind == "palm":  # in the paving by the pool, clear of its rim
+            assert not any(b.footprint.contains(Point(t.center)) for b in layout.beds)
+            rim = layout.pools[0].footprint
+            assert rim.distance(Point(t.center)) == pytest.approx(1.0, abs=0.01)
+            continue
+        if t.kind == "pomegranate":  # the fruit tree nearer the cross path
+            assert abs(t.center[1]) < 8
         bed = next(b for b in layout.beds if b.footprint.contains(Point(t.center)))
         # The crown stands clear of the kerb's edge at the bed's ends (the cypresses).
         assert bed.footprint.contains(Point(t.center).buffer(t.trunk_radius * 2))
@@ -82,9 +101,10 @@ def test_neighbouring_trees_differ_and_each_crown_matches_its_variant():
     layout = courtyard()
     by_asset = {spec.asset: spec for spec in ALL_TREES}
     trees = layout.trees
+    beds = [t for t in trees if t.kind != "palm"]
     for a, b in zip(
-        trees[::2], trees[1::2], strict=True
-    ):  # each bed's two cypresses, then its two oranges
+        beds[::2], beds[1::2], strict=True
+    ):  # each bed's two cypresses, then its two fruit trees
         assert a.asset != b.asset
     for t in trees:
         spec = by_asset[t.asset]

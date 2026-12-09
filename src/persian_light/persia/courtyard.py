@@ -26,11 +26,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from persian_light.core.bays import arch_rise
-from persian_light.core.layout import GardenBed, Layout, Pool, Room, View
+from persian_light.core.layout import GardenBed, Layout, Pool, Room, Tree, View
 from persian_light.persia.garden import PLANTING_ASSET
 from persian_light.persia.palettes import hex_to_rgb
 from persian_light.persia.tiles import TileDesign, render_tile
-from persian_light.persia.trees import bed_trees
+from persian_light.persia.trees import PALMS, VARIANTS, bed_trees, tree_at
 
 # The courtyard's plan: east of the Glass Hall, sharing its glass wall.
 COURT_X0 = 6.5
@@ -73,6 +73,17 @@ def courtyard_beds(asset: str = COURT_BED_ASSET) -> tuple[GardenBed, ...]:
     return tuple(beds)
 
 
+def pool_palms() -> tuple[Tree, ...]:
+    """Four date palms in the paving by the pool's corners, a metre out from its rim, as palms
+    and sour oranges stand before the pool at Shiraz's Narenjestan-e Qavam."""
+    rim_x0, rim_z0, rim_x1, rim_z1 = POOL.footprint.bounds
+    out = []
+    for z in (rim_z0 + 1.0, rim_z1 - 1.0):
+        for x in (rim_x0 - 1.0, rim_x1 + 1.0):
+            out.append(tree_at(PALMS[len(out) % VARIANTS], (round(x, 4), round(z, 4))))
+    return tuple(out)
+
+
 def courtyard() -> Layout:
     half = COURT_LENGTH / 2
     floor = ((COURT_X0, -half), (COURT_X1, -half), (COURT_X1, half), (COURT_X0, half))
@@ -92,7 +103,7 @@ def courtyard() -> Layout:
         rooms=(room,),
         pools=(POOL,),
         beds=(beds := courtyard_beds()),
-        trees=bed_trees(beds),
+        trees=(*bed_trees(beds), *pool_palms()),
         views=(
             View("pool", "Pool", (cx, 1.6, -half + 2.0), (cx, 1.0, 8.0)),
             View("garden", "Garden", (COURT_X1 - 1.2, 1.6, half - 1.2), (cx - 2.0, 0.6, 0.0)),
