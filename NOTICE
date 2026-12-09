@@ -1,0 +1,30 @@
+Persian Light
+Copyright 2026 Will Thompson
+
+This repository is under three licenses; see "License" in README.md:
+- Apache License 2.0 (LICENSE): the engine-independent code.
+- PolyForm Noncommercial 1.0.0 (src/persian_light/persia/LICENSE.md): the Persian world's code.
+- CC BY-NC 4.0 (LICENSES/CC-BY-NC-4.0.txt): documents, notebooks, music, films and every
+  generated asset (textures, meshes, audio, renders).
+
+Third-party material, under its own terms:
+
+- godot/fonts/NotoNastaliqUrdu-Regular.ttf
+  Noto Nastaliq Urdu, Copyright 2022 The Noto Project Authors.
+  SIL Open Font License 1.1 (godot/fonts/OFL.txt).
+
+- src/persian_light/core/data/bright_stars.csv
+  Derived from the Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991),
+  NASA Astronomical Data Center catalogue V/50, via the Harvard-Smithsonian Center for
+  Astrophysics copy (http://tdc-www.harvard.edu/catalogs/bsc5.html).
+
+- src/persian_light/core/data/moon_albedo.png
+  Derived from the CGI Moon Kit's LROC colour map (Ernie Wright, Noah Petro),
+  NASA's Scientific Visualization Studio (https://svs.gsfc.nasa.gov/4720).
+  Courtesy NASA's Scientific Visualization Studio.
+
+- src/persian_light/persia/texts/divan.json
+  Persian text of Hafez's Divan, ed. Mohammad Qazvini and Qasem Ghani (Tehran, 1941), as
+  transcribed by Ganjoor (https://ganjoor.net). English translations by Gertrude Lowthian
+  Bell, Poems from the Divan of Hafiz (London: Heinemann, 1897), public domain, from
+  Project Gutenberg eBook #74883 (https://www.gutenberg.org/ebooks/74883).
