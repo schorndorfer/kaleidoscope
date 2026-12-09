@@ -72,4 +72,5 @@
 # - github.token    → use GITHUB_TOKEN env var instead
 
 sync:
-    remote: "git+https://github.com/schorndorfer/kaleidoscope.git"
+    # The private repo: beads records each change's author email, so it never syncs to the public one.
+    remote: "git+https://github.com/schorndorfer/persian-light.git"
