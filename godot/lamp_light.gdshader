@@ -33,7 +33,8 @@ void fragment() {
 	}
 	ALBEDO = albedo;
 	ROUGHNESS = 0.9;
-	EMISSION = albedo * ambient + (is_gate ? vec3(1.0, 0.86, 0.62) * gate_open * gate_open * 6.0 : vec3(0.0));
+	vec3 N = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	EMISSION = albedo * night_fill(world_pos, N) + (is_gate ? vec3(1.0, 0.86, 0.62) * gate_open * gate_open * 6.0 : vec3(0.0));
 }
 
 void light() {

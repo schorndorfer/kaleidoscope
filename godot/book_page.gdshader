@@ -48,7 +48,7 @@ void fragment() {
 	vec3 to_lamp = reader_position - world_pos;
 	float d2 = max(dot(to_lamp, to_lamp), 0.01);
 	float cos_in = max(dot(N, to_lamp * inversesqrt(d2)), 0.0);
-	EMISSION = albedo * (ambient + reader_color * cos_in / d2 / PI);
+	EMISSION = albedo * (night_fill(world_pos, N) + reader_color * cos_in / d2 / PI);
 }
 
 void light() {

@@ -4,7 +4,7 @@
 #
 #   Godot --path godot res://hub.tscn -- [--turn <degrees>] [--yaw <deg>] [--pitch <deg>]
 #         [--shot <png> --frames 60] [--english] [--day <1-365> --hour <0-24>]
-#         [--sky_speed <sky seconds per second>] [--check_sky]
+#         [--sky_speed <sky seconds per second>] [--check_sky] [--starlight <x>] [--exposure <stops>]
 #
 # Click and drag to look round; Q and E turn the shade. The far wall carries the pattern's lead
 # lines as an inlay: turn the shade until its thrown lines fall on them and the mosaic
@@ -36,6 +36,9 @@ var english: PanelContainer  # Bell's English for the open spread, toggled with 
 var english_columns: VBoxContainer
 const LECTERN := Vector3(1.35, 0.0, -0.85)
 const Stars := preload("res://stars.gd")
+# The night (pl-gdo.4): the sky's radiance as it fills the open room (lamp_light.gdshaderinc's
+# night_fill), cool against the lamp's warmth. --starlight scales it and the sky together.
+const SKY_FILL := Color(0.08, 0.104, 0.18)
 var sky: Node3D  # the night overhead (stars.gd)
 
 
@@ -177,6 +180,10 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky.build(assets)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var starlight := float(args.get("starlight", "1"))
+	for m in materials:
+		m.set_shader_parameter("sky_fill", SKY_FILL * starlight)
+		m.set_shader_parameter("room_height", ROOM.y)
 	if args.has("check_sky"):  # where Polaris, Vega, Betelgeuse and Sirius stand, then quit
 		for s in [["Polaris", 37.9529, 89.2642], ["Vega", 279.2346, 38.7836],
 				["Betelgeuse", 88.7929, 7.4069], ["Sirius", 101.2871, -16.7161]]:

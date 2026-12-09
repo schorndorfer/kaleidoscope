@@ -9,7 +9,20 @@ uniform float shade_radius = 0.14;
 uniform float shade_height = 0.22; // centred on the lamp
 uniform float shade_turn = 0.0; // radians: turning the shade turns the pattern on the walls
 uniform sampler2D shade_glass : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec3 ambient = vec3(0.004, 0.005, 0.008); // the night, faintly through a window
+// The night's fill (pl-gdo.4): the room has no roof, so starlight and airglow fall in from
+// the sky overhead, cool and faint, under the lamp's warm key. sky_fill is the sky's radiance;
+// a surface sees the share of it the open top lets in (its view factor): about 0.41 at the
+// floor's middle (the parallel-rectangle formula, a 5 x 4 m opening 3 m up), 0.24 at a wall's
+// foot and 0.5 at its top. (0.5 + 0.5 n.y) x mix(0.4, 1, y / room_height) follows those within
+// about 0.04, ignoring what stands in the room.
+uniform vec3 sky_fill = vec3(0.08, 0.104, 0.18);
+uniform float room_height = 3.0;
+
+vec3 night_fill(vec3 P, vec3 N) {
+	float facing = 0.5 + 0.5 * N.y;
+	float open = mix(0.4, 1.0, clamp(P.y / room_height, 0.0, 1.0));
+	return sky_fill * facing * open;
+}
 
 vec3 shade_tint_at(vec3 P, float turn) {
 	vec3 d = normalize(P - lamp_position);
