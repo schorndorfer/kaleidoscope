@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes no major-version tag
       - name: Build the world's assets
         run: uv run persian-light build-assets --out web/public/assets
 
