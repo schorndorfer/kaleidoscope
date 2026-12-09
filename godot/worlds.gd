@@ -3,8 +3,13 @@
 extends RefCounted
 
 
-# The folder that holds manifest.json, with a slash at its end.
+# The folder that holds manifest.json, with a slash at its end: the web viewer's, or --assets
+# <folder> (a build elsewhere: tests/plain_world.py's).
 static func assets_dir() -> String:
+	var argv := OS.get_cmdline_user_args()
+	var at := argv.find("--assets")
+	if at >= 0 and at + 1 < argv.size():
+		return argv[at + 1].trim_suffix("/") + "/"
 	return ProjectSettings.globalize_path("res://").path_join("../web/public/assets").simplify_path() + "/"
 
 

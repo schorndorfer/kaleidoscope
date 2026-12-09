@@ -49,7 +49,7 @@ src/persian_light/
 tests/                  pytest
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/ (?world=, default the first)
 web/public/assets/      generated, git-ignored: manifest.json, shared/ and one folder per world
-tools/                  frames.py: reference frames from both renderers, captured and compared
+tools/                  frames.py: reference frames from both renderers, captured and compared; `plain` draws the test world
                         web_sky.mjs, godot_sky.gd: the renderers' sun and moon, for the test against the core's
 prototypes/             single-file experiments
 docs/                   plan.md, decisions.md, performance.md

@@ -211,7 +211,9 @@ func _ready() -> void:
 
 	var layer := CanvasLayer.new()
 	hint = Label.new()
-	hint.text = "Q and E turn the lamp's shade · ← → turn the Book's pages · T Bell's English"
+	hint.text = "Q and E turn the lamp's shade"
+	if not book.pages.is_empty():
+		hint.text += " · ← → turn the Book's pages · T Bell's English"
 	hint.position = Vector2(14, 10)
 	hint.add_theme_color_override("font_color", Color(0.96, 0.9, 0.78, 0.8))
 	layer.add_child(hint)
@@ -254,7 +256,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# A Persian book: the next spread comes from the left page turning over to the right.
-	if event is InputEventKey and event.pressed and not event.echo and book:
+	if event is InputEventKey and event.pressed and not event.echo and book and not book.pages.is_empty():
 		if event.keycode == KEY_RIGHT:
 			book.turn(1)
 		elif event.keycode == KEY_LEFT:

@@ -70,7 +70,7 @@ interface GlassAsset {
   id: string;
   kind: 'glass';
   path: string;
-  params: { tiling: string; contact_angle: number; palette: string };
+  params?: { tiling?: string; contact_angle?: number; palette?: string }; // a star pattern's, if it is one
 }
 interface MeshAsset {
   id: string;
@@ -557,8 +557,9 @@ function showGlass(index: number, id: string): void {
 function describe(index: number): void {
   const asset = assetById.get(chosen[index]) as GlassAsset | undefined;
   if (!asset) return;
-  const { tiling, contact_angle, palette } = asset.params;
-  status.textContent = `${tiling} tiling · contact angle ${contact_angle}° · ${palette} · ${backendName}`;
+  const { tiling, contact_angle, palette } = asset.params ?? {};
+  const design = tiling ? `${tiling} tiling · contact angle ${contact_angle}° · ${palette}` : asset.id;
+  status.textContent = `${design} · ${backendName}`;
 }
 
 // Mesh assets (the muqarnas niche, the vaults) are lit by the glass like everything else.

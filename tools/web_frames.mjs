@@ -1,5 +1,6 @@
 // Frames of the web viewer from headless Chrome, for tools/frames.py (pl-8xw.1):
 //   node tools/web_frames.mjs <out folder> <name>=<query string> ...
+// PUBLIC=<folder> serves the assets/ in that folder, in place of web/public.
 // It starts the dev server and Chrome itself, and needs only Node (its own WebSocket speaks
 // Chrome's DevTools protocol). The page's clock is replaced, so the water, leaves and birds
 // are always at the same moment: time stands still until everything has loaded, runs for two
@@ -51,9 +52,13 @@ const CLOCK = `(() => {
 })()`;
 
 const children = [];
+let server;
 let errors = []; // what the page itself reported
 async function main() {
-  children.push(spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: WEB, stdio: 'ignore', detached: true }));
+  const { createServer } = await import(join(WEB, 'node_modules/vite/dist/node/index.js'));
+  const publicDir = process.env.PUBLIC ?? join(WEB, 'public');
+  server = await createServer({ root: WEB, publicDir, server: { port: PORT, strictPort: true }, logLevel: 'error' });
+  await server.listen();
   const profile = mkdtempSync(join(tmpdir(), 'frames-chrome-'));
   children.push(
     spawn(
@@ -121,8 +126,9 @@ let failed = null;
 await main().catch((e) => (failed = e));
 for (const child of children) {
   try {
-    process.kill(-child.pid); // its whole group: npx's vite, Chrome's helpers
+    process.kill(-child.pid); // its whole group: Chrome's helpers
   } catch {}
 }
+await server?.close();
 if (failed) console.error([failed.message ?? failed, ...errors].join('\n'));
 process.exit(failed ? 1 : 0);

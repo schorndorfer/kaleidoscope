@@ -19,16 +19,18 @@ frame (``engine_mesh``) and turned by −rotation, which composes to the same re
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
+from shapely.geometry import Polygon
 
 from persian_light.core.bays import BayGrid
 from persian_light.core.dome import Dome
+from persian_light.core.geometry import Array
 from persian_light.core.layout import Layout, Opening, Room, View
 from persian_light.core.mesh import Mesh
-from persian_light.core.panels import GlassPanel
+from persian_light.core.panels import GlassPanel, Window
 
 
 def engine_vector(v: Any) -> tuple[float, float, float]:
@@ -50,11 +52,27 @@ def _wall_ring(ring: Any) -> tuple[tuple[float, float], ...]:
     return tuple((-float(x), float(y)) for x, y in reversed(tuple(ring)))
 
 
+@dataclass(frozen=True)
+class _Mirrored:
+    """A window of any shape, seen along its wall the other way."""
+
+    window: Window
+    across: float
+
+    def outline(self, segments: int = 32) -> Array:
+        pts = np.asarray(self.window.outline(segments), dtype=float)[::-1]  # keeps its turning
+        return np.column_stack([self.across - pts[:, 0], pts[:, 1]])
+
+    def polygon(self, segments: int = 32) -> Polygon:
+        return Polygon(self.outline(segments))
+
+
 def _window(w: Any, across: float = 0.0) -> Any:
     """A window mirrored along its wall: at ``across − x`` (0 on a wall; the circumference
-    on a drum, whose angle runs the other way). Arches are symmetric about their centre."""
+    on a drum, whose angle runs the other way). A window with a ``center_x`` is symmetric about
+    it (``core.panels.Window``), so it only moves."""
     if not hasattr(w, "center_x"):
-        raise NotImplementedError(f"don't know how to mirror a {type(w).__name__}")
+        return _Mirrored(w, across)
     return replace(w, center_x=(across - w.center_x) % across if across else -w.center_x)
 
 

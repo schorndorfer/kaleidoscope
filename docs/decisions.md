@@ -816,3 +816,14 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 Everything else stays in `persia/` under PolyForm Noncommercial: the star patterns (Hankin, Penrose, girih) and their SVGs, columns, trees, carpets, glass, muqarnas and the spaces. They are Persia's grammar, and no second world needs them yet; if one does, the question comes back. (The drafting table's ports in `web/` and `godot/` already put the basic Hankin and Penrose constructions under Apache.)
 
 The CLI now gives every world's meshes their bounds, leads any file an entry names with the world's folder, however deep (no more special cases for `recess` and `mask`), and fails on an entry whose file is missing. Persia's 255 files are identical.
+
+## A second world, plain on purpose (pl-8xw.8)
+9 Dec 2026. `tests/plain_world.py` is one room with one window, in the South Pacific, built only from `core/` and registered like Persia. The tests build it and load it in Godot, the hub included; `tools/frames.py plain <folder>` draws it in the web viewer, Godot and Cycles. The sun comes from the north, and the red and blue light falls on the same paving in all three.
+
+It needed these edits outside its own file, each a place where Persia was still assumed:
+- `core/frame.py` could only mirror windows with a `center_x`, as arches have. Now any outline works.
+- The web viewer's caption needed every glass to be a star pattern. Other glass is now captioned by its id.
+- The hub offered the Book's keys when there was no Book.
+- Godot and the frames tool could only read `web/public/assets`; now `--assets` and `PUBLIC` name another folder.
+
+**A world needs its light baked** (`blender/bake_bounce.py`): without it Godot lights rooms as if they had no roof, flat and grey. Baked, Godot and the web viewer agree.

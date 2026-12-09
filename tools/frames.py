@@ -6,6 +6,9 @@ leaves Persia looking the same (pl-8xw.1). ``persian-light baseline`` checks the
     uv run python tools/frames.py capture frames/after
     uv run python tools/frames.py compare frames/before frames/after
 
+``plain <folder>`` builds the plain test world (tests/plain_world.py) and draws it in both and in
+Cycles, to look at: it has no reference.
+
 ``frames/`` is ignored by git: to make the "before" again, capture from the commit before the
 change. Use the same machine and the same assets, bakes included, for both. Godot opens a
 window for each frame; leave the mouse and keyboard off it (pl-iwu).
@@ -14,6 +17,7 @@ window for each frame; leave the mouse and keyboard off it (pl-iwu).
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -101,12 +105,40 @@ def capture_web(out: Path) -> None:
     subprocess.run(["node", str(ROOT / "tools" / "web_frames.mjs"), str(out), *urls], check=True)
 
 
+def capture_plain(out: Path) -> None:
+    """The plain test world where it starts, its hub, and the same view in Cycles."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    from plain_world import PLAIN
+
+    from persian_light import cli
+
+    cli.WORLDS = (PLAIN,)
+    assets = out / "public" / "assets"
+    cli.build_assets(assets)
+    options = ["--assets", str(assets), "--clouds", "0", "--bare", "--mute"]
+    _godot(out / "godot-plain.png", [], options)
+    _godot(out / "godot-plain-aerial.png", [], [*options, "--view", "aerial"])
+    _godot(out / "godot-plain-hub.png", ["res://hub.tscn"], options)
+    frames = ["node", str(ROOT / "tools" / "web_frames.mjs"), str(out), "plain=clouds=0"]
+    subprocess.run(frames, check=True, env={**os.environ, "PUBLIC": str(out / "public")})
+    start = PLAIN.start
+    world = assets / PLAIN.id
+    command = ["blender", "-b", "-P", str(ROOT / "blender" / "reference_render.py"), "--"]
+    command += ["--glb", str(world / f"spaces/{start.space}.glb")]
+    command += ["--layout", str(world / f"layouts/{start.space}.json"), "--view", start.view]
+    command += ["--hour", str(start.hour), "--day", str(start.day)]
+    command += ["--samples", "64", "--out", str(out / "cycles-plain.png")]
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     cap = sub.add_parser("capture")
     cap.add_argument("out", type=Path)
     cap.add_argument("--only", choices=["godot", "web"])
+    plain = sub.add_parser("plain")
+    plain.add_argument("out", type=Path)
     com = sub.add_parser("compare")
     com.add_argument("first", type=Path)
     com.add_argument("second", type=Path)
@@ -119,6 +151,9 @@ def main() -> int:
     if out.exists() and any(out.glob("*.png")):
         sys.exit(f"{out} already holds frames; choose a new folder")  # never mix two captures
     out.mkdir(parents=True, exist_ok=True)
+    if args.command == "plain":
+        capture_plain(out)
+        return 0
     if args.only != "web":
         capture_godot(out)
     if args.only != "godot":

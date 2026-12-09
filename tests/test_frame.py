@@ -6,10 +6,12 @@ import math
 import numpy as np
 import pytest
 from shapely.affinity import scale
+from shapely.geometry import Polygon
 
-from persian_light.core.frame import engine_mesh, engine_vector, to_engine
+from persian_light.core.frame import engine_mesh, engine_panel, engine_vector, to_engine
 from persian_light.core.gltf import PLAN_TO_GLTF
 from persian_light.core.layout import Layout
+from persian_light.core.panels import GlassPanel
 from persian_light.persia import first_playable as fp
 from persian_light.persia.build import _layout
 from persian_light.persia.columns import ColumnSpec, build_column
@@ -170,3 +172,18 @@ def test_the_puzzle_carries_over():
         np.dot(np.cross(ie["u"], up), ie["normal"])
     )
     assert e["floor"]["rect"][2] < e["floor"]["rect"][3]
+
+
+def test_a_window_of_any_shape_is_mirrored():
+    """Not only arches: here a triangle leaning one way (pl-8xw.8)."""
+
+    class Lean:
+        def outline(self, segments=32):
+            return np.array([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0)])
+
+        def polygon(self, segments=32):
+            return Polygon(self.outline())
+
+    (window,) = engine_panel(GlassPanel(0.0, 3.0, 0.0, 1.0, (Lean(),))).windows
+    assert window.polygon().equals(Polygon([(0, 0), (-2, 0), (-2, 1)]))
+    assert Polygon(window.outline()).exterior.is_ccw

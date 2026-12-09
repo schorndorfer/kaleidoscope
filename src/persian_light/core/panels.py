@@ -12,7 +12,8 @@ from persian_light.core.geometry import Array
 
 
 class Window(Protocol):
-    """A window opening in wall coordinates (metres)."""
+    """A window opening in wall coordinates (metres), of any shape. One that is symmetric can have
+    a ``center_x`` field, its axis: ``core.frame`` then mirrors it by moving it."""
 
     def outline(self, segments: int = 32) -> Array: ...
 
