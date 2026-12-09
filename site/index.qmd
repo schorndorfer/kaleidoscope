@@ -1,0 +1,14 @@
+---
+title: "Persian Light"
+subtitle: "A notebook"
+listing:
+  contents: posts
+  sort: "date desc"
+  type: default
+  categories: true
+  feed: true
+page-layout: full
+title-block-banner: false
+---
+
+Notes and notebooks from building an explorable world of Persian architecture where light is the main character: sun through stained glass, geometry generated rather than placed by hand, and rooms that sound like their shape. Each notebook runs the project's own code.

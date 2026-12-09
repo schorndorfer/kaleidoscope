@@ -60,7 +60,7 @@ export class Clouds {
 
   /** Load the asset; `cover` below 0 takes the manifest's default. */
   static async load(asset: CloudAsset, cover: number): Promise<Clouds> {
-    const tex = await new THREE.TextureLoader().loadAsync(`/assets/${asset.path}`);
+    const tex = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}assets/${asset.path}`);
     const clouds = new Clouds(asset.params, tex, cover < 0 ? asset.params.cover : cover);
     const img = tex.image as HTMLImageElement | ImageBitmap;
     const canvas = document.createElement('canvas');

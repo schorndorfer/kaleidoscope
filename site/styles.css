@@ -1,0 +1,50 @@
+/* Persian Light notebook: a little warmth on top of the theme. */
+
+.viewer-embed {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  margin: 1.5rem 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #1a1410 center / cover no-repeat;
+}
+
+.viewer-embed button {
+  position: absolute;
+  inset: auto 1rem 1rem auto;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(26, 20, 16, 0.85);
+  color: #f6e7c1;
+  font: inherit;
+  cursor: pointer;
+}
+
+.viewer-embed button:hover {
+  background: rgba(26, 20, 16, 1);
+}
+
+.viewer-embed iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.pattern-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+}
+
+.pattern-row figure {
+  margin: 0;
+  text-align: center;
+}
+
+.pattern-row figcaption {
+  font-size: 0.85em;
+  opacity: 0.8;
+}

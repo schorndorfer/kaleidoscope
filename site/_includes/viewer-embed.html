@@ -1,0 +1,18 @@
+<script>
+// A post embeds the world as <div class="viewer-embed" data-src="…" data-poster="…">.
+// The viewer is heavy (WebGPU, ~100 MB of assets), so nothing loads until the reader asks.
+document.querySelectorAll('.viewer-embed').forEach((box) => {
+  if (box.dataset.poster) box.style.backgroundImage = `url(${box.dataset.poster})`;
+  const button = document.createElement('button');
+  button.textContent = box.dataset.label || 'Walk in';
+  button.addEventListener('click', () => {
+    const frame = document.createElement('iframe');
+    frame.src = box.dataset.src;
+    frame.allow = 'fullscreen; autoplay';
+    frame.title = box.dataset.label || 'Persian Light viewer';
+    box.replaceChildren(frame);
+    frame.focus();
+  });
+  box.appendChild(button);
+});
+</script>

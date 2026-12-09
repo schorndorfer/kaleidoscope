@@ -181,7 +181,7 @@ walker.onFirstInput = () => hint.classList.add('gone');
 // and the layout places them.
 // ?world=… picks a world (default: the first one), ?space=… one of its layouts (default:
 // the first). The space picker switches between the world's layouts.
-const manifest = await loading.track(fetchJSON<Manifest>('/assets/manifest.json')).catch(() => null);
+const manifest = await loading.track(fetchJSON<Manifest>(`${import.meta.env.BASE_URL}assets/manifest.json`)).catch(() => null);
 const world = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0];
 const layoutAssets = (manifest?.assets ?? []).filter(
   (a): a is LayoutAsset & { world: string } => a.kind === 'layout' && a.world === world,
@@ -203,7 +203,7 @@ if (!manifest || !layoutAsset) {
   loading.lift();
   throw new Error('missing manifest or layout');
 }
-const layout = await loading.track(fetchJSON<LayoutJSON>(`/assets/${layoutAsset.path}`));
+const layout = await loading.track(fetchJSON<LayoutJSON>(`${import.meta.env.BASE_URL}assets/${layoutAsset.path}`));
 loading.space = layout.name;
 const assetById = new Map(manifest.assets.filter((a) => a.world === world).map((a) => [a.id, a]));
 walker.walkable = layout.walkable;
@@ -299,7 +299,7 @@ let baked: BakedLight | null = null;
 const bakeName = query.get('bake') ?? layout.bake ?? layout.id;
 const bake = query.has('nobake')
   ? null
-  : await BakedLight.load(`/assets/persia/bakes/${bakeName}`).catch(() => {
+  : await BakedLight.load(`${import.meta.env.BASE_URL}assets/persia/bakes/${bakeName}`).catch(() => {
       console.info(`no baked light for ${bakeName}: the flat terms light it`);
       return null;
     });
@@ -407,7 +407,7 @@ function waterAt(height: number): THREE.Material {
     const here = layout.pools.filter((p) => Math.abs((p.base ?? 0) + p.water_level - height) < 1e-3);
     let under: ((n: Node<'vec3'>) => Node<'vec3'>) | undefined;
     if (tilesAsset) {
-      const tiles = new THREE.TextureLoader().load(`/assets/${tilesAsset.path}`);
+      const tiles = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/${tilesAsset.path}`);
       tiles.colorSpace = THREE.SRGBColorSpace;
       tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
       tiles.anisotropy = renderer.getMaxAnisotropy();
@@ -429,7 +429,7 @@ await Promise.all(
     const asset = r.wall_texture && (assetById.get(r.wall_texture) as WallTextureAsset | undefined);
     if (!asset || wallTextures.has(asset.id)) return;
     const load = async (path: string, colour: boolean) => {
-      const t = await loader.loadAsync(`/assets/${path}`);
+      const t = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/${path}`);
       t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = renderer.getMaxAnisotropy();
@@ -458,7 +458,7 @@ await Promise.all(
     .filter((a) => a.kind === 'surface')
     .map(async (a) => {
       const s = a as unknown as { path: string; params: { material: string; metres: number } };
-      const tex = await loader.loadAsync(`/assets/${s.path}`);
+      const tex = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/${s.path}`);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.anisotropy = renderer.getMaxAnisotropy(); // floors are mostly seen at a slant
@@ -469,7 +469,7 @@ await Promise.all(
   [...new Set(layout.beds.map((b) => b.asset))].map(async (id) => {
     const asset = assetById.get(id) as BedAsset | undefined;
     if (!asset) return;
-    const tex = await loader.loadAsync(`/assets/${asset.path}`);
+    const tex = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/${asset.path}`);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.getMaxAnisotropy();
     bedTextures.set(id, tex);
@@ -482,7 +482,7 @@ for (const pane of glassLight.panes.slice(0, windows.length)) scene.add(pane.mes
 domes.forEach((d, i) => {
   const asset = assetById.get(d.glass[0]) as GlassAsset | undefined;
   if (!asset) return;
-  loader.load(`/assets/${asset.path}`, (tex) => {
+  loader.load(`${import.meta.env.BASE_URL}assets/${asset.path}`, (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping; // it wraps round the drum
     tex.anisotropy = renderer.getMaxAnisotropy();
@@ -540,7 +540,7 @@ function showGlass(index: number, id: string): void {
   const asset = assetById.get(id) as GlassAsset | undefined;
   if (!asset) return;
   const { opening, plane } = windows[index];
-  loader.load(`/assets/${asset.path}`, (tex) => {
+  loader.load(`${import.meta.env.BASE_URL}assets/${asset.path}`, (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.getMaxAnisotropy();
     const pane = glassLight.panes[index];
@@ -585,7 +585,7 @@ const placed = layout.objects
   .filter((x) => x !== null)
   .sort((a, b) => a.distance - b.distance);
 async function placeObject({ obj, asset }: (typeof placed)[number]): Promise<void> {
-  const gltf = await gltfLoader.loadAsync(`/assets/${asset.path}`);
+  const gltf = await gltfLoader.loadAsync(`${import.meta.env.BASE_URL}assets/${asset.path}`);
   {
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -624,7 +624,7 @@ for (const c of layout.columns) {
 for (const [id, columns] of columnsByAsset) {
   const asset = assetById.get(id) as MeshAsset | undefined;
   if (!asset) continue;
-  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
+  gltfLoader.load(`${import.meta.env.BASE_URL}assets/${asset.path}`, (gltf) => {
     let source: THREE.Mesh | undefined;
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
@@ -662,7 +662,7 @@ for (const t of layout.trees ?? []) treesByAsset.set(t.asset, [...(treesByAsset.
 for (const [id, group] of treesByAsset) {
   const asset = assetById.get(id) as MeshAsset | undefined;
   if (!asset) continue;
-  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
+  gltfLoader.load(`${import.meta.env.BASE_URL}assets/${asset.path}`, (gltf) => {
     let source: THREE.Mesh | undefined;
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
@@ -696,7 +696,7 @@ if (layout.birds?.length) {
   const loadMesh = async (id: string) => {
     const asset = assetById.get(id) as MeshAsset | undefined;
     if (!asset) return undefined;
-    const gltf = await gltfLoader.loadAsync(`/assets/${asset.path}`);
+    const gltf = await gltfLoader.loadAsync(`${import.meta.env.BASE_URL}assets/${asset.path}`);
     gltf.scene.updateMatrixWorld(true);
     let geometry: THREE.BufferGeometry | undefined;
     gltf.scene.traverse((o) => {
@@ -716,7 +716,7 @@ if (layout.birds?.length) {
 for (const [id, group] of bedsByPlanting) {
   const asset = assetById.get(id) as MeshAsset | undefined;
   if (!asset) continue;
-  gltfLoader.load(`/assets/${asset.path}`, (gltf) => {
+  gltfLoader.load(`${import.meta.env.BASE_URL}assets/${asset.path}`, (gltf) => {
     let source: THREE.Mesh | undefined;
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
@@ -757,7 +757,7 @@ for (const c of layout.carpets) {
 for (const [id, carpets] of carpetsByAsset) {
   const asset = assetById.get(id) as CarpetAsset | undefined;
   if (!asset) continue;
-  loader.load(`/assets/${asset.path}`, (tex) => {
+  loader.load(`${import.meta.env.BASE_URL}assets/${asset.path}`, (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.getMaxAnisotropy(); // carpets are mostly seen at a slant
     // The plane covers the image at the carpet's scale: the image is taller than the carpet
@@ -789,20 +789,20 @@ for (const a of assetById.values()) {
   if (s.kind !== 'sound') continue;
   const name = s.id.replace(/^sound-/, '');
   if (name.startsWith('steps-')) {
-    ambience.steps[name.slice(6)] = { url: `/assets/${s.path}`, variants: s.params?.variants ?? 1, seconds: s.params?.seconds_each ?? 0.45 };
-  } else if (name.startsWith('plop-')) ambience.plops?.push(`/assets/${s.path}`);
-  else ambience.loops[name] = `/assets/${s.path}`;
+    ambience.steps[name.slice(6)] = { url: `${import.meta.env.BASE_URL}assets/${s.path}`, variants: s.params?.variants ?? 1, seconds: s.params?.seconds_each ?? 0.45 };
+  } else if (name.startsWith('plop-')) ambience.plops?.push(`${import.meta.env.BASE_URL}assets/${s.path}`);
+  else ambience.loops[name] = `${import.meta.env.BASE_URL}assets/${s.path}`;
 }
 // Each room's own reverb, crossfaded as you walk between rooms.
 const roomIrs: Record<string, string> = {};
 for (const [room, a] of Object.entries(layout.acoustics?.rooms ?? {})) {
   const asset = assetById.get(a.impulse_response) as { path: string } | undefined;
-  if (asset) roomIrs[room] = `/assets/${asset.path}`;
+  if (asset) roomIrs[room] = `${import.meta.env.BASE_URL}assets/${asset.path}`;
 }
 const inRoom = roomAt(layout);
 const sound =
   irAsset && layout.sounds.length
-    ? new SpaceSound(`/assets/${irAsset.path}`, layout.sounds, ambience, footstepsAt(layout), roomIrs, (x, z, y) => inRoom(x, z, y)?.id ?? null)
+    ? new SpaceSound(`${import.meta.env.BASE_URL}assets/${irAsset.path}`, layout.sounds, ambience, footstepsAt(layout), roomIrs, (x, z, y) => inRoom(x, z, y)?.id ?? null)
     : null;
 pebbles.onLand = (at) => sound?.plop(at);
 soundButton.hidden = !sound;
@@ -813,7 +813,7 @@ soundButton.addEventListener('click', async () => {
   soundButton.textContent = on ? 'Sound: on' : 'Sound: off';
 });
 if (sound && irAsset && query.has('audiocost')) {
-  measureAudioCost(`/assets/${irAsset.path}`).then((check) => {
+  measureAudioCost(`${import.meta.env.BASE_URL}assets/${irAsset.path}`).then((check) => {
     const rt = layout.acoustics!.rt60_eyring_s;
     status.textContent =
       `audio cost ${(check.costRatio * 100).toFixed(2)} % of a core · ` +
@@ -850,7 +850,7 @@ if (layout.puzzle) {
   if (index >= 0 && asset) {
     const { origin, normal } = windows[index].plane;
     const zone = glassLight.zoneAt(origin[0] + 0.5 * normal[0], origin[2] + 0.5 * normal[2]); // its room
-    const tex = await loader.loadAsync(`/assets/${asset.path}`);
+    const tex = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/${asset.path}`);
     tex.colorSpace = THREE.SRGBColorSpace;
     puzzle = new Puzzle({
       puzzle: spec,
@@ -864,7 +864,7 @@ if (layout.puzzle) {
       panel: windows[index].opening.panel,
       glassUrl: (id) => {
         const glass = assetById.get(id) as GlassAsset | undefined;
-        return glass && `/assets/${glass.path}`;
+        return glass && `${import.meta.env.BASE_URL}assets/${glass.path}`;
       },
       kaleidoscope: !query.has('buttons'), // ?buttons: the first version's panel of choices
       pause: (on) => (walker.paused = on),
@@ -875,7 +875,7 @@ if (layout.puzzle) {
       floorTexture: await (async () => {
         const floor = spec.floor && (assetById.get(spec.floor.asset) as { path: string } | undefined);
         if (!floor) return null;
-        const t = await loader.loadAsync(`/assets/${floor.path}`);
+        const t = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/${floor.path}`);
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = renderer.getMaxAnisotropy();
         return t;
@@ -891,7 +891,7 @@ async function setUpDrafting(): Promise<void> {
   const tableAt = layout.objects.find((o) => o.asset === 'drafting-table');
   const draftingAsset = assetById.get('drafting-data') as { path: string } | undefined;
   if (!tableAt || !draftingAsset) return;
-  const data = await fetchJSON<DraftingData>(`/assets/${draftingAsset.path}`);
+  const data = await fetchJSON<DraftingData>(`${import.meta.env.BASE_URL}assets/${draftingAsset.path}`);
   drafting = new DraftingTable({
     data,
     setInWindows: await windowSetter(data),
@@ -916,7 +916,7 @@ async function windowSetter(data: DraftingData): Promise<((d: Design) => void) |
   if (!asset || index < 0) return undefined;
   const image = async (path: string) => {
     const img = new Image();
-    img.src = `/assets/${path}`;
+    img.src = `${import.meta.env.BASE_URL}assets/${path}`;
     await img.decode();
     return img;
   };
@@ -1028,7 +1028,9 @@ playButton.addEventListener('click', () => {
 });
 
 new ResizeObserver(resize).observe(canvas);
-setView(layout.views[0]?.id ?? '');
+// ?view=… opens at one of the layout's named views (as a blog post embeds a moment), else the first.
+const startView = query.get('view');
+setView(layout.views.some((v) => v.id === startView) ? startView! : (layout.views[0]?.id ?? ''));
 dayInput.value = String(clock.day);
 updateSun();
 

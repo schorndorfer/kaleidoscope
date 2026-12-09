@@ -26,6 +26,12 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+# The blog and notebooks in site/ (Quarto): run and save a notebook's outputs locally.
+site = [
+    "ipykernel",
+    "matplotlib",
+    "nbconvert",
+]
 
 [tool.ruff]
 line-length = 100

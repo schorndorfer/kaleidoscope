@@ -1,0 +1,44 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "*.qmd"
+    - "posts/**/*.qmd"
+    - "posts/**/*.ipynb"
+  resources:
+    - "posts/**/*.png"
+
+website:
+  title: "Persian Light"
+  description: "Notes from building an explorable world of Persian architecture where light is the main character."
+  site-url: "https://schorndorfer.github.io/persian-light/"
+  repo-url: "https://github.com/schorndorfer/persian-light"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Notebook
+      - href: about.qmd
+        text: About
+      - href: viewer/index.html
+        text: Walk in
+    right:
+      - icon: rss
+        href: index.xml
+
+format:
+  html:
+    theme:
+      light: cosmo
+      dark: darkly
+    css: styles.css
+    toc: true
+    code-fold: true
+    code-summary: "The code"
+    include-after-body: _includes/viewer-embed.html
+
+# Notebooks are run on the owner's machine and saved with their outputs
+# (`uv run --group site jupyter nbconvert --to notebook --execute --inplace <post>.ipynb`);
+# Quarto renders what's saved and never runs them, so the site builds without the core,
+# Blender or Godot.
+execute:
+  enabled: false

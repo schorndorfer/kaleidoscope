@@ -30,10 +30,10 @@ const stepsEl = document.querySelector<HTMLUListElement>('#steps')!;
 const status = document.querySelector<HTMLElement>('#status')!;
 const scaleButton = document.querySelector<HTMLButtonElement>('#scale')!;
 
-const manifest = (await (await fetch('/assets/manifest.json')).json()) as { assets: Array<{ id: string; path: string }> };
+const manifest = (await (await fetch(`${import.meta.env.BASE_URL}assets/manifest.json`)).json()) as { assets: Array<{ id: string; path: string }> };
 const asset = manifest.assets.find((a) => a.id === 'dastgah-modes');
 if (!asset) throw new Error('no dastgah-modes asset: run build-assets');
-const data = (await (await fetch(`/assets/${asset.path}`)).json()) as ModesJSON;
+const data = (await (await fetch(`${import.meta.env.BASE_URL}assets/${asset.path}`)).json()) as ModesJSON;
 
 let mode = 'shur';
 let instrument = Object.keys(data.instruments)[0];
