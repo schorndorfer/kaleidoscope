@@ -16,14 +16,15 @@ from persian_light.core.stars import (
     sun_declination,
     sun_right_ascension,
 )
-from persian_light.core.sunlight import SHIRAZ_LATITUDE, sun_direction
+from persian_light.core.sunlight import sun_direction
+from persian_light.persia.world import SHIRAZ
 
 POLARIS, VEGA, BETELGEUSE, SIRIUS, RIGEL = 424, 7001, 2061, 2491, 1713
 
 
 def altitude_azimuth(hr: int, day: float, hour: float) -> tuple[float, float]:
     s = star(hr)
-    v = horizon_matrix(day, hour) @ equatorial(s.ra, s.dec)
+    v = horizon_matrix(day, hour, SHIRAZ.latitude) @ equatorial(s.ra, s.dec)
     return math.degrees(math.asin(v[1])), math.degrees(math.atan2(v[0], v[2])) % 360
 
 
@@ -38,13 +39,17 @@ def test_the_catalogue_is_the_naked_eye_sky():
 def test_the_stars_turn_with_the_sun(day, hour):
     """A star where the sun is in the sky stands where the sun does, at any hour."""
     sun = equatorial(math.degrees(sun_right_ascension(day)), math.degrees(sun_declination(day)))
-    assert np.allclose(horizon_matrix(day, hour) @ sun, sun_direction(hour, day), atol=1e-9)
+    assert np.allclose(
+        horizon_matrix(day, hour, SHIRAZ.latitude) @ sun,
+        sun_direction(hour, day, SHIRAZ.latitude),
+        atol=1e-9,
+    )
 
 
 def test_polaris_stands_north_at_the_latitude():
     for day, hour in [(1, 0.0), (172, 22.0), (355, 4.0)]:
         alt, az = altitude_azimuth(POLARIS, day, hour)
-        assert abs(alt - SHIRAZ_LATITUDE) < 1.0  # Polaris is 0.74° from the pole
+        assert abs(alt - SHIRAZ.latitude) < 1.0  # Polaris is 0.74° from the pole
         assert min(az, 360 - az) < 2.0
 
 

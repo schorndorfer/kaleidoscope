@@ -33,8 +33,6 @@ from pathlib import Path
 
 import numpy as np
 
-from persian_light.core.sunlight import SHIRAZ_LATITUDE
-
 OBLIQUITY = 23.44  # degrees, as the sun's declination uses
 BSC5_URL = "http://tdc-www.harvard.edu/catalogs/bsc5.dat.gz"
 BSC5_SHA256 = "0471ced07fc241e625613baa689b2fa5f4b59fd733f731003e57d2d436036cdb"
@@ -165,9 +163,7 @@ def sidereal_angle(day_of_year: float, solar_hour: float) -> float:
     return sun_right_ascension(day_of_year) + math.radians(15 * (solar_hour - 12))
 
 
-def horizon_matrix(
-    day_of_year: float, solar_hour: float, latitude: float = SHIRAZ_LATITUDE
-) -> np.ndarray:
+def horizon_matrix(day_of_year: float, solar_hour: float, latitude: float) -> np.ndarray:
     """The 3x3 matrix taking an ``equatorial`` unit vector to the world direction it is seen
     in, over ``latitude`` at that day and hour (y up, north +z, east +x).
 

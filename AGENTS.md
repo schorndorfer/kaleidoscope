@@ -24,6 +24,7 @@ src/persian_light/
     bays.py             BayGrid: bays, pointed arch profiles, vault surface heights
     layout.py           spaces: rooms, wall planes/outlines, openings, columns, carpets, sounds, views, walkable area → JSON
     acoustics.py        room acoustics from a layout: RT60 per band (Sabine/Eyring), impulse response WAV
+    sky.py              the stars, clouds and moon every world shares, built into assets/shared/
     world.py            World: what a world is, as data (place, year, start, the hub's shade, build function)
     space_gltf.py       a whole space as one validated GLB (named nodes, shared meshes, layout in extras)
   persia/               the first world's grammar
@@ -42,10 +43,10 @@ src/persian_light/
     world.py            PERSIA, the World
     build.py            build_assets(): every Persian asset, paths relative to the world folder
   baseline.py           hashes of everything build-assets makes, to prove a refactor changed nothing
-  cli.py                build-assets: runs each world in WORLDS into assets/<world>/, writes one manifest
+  cli.py                build-assets: runs each world in WORLDS into assets/<world>/, the shared sky into assets/shared/, writes one manifest
 tests/                  pytest
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/ (?world=, default the first)
-web/public/assets/      generated, git-ignored: manifest.json and one folder per world
+web/public/assets/      generated, git-ignored: manifest.json, shared/ and one folder per world
 tools/                  frames.py: reference frames from both renderers, captured and compared
 prototypes/             single-file experiments
 docs/                   plan.md, decisions.md, performance.md

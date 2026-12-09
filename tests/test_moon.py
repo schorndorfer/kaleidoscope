@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from persian_light.core.moon import (
-    DEFAULT_YEAR,
     calendar_day,
     day_number,
     moon,
@@ -17,6 +16,7 @@ from persian_light.core.moon import (
     universal_time,
 )
 from persian_light.core.stars import horizon_matrix
+from persian_light.persia.world import SHIRAZ
 
 # Fred Espenak, Phases of the Moon: 1801 to 1900 (NASA GSFC, from Meeus), UT: 1876 and 1888.
 ESPENAK = {
@@ -88,9 +88,12 @@ def test_1876_was_a_major_standstill():
     # 29 December is the project's day 363 (a 365-day count), 1876's own day 364.
     assert calendar_day(1876, 363) == 364 and calendar_day(1876, 59) == 59
     assert calendar_day(1877, 363) == 363
-    best = max(math.degrees(math.asin(moon_direction(363, h / 10)[1])) for h in range(200, 240))
+    best = max(
+        math.degrees(math.asin(moon_direction(363, h / 10, 1876, SHIRAZ)[1]))
+        for h in range(200, 240)
+    )
     assert best > 88.4
-    assert moon(363, 22.8).illuminated > 0.97
+    assert moon(363, 22.8, 1876, SHIRAZ.longitude).illuminated > 0.97
 
 
 def test_the_moon_s_size():
@@ -101,8 +104,7 @@ def test_the_moon_s_size():
 
 
 def test_the_clock():
-    assert DEFAULT_YEAR == 1876
-    assert universal_time(12.0) == pytest.approx(12.0 - 52.5425 / 15)
+    assert universal_time(12.0, 52.5425) == pytest.approx(12.0 - 52.5425 / 15)
     assert day_number(2000, 1, 0.0) == 1.0  # 2000 Jan 1, 0h = day 1 (Jan 0.0 is day 0)
 
 
@@ -112,9 +114,9 @@ def test_the_moon_stands_among_the_stars():
     from persian_light.core.stars import equatorial
 
     for day, hour in ((80, 21.0), (172, 2.5), (355, 23.0)):
-        mo = moon(day, hour)
-        geo = horizon_matrix(day, hour) @ equatorial(mo.ra, mo.dec)
-        topo = moon_direction(day, hour)
+        mo = moon(day, hour, 1876, SHIRAZ.longitude)
+        geo = horizon_matrix(day, hour, SHIRAZ.latitude) @ equatorial(mo.ra, mo.dec)
+        topo = moon_direction(day, hour, 1876, SHIRAZ)
         drop = math.degrees(math.asin(geo[1]) - math.asin(topo[1]))
         assert 0.0 <= drop < 1.25
         assert np.allclose(np.linalg.norm(topo), 1.0)

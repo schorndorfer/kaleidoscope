@@ -4,7 +4,6 @@ the Glass Hall layout. Paths in the returned entries are relative to this world'
 from __future__ import annotations
 
 import json
-import shutil
 from dataclasses import asdict
 from functools import cache
 from pathlib import Path
@@ -15,7 +14,7 @@ import trimesh
 from PIL import Image, ImageOps
 from shapely.geometry import box
 
-from persian_light.core import moon, music, weather
+from persian_light.core import music
 from persian_light.core.acoustics import Acoustics, impulse_response, room_acoustics, write_wav
 from persian_light.core.ambience import SR as AMBIENCE_SR
 from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
@@ -24,8 +23,6 @@ from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import SURFACE_TILES, space_scene, write_space_glb
 from persian_light.core.stairs import stair_mesh
-from persian_light.core.stars import BSC5_URL, galactic_matrix, star_table
-from persian_light.core.sunlight import SHIRAZ_LATITUDE
 from persian_light.core.tilings import TILINGS
 from persian_light.persia import dastgah, drafting
 from persian_light.persia import first_playable as fp
@@ -128,60 +125,6 @@ SHADE_PRESETS: dict[str, GlassDesign] = {
     "shade-8fold-isfahan": GlassDesign("4.8.8", 62, "Isfahan", star_radius_px=46),
 }
 SHADE_SIZE_PX = (1024, 256)  # round the shade by its height: a cylinder 4 radii round
-
-
-def _build_sky(out_dir: Path) -> list[dict[str, Any]]:
-    """The real night sky over Shiraz (pl-gdo.3): the Bright Star Catalogue as a float32
-    table, a row per star (``core.stars.star_table``: equatorial unit vector, V magnitude,
-    linear colour), for the hub, which shows the sky over the world last visited."""
-    (out_dir / "sky").mkdir(parents=True, exist_ok=True)
-    table = star_table()
-    rel = "sky/stars.bin"
-    (out_dir / rel).write_bytes(table.tobytes())
-    params = {
-        "count": len(table),
-        "columns": ["x", "y", "z", "vmag", "r", "g", "b"],
-        "source": f"Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), {BSC5_URL}",
-        "latitude": SHIRAZ_LATITUDE,
-        "galactic": np.round(galactic_matrix(), 9).tolist(),  # equatorial -> galactic, rows
-    }
-    return [{"id": "stars", "kind": "stars", "path": rel, "params": params}]
-
-
-def _build_clouds(out_dir: Path) -> list[dict[str, Any]]:
-    """The clouds over the open courts (pl-2rl.1): the seamless noise both renderers read,
-    and how they read it (``core.weather``), so the field is the same in each."""
-    (out_dir / "sky").mkdir(parents=True, exist_ok=True)
-    noise = weather.cloud_noise()
-    rel = "sky/clouds.png"
-    weather.cloud_image(noise).save(out_dir / rel, optimize=True)
-    params = {
-        "height": weather.CLOUD_HEIGHT,
-        "scales": list(weather.SCALES),
-        "weights": list(weather.WEIGHTS),
-        "speeds": list(weather.SPEEDS),
-        "wind": list(weather.engine_wind()),  # in the renderers' axes, z south (pl-5xc)
-        "softness": weather.SOFTNESS,
-        "shadow": weather.SHADOW,
-        "thresholds": weather.cover_thresholds(noise),  # cover 0, 0.05, ... 1
-        "cover": weather.DEFAULT_COVER,
-    }
-    return [{"id": "clouds", "kind": "clouds", "path": rel, "params": params}]
-
-
-def _build_moon(out_dir: Path) -> list[dict[str, Any]]:
-    """The moon's face (pl-2rl.3): the grey map the sky shaders light by the phase, and its
-    mean, so the markings ride on the light the core computes (``core.moon``)."""
-    (out_dir / "sky").mkdir(parents=True, exist_ok=True)
-    rel = "sky/moon.png"
-    shutil.copyfile(moon.ALBEDO_PATH, out_dir / rel)
-    params = {
-        "mean": moon.albedo_mean(),
-        "default_year": moon.DEFAULT_YEAR,
-        "longitude": moon.SHIRAZ_LONGITUDE,
-        "source": moon.ALBEDO_SOURCE,
-    }
-    return [{"id": "moon", "kind": "moon", "path": rel, "params": params}]
 
 
 def _build_shades(out_dir: Path) -> list[dict[str, Any]]:
@@ -958,9 +901,6 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         out_dir,
         _build_glass(out_dir)
         + _build_shades(out_dir)
-        + _build_sky(out_dir)
-        + _build_clouds(out_dir)
-        + _build_moon(out_dir)
         + _build_svgs(out_dir)
         + _build_girih_svgs(out_dir)
         + _build_muqarnas(out_dir)

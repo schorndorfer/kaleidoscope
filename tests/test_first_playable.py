@@ -4,11 +4,17 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, Polygon
 
+from persian_light.core import sunlight
 from persian_light.core.layout import Column, WallPlane
-from persian_light.core.sunlight import SHIRAZ_LATITUDE, lit_through, sun_direction
+from persian_light.core.sunlight import lit_through
 from persian_light.persia import first_playable as fp
 from persian_light.persia.nasir_al_mulk import nasir_al_mulk
 from persian_light.persia.windows import GLASS_HALL_PANEL
+from persian_light.persia.world import SHIRAZ
+
+
+def sun_direction(hour, day):
+    return sunlight.sun_direction(hour, day, SHIRAZ.latitude)
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +30,7 @@ def play(base):
 def test_the_sun_matches_the_viewer():
     # Equinox noon: the sun stands at 90° minus the latitude, due south.
     x, y, z = sun_direction(12.0, 80)
-    assert np.degrees(np.arcsin(y)) == pytest.approx(90 - SHIRAZ_LATITUDE, abs=1.0)
+    assert np.degrees(np.arcsin(y)) == pytest.approx(90 - SHIRAZ.latitude, abs=1.0)
     assert z < 0 and abs(x) < 1e-9
     # A winter morning: low in the south-east.
     x, y, z = sun_direction(8.0, 355)

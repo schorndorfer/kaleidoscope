@@ -64,7 +64,7 @@ def test_assets_are_namespaced_by_world(tmp_path):
     worlds = [w["id"] for w in manifest["worlds"]]
     assert worlds == ["persia"]
     for a in manifest["assets"]:
-        assert a["world"] in worlds
+        assert a["world"] in [*worlds, "shared"]
         assert a["path"].startswith(f"{a['world']}/")
 
 

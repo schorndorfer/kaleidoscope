@@ -1,4 +1,4 @@
-"""The moon over Shiraz (pl-2rl.3): where it stands and how much of it is lit, for a year, a
+"""The moon (pl-2rl.3): where it stands and how much of it is lit, for a year, a
 day of the year and a local solar hour.
 
 **Source.** Paul Schlyter, *How to compute planetary positions*,
@@ -13,14 +13,13 @@ millennium away. The tests check it against Fred Espenak's table of the moon's p
 *Astronomical Algorithms*) for 1876 and 1888.
 
 **The year.** The project's clock has a day of the year and a solar hour but no year; the
-moon needs one. 1876, when the Nasir al-Mulk mosque was begun, is the default (the owner's
-choice, 9 Dec 2026): a year of the major lunar standstill, when December's full moons rode
-almost to the zenith over Shiraz.
+moon needs one, which each world gives (``core.world.World.year``).
 
-**The clock.** The solar hour is local mean solar time at Shiraz, so Universal Time is the
-hour less the longitude's 3.5 hours. The moon's right ascension and declination are then
-placed in the sky by the same sidereal turning as the stars (``stars.horizon_matrix``,
-from the project's own sun), so the moon stands in its right place among them.
+**The clock.** The solar hour is local mean solar time at the world's place, so Universal
+Time is the hour less an hour for every 15 degrees of longitude east. The moon's right
+ascension and declination are then placed in the sky by the same sidereal turning as the
+stars (``stars.horizon_matrix``, from the project's own sun), so the moon stands in its
+right place among them.
 """
 
 from __future__ import annotations
@@ -34,7 +33,7 @@ from pathlib import Path
 import numpy as np
 
 from persian_light.core.stars import equatorial, horizon_matrix
-from persian_light.core.sunlight import SHIRAZ_LATITUDE
+from persian_light.core.world import Place
 
 # The moon's face: NASA SVS's CGI Moon Kit (Ernie Wright, Noah Petro; svs.gsfc.nasa.gov/4720),
 # its LROC colour map lroc_color_poles_1k.jpg (sha256 below), reduced to grey at 512 x 256.
@@ -43,8 +42,6 @@ ALBEDO_PATH = Path(__file__).parent / "data" / "moon_albedo.png"
 ALBEDO_SOURCE = "http://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_1k.jpg"
 ALBEDO_SOURCE_SHA256 = "b246064f217f8d479df78c49c7c8595a8f5fbda008a72fd539978d2e121e0109"
 
-DEFAULT_YEAR = 1876  # the mosque begun; a major lunar standstill
-SHIRAZ_LONGITUDE = 52.5425  # degrees east (Wikipedia: 29°36′36″N 52°32′33″E)
 MOON_DIAMETER_ARCSEC = 1873.7 * 60  # arcseconds at one Earth radius: d = 1873.7" * 60 / r (sec. 15)
 
 
@@ -62,7 +59,7 @@ def calendar_day(year: int, day_of_year: float) -> float:
     return day_of_year + 1.0 if leap and day_of_year >= 60.0 else day_of_year
 
 
-def universal_time(solar_hour: float, longitude: float = SHIRAZ_LONGITUDE) -> float:
+def universal_time(solar_hour: float, longitude: float) -> float:
     """Universal Time (hours, may run past 0..24) for a local mean solar hour."""
     return solar_hour - longitude / 15.0
 
@@ -191,23 +188,19 @@ def moon_at(d: float) -> Moon:
     return Moon(lon, lat, r, ra, dec, sun_lon, elong, fv, (1 + _cosd(fv)) / 2)
 
 
-def moon(day_of_year: float, solar_hour: float, year: int = DEFAULT_YEAR) -> Moon:
-    """The moon at a day of the year and a local solar hour at Shiraz."""
-    return moon_at(day_number(year, calendar_day(year, day_of_year), universal_time(solar_hour)))
+def moon(day_of_year: float, solar_hour: float, year: int, longitude: float) -> Moon:
+    """The moon at a day of the year and a local solar hour at a longitude."""
+    ut = universal_time(solar_hour, longitude)
+    return moon_at(day_number(year, calendar_day(year, day_of_year), ut))
 
 
-def moon_direction(
-    day_of_year: float,
-    solar_hour: float,
-    year: int = DEFAULT_YEAR,
-    latitude: float = SHIRAZ_LATITUDE,
-) -> np.ndarray:
-    """Unit vector toward the moon as seen from Shiraz (y up, north +z, east +x, the plan as
+def moon_direction(day_of_year: float, solar_hour: float, year: int, place: Place) -> np.ndarray:
+    """Unit vector toward the moon as seen from ``place`` (y up, north +z, east +x, the plan as
     authored; the renderers negate z, ``core.frame``): turned by
     the stars' sidereal clock, then lowered by its parallax (sec. 13: alt_topoc = alt_geoc
     - mpar cos(alt_geoc), up to a degree near the horizon)."""
-    mo = moon(day_of_year, solar_hour, year)
-    v = horizon_matrix(day_of_year, solar_hour, latitude) @ equatorial(mo.ra, mo.dec)
+    mo = moon(day_of_year, solar_hour, year, place.longitude)
+    v = horizon_matrix(day_of_year, solar_hour, place.latitude) @ equatorial(mo.ra, mo.dec)
     alt = math.asin(max(-1.0, min(1.0, v[1])))
     alt -= math.radians(mo.parallax) * math.cos(alt)
     horiz = math.hypot(v[0], v[2])

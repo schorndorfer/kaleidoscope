@@ -28,7 +28,7 @@ export const MOON_TINT = new THREE.Color(0.78, 0.86, 1.0);
 export interface MoonAsset {
   kind: 'moon';
   path: string;
-  params: { mean: number; default_year: number; longitude: number; source: string };
+  params: { mean: number; source: string };
 }
 
 export interface MoonState {

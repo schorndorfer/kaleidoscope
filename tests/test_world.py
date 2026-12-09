@@ -54,7 +54,7 @@ def test_the_manifest_says_what_each_world_is(tmp_path, monkeypatch):
 
 def test_a_worlds_assets_go_in_its_own_folder(tmp_path, monkeypatch):
     assets = build(HUT, tmp_path, monkeypatch)["assets"]
-    assert {(a["world"], a["path"]) for a in assets} == {
+    assert {(a["world"], a["path"]) for a in assets if a["world"] != "shared"} == {
         ("test-hut", "test-hut/hut.json"),
         ("test-hut", "test-hut/shade.png"),
     }
@@ -96,12 +96,9 @@ def test_an_id_must_work_as_a_folder_and_in_a_url():
         replace(HUT, id="A Hut/..")
 
 
-def test_persia_stands_where_its_sky_is_computed():
-    """The one definition agrees with what the core and renderers use until they read it."""
-    from persian_light.core import moon, sunlight
-
-    assert PERSIA.id == "persia"
-    assert PERSIA.place.latitude == sunlight.SHIRAZ_LATITUDE
-    assert PERSIA.place.longitude == moon.SHIRAZ_LONGITUDE
-    assert PERSIA.year == moon.DEFAULT_YEAR
+def test_persia_is_shiraz_in_1876():
+    """The renderers still hold their own copies of these (until pl-8xw.4 and pl-8xw.5)."""
     assert cli.WORLDS == (PERSIA,)
+    assert PERSIA.id == "persia"
+    assert PERSIA.place == Place("Shiraz", latitude=29.6, longitude=52.5425)
+    assert PERSIA.year == 1876

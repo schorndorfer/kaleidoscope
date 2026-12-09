@@ -20,11 +20,10 @@ from shapely.geometry import Point, Polygon
 
 from persian_light.core.layout import Column, Solid, Vec3, WallPlane
 
-SHIRAZ_LATITUDE = 29.6
 
-
-def sun_direction(solar_hour: float, day_of_year: int, latitude: float = SHIRAZ_LATITUDE) -> Vec3:
-    """Unit vector toward the sun at local solar time ``solar_hour`` (12 = due south)."""
+def sun_direction(solar_hour: float, day_of_year: int, latitude: float) -> Vec3:
+    """Unit vector toward the sun at local solar time ``solar_hour`` (12 = on the
+    meridian: due south, north of the tropics)."""
     deg = math.pi / 180
     decl = -23.44 * deg * math.cos(2 * math.pi / 365 * (day_of_year + 10))
     hour_angle = 15 * deg * (solar_hour - 12)

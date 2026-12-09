@@ -787,3 +787,9 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 - **No defaults.** A world that forgot its place would silently get another's sky.
 - **Checked against the build:** the start's layout and view and the shade must be among what was built, or the build fails.
 - **Persia opens in the vestibule** (the owner's choice), at 9:30 on 21 December, as the web viewer already does. Godot doesn't read it yet: it opens in the Glass Hall at 9:00 on 21 June, and the hub's gate leads to the Glass Hall too. pl-8xw.5 brings both to the vestibule.
+
+## The core without Shiraz (pl-8xw.3)
+9 Dec 2026. The core's sun, stars and moon defaulted to Shiraz, and the moon to 1876, so a world that gave no place would have had Persia's sky. Place and year are now required arguments with no defaults, and Shiraz is `SHIRAZ` in `persia/world.py`.
+- **One sky for every world.** The star catalogue, the cloud field and the moon's face were built by Persia's package. `core/sky.py` builds them once, into `assets/shared/sky/`, and the manifest lists them under the world `shared` (which no world may be called). The files are byte for byte what they were. Their entries no longer carry a latitude, longitude or year: those are the world's.
+- **Clouds** still have one wind and one default cover for every world (`core/weather.py`). A world that needs its own weather will have to add it to `World`.
+- **Checked south of the equator too,** where Persia never goes: the noon sun stands north, and the north celestial pole is below the horizon.

@@ -9,7 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from persian_light import __version__, baseline
-from persian_light.core.world import World
+from persian_light.core.sky import build_sky
+from persian_light.core.world import SHARED, World
 from persian_light.persia.world import PERSIA
 
 DEFAULT_OUT = Path("web/public/assets")
@@ -20,7 +21,8 @@ WORLDS: tuple[World, ...] = (PERSIA,)
 
 
 def build_assets(out_dir: Path) -> Path:
-    """Regenerate every world's assets into ``out_dir/<world>/`` and write one manifest.
+    """Regenerate what every world shares into ``out_dir/shared/`` and each world's assets into
+    ``out_dir/<world>/``, and write one manifest.
 
     Each manifest entry gets its ``world``, and its ``path`` becomes relative to
     ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``), as do the paths in a
@@ -30,7 +32,10 @@ def build_assets(out_dir: Path) -> Path:
         if world.id in [w.id for w in WORLDS[:i]]:
             raise ValueError(f"two worlds are called {world.id}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    assets = []
+    assets = [
+        {**entry, "world": SHARED, "path": f"{SHARED}/{entry['path']}"}
+        for entry in build_sky(out_dir / SHARED)
+    ]
     for world in WORLDS:
         entries = world.build(out_dir / world.id)
         world.check_built(out_dir / world.id, entries)

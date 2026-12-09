@@ -15,6 +15,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+SHARED = "shared"  # the asset folder, and the manifest's `world`, of what every world uses
+
 # Writes a world's assets into a folder and returns their manifest entries, paths relative
 # to that folder.
 Build = Callable[[Path], list[dict[str, Any]]]
@@ -65,6 +67,8 @@ class World:
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", self.id):
             raise ValueError(f"id {self.id!r} is not lower-case words joined by hyphens")
+        if self.id == SHARED:
+            raise ValueError(f"a world can't be called {SHARED}: every world's assets go there")
 
     def to_json(self) -> dict[str, Any]:
         return {
