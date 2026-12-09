@@ -4,7 +4,7 @@ from shapely.geometry import Point
 
 from persian_light.core.space_gltf import space_scene
 from persian_light.persia.courtyard import courtyard
-from persian_light.persia.trees import ALL_TREES, CYPRESS, ORANGE, VARIANTS, tree_mesh
+from persian_light.persia.trees import ALL_TREES, CYPRESS, DATE_PALM, ORANGE, VARIANTS, tree_mesh
 
 
 @pytest.mark.parametrize("spec", [CYPRESS, ORANGE, *ALL_TREES])
@@ -150,3 +150,23 @@ def test_leaves_sway_and_trunks_stand_still(spec):
             sway[leaves][z > np.percentile(z, 90)].mean()
             > sway[leaves][z < np.percentile(z, 10)].mean() + 0.3
         )
+
+
+def test_a_date_palms_trunk_has_character():
+    """A date palm's trunk (owner, 9 Dec 2026) is a near-even column, not a cone: clad in
+    the boots of old fronds (its surface stepping in and out, darker in the grooves), flared
+    into roots at the ground, and ringed under the crown by cut stubs."""
+    m = tree_mesh(DATE_PALM)
+    parts = np.array(m.face_parts)
+    idx = np.unique(m.faces[parts == "trunk"])
+    v, c = m.vertices[idx], m.colors[idx, :3].astype(float)
+    H, r = DATE_PALM.trunk_height, DATE_PALM.trunk_radius
+    off = np.outer(1 - v[:, 2] / H, v[v[:, 2] < 1e-6, :2].mean(0))  # the lean
+    rad = np.hypot(*(v[:, :2] - off).T)
+    mid = (v[:, 2] > 3) & (v[:, 2] < 6)
+    assert np.ptp(rad[mid]) > 0.2 * r  # the boots step in and out (more than the bow)
+    assert c[mid].std(0).mean() > 8  # light boot tops, dark grooves
+    assert rad[v[:, 2] < 0.05].max() > 1.4 * r  # the roots' flare
+    upper = (v[:, 2] > 0.8 * H) & (v[:, 2] < 0.95 * H)
+    assert np.median(rad[upper]) > 0.75 * np.median(rad[mid])  # a column, hardly tapering
+    assert (parts == "stubs").sum() >= 12 * 10

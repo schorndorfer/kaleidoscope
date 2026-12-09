@@ -38,7 +38,7 @@ FRUIT = "#e07a1f"
 POMEGRANATE_GREEN = "#4a6a2c"  # narrow, bright leaves
 POMEGRANATE_FRUIT = "#b3261e"
 PALM_GREEN = "#5b7346"  # grey-green fronds
-PALM_TRUNK = "#7a6650"
+PALM_TRUNK = "#86684a"  # fibrous, warm brown
 DATES = "#b5651d"
 
 
@@ -156,6 +156,15 @@ def tree_mesh(spec: TreeSpec) -> Mesh:
         colors.append(c)
         parts.extend([part] * len(f))
 
+    if spec.kind == "palm":
+        # Its own stream, so the trunk's character leaves the fronds as they were.
+        _palm_trunk(spec, np.random.default_rng(spec.seed + 101), add)
+        green = np.array(rgba(GREENS[spec.kind]), float)[:3]
+        rng.uniform(0, 2 * np.pi)  # the plain trunk's turn, drawn as before
+        _palm(spec, rng, green, add)
+        return _swaying(
+            spec, Mesh(np.concatenate(verts), np.concatenate(faces), np.concatenate(colors), parts)
+        )
     # The trunk: a tapered cylinder, open at both ends (the ground and the crown hide them).
     seg = 10
     a = np.linspace(0, 2 * np.pi, seg, endpoint=False)
@@ -172,17 +181,12 @@ def tree_mesh(spec: TreeSpec) -> Mesh:
     i = np.arange(seg)
     j = (i + 1) % seg
     f = np.concatenate([np.stack([i, j, j + seg], 1), np.stack([i, j + seg, i + seg], 1)])
-    add(v, f, np.tile(rgba(PALM_TRUNK if spec.kind == "palm" else BARK), (len(v), 1)), "trunk")
+    add(v, f, np.tile(rgba(BARK), (len(v), 1)), "trunk")
 
     # The crown's dark heart: a clumped skin drawn in well inside the leaves, shaded as the
     # shadowed inside of a dense crown, so the gaps among the leaves read as depth, not sky.
     cypress = spec.kind == "cypress"
     green = np.array(rgba(GREENS[spec.kind]), float)[:3]
-    if spec.kind == "palm":
-        _palm(spec, rng, green, add)
-        return _swaying(
-            spec, Mesh(np.concatenate(verts), np.concatenate(faces), np.concatenate(colors), parts)
-        )
     nu, nw = 40, 28 if cypress else 22
     u = np.linspace(0, 2 * np.pi, nu, endpoint=False)
     t = np.linspace(0, 1, nw)  # bottom to top
@@ -386,6 +390,79 @@ def _orange_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray,
     for i in picks:
         p = leaf_at[i] + outward(leaf_at[i : i + 1])[0] * 0.03
         add(p + ball_v * fruit_r, ball_f, np.tile(rgba(fruit), (len(ball_v), 1)), "fruit")
+
+
+def _palm_trunk(spec: TreeSpec, rng: np.random.Generator, add) -> None:
+    """The date palm's trunk: a column, hardly tapering, bowed a
+    little, flaring into a knot of roots at the ground; clad in the bases of old fronds cut
+    away (the "boots"), set in the fronds' own spirals, each jutting at its top edge over a
+    dark groove, worn smoother and greyer low down; and under the crown a ring of fresh-cut
+    stubs. Its foot is set off by the lean and its top stays on the crown's centre."""
+    H, r0 = spec.trunk_height, spec.trunk_radius
+    # The boots lie on a diamond lattice: n spirals each way, a boot every `pitch` metres up
+    # each. The mesh is that lattice, m steps to a boot's side, so its grooves are the mesh's
+    # edges, not smeared between a horizontal grid's rows. Vertices sit at lattice steps
+    # (i, j); around is u = i − j (n·m to a turn), up is w = i + j, and row w holds every
+    # other u. The first two rows are the ground and the last two the crown's foot.
+    n, pitch, m = 8, 0.16, 3
+    per = n * m // 2  # vertices in a row
+    dh = pitch / (2 * m)
+    rows = int(np.ceil(H / dh)) + 3
+    w = np.repeat(np.arange(rows), per)
+    u = 2 * np.tile(np.arange(per), rows) + w % 2
+    Hh = np.clip((w - 1) * dh, 0.0, H)
+    A = 2 * np.pi * u / (n * m)
+    t = Hh / H
+    fp, fq = ((u + w) / 2 / m) % 1, ((w - u) / 2 / m) % 1  # where in its boot
+    # The column: nearly even, and the root flare, lobed by the roots (their lobes average out
+    # round each ring, so the foot stays where the lean puts it).
+    lobes = rng.integers(5, 8)
+    flare = np.exp(-Hh / 0.22) * (0.55 + 0.25 * np.cos(lobes * A + rng.uniform(0, 6.3)))
+    radius = r0 * (1.08 - 0.12 * t) * (1 + flare)
+    up = (fp + fq) / 2  # 0 at a boot's lower point … 1 at its top edge
+    groove = np.minimum.reduce([fp, 1 - fp, fq, 1 - fq])  # 0 on the lattice's lines
+    # Worn away low down; none at the very ends.
+    boots = np.clip((t - 0.06) / 0.25, 0, 1) * np.clip((1 - t) / 0.02, 0, 1)
+    relief = boots * (0.22 * up**1.5 - 0.06 * (groove < 1e-9))
+    radius = radius * (1 + relief)
+    v = np.stack([radius * np.cos(A), radius * np.sin(A), Hh], -1)
+    # Leaning (its foot set off) and a gentle bow, both nothing at the top.
+    foot = H * np.tan(spec.lean)
+    turn = rng.uniform(0, 2 * np.pi)
+    bend = rng.uniform(0, 2 * np.pi)
+    z = v[:, 2]
+    v[:, :2] += np.outer(1 - z / H, foot * np.array([np.cos(turn), np.sin(turn)]))
+    v[:, :2] += np.outer(0.06 * np.sin(np.pi * z / H), [np.cos(bend), np.sin(bend)])
+
+    def at(uu: np.ndarray, ww: np.ndarray) -> np.ndarray:
+        return ww * per + (uu % (n * m)) // 2
+
+    # Each lattice step's diamond: below (u, w), right (u+1, w+1), above (u, w+2), left.
+    lo = np.arange((rows - 2) * per)
+    lu, lw = u[lo], w[lo]
+    b, r_, a_, l_ = at(lu, lw), at(lu + 1, lw + 1), at(lu, lw + 2), at(lu - 1, lw + 1)
+    f = np.concatenate([np.stack([b, r_, a_], 1), np.stack([b, a_, l_], 1)])
+    # Colour: fibrous brown, the boots' tops paler, the grooves dark, greyer where weathered
+    # low down, darker and earthier in the roots; a little noise.
+    base = np.array(rgba(PALM_TRUNK), float)[:3]
+    grey = np.array([132.0, 122.0, 108.0])
+    weather = np.clip(1 - (t - 0.04) / 0.3, 0, 1)[:, None] * 0.6
+    col = base * (1 - weather) + grey * weather
+    shade = 1 + boots * (0.3 * up - 0.5 * (groove < 1e-9))
+    shade = shade * (1 - 0.35 * np.clip(flare / 0.6, 0, 1)) * rng.uniform(0.92, 1.08, shade.shape)
+    col = np.clip(col * shade[:, None], 0, 255)
+    add(v, f, np.concatenate([col, np.full((len(col), 1), 255.0)], 1).astype(np.uint8), "trunk")
+    # The stubs of the last fronds cut, round the trunk just under the crown, pointing up and out.
+    top = np.array([0.0, 0.0, H])
+    stub = np.array(rgba("#9c8660"), float)
+    for k in range(12):
+        az = 2.39996 * k
+        out = np.array([np.cos(az), np.sin(az), 0.0])
+        at = top + out * r0 * 0.85 - [0.0, 0.0, 0.12 + 0.05 * (k % 3)]
+        tip = at + 0.22 * _unit(out + [0.0, 0.0, 1.3])
+        lv, lf = _limb(at, tip, 0.045, 0.03, 5)
+        tint = np.append(np.clip(stub[:3] * rng.uniform(0.85, 1.1), 0, 255), 255)
+        add(lv, lf, np.tile(tint, (len(lv), 1)).astype(np.uint8), "stubs")
 
 
 def _palm(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray, add) -> None:

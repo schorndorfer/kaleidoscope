@@ -611,3 +611,13 @@ On the way, a bug in the core: a strap's end lies on its tile's edge in principl
 ## Seeing into the pool (pl-s92.5)
 
 9 Dec 2026. The water is no longer an opaque coloured sheet. Looking down, you see the pool's floor and sides, lined with turquoise glazed tiles in pale grout (`courtyard.render_pool_tiles`, 12.5 cm squares, each glazed a little differently). Across the pool, the mirror takes over by Fresnel. Godot (`space.gdshaderinc` `underwater`) and the web (`poolFloor.ts`) compute it the same way, without any geometry under the water. The eye's ray is bent into the water at the rippled surface (index 1.33), carried to the first of the pool's floor (`Pool.depth` below the surface, 0.6 m by default, now in the layout) or its sides, and the tiles are looked up there; the sides are taken to be in shade. What it hits is tinted by the water the light went through, down and back: red fades first, at 0.9 / 0.3 / 0.22 per metre, toward a deep teal. The result is lit as the surface's own colour was, by the sun and shadow on the surface, which puts the palms' shade on the floor where the surface sees it. The turquoise lining is a design choice, as in many Persian pools, not a record of this court's actual pool.
+
+## The date palm's trunk (pl-v2f)
+
+9 Dec 2026, at the owner's request ("add some character to the palm tree trunks"). The palms' trunks were plain cones. A date palm's trunk is a near-even column, clad in the bases of its old fronds (the "boots") left when the fronds are cut. They lie in the fronds' own spirals, a diamond lattice winding up the trunk, each boot jutting at its top edge over a dark groove. `trees._palm_trunk` builds the trunk from that lattice: 8 spirals each way, a boot every 16 cm up each, 3 mesh steps to a boot's side. The grooves are the mesh's own edges, so the boots' sharp top edges stay sharp. A horizontal grid of the same size (7k triangles) smeared them into a lumpy wobble. The trunk also has:
+- a gentle bow
+- a flare of roots at the ground
+- boots worn smooth and greyer over the lowest couple of metres
+- a ring of fresh-cut frond stubs under the crown
+
+It has its own random stream, so the fronds are unchanged. Its foot is still where the lean sets it, and its top still on the crown's centre.
