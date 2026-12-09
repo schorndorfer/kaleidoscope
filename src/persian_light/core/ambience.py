@@ -65,12 +65,14 @@ def _point(x: float, z: float):
 LOOP_SECONDS = {"fountain": 9.0, "lapping": 11.0, "wind": 13.0, "birds": 17.0}
 STEP_VARIANTS = 4
 STEP_SECONDS = 0.45  # each variant's slot in its file
+PLOP_VARIANTS = 3  # "plop-1" … : a pebble falling into the pool (pl-s92.4), one-shots
 
 
 def sounds(seed: int = 7) -> dict[str, np.ndarray]:
     """Every sound, by name: the loops ("fountain", "lapping", "wind", "birds") and the
     footsteps ("steps-stone", "steps-carpet", "steps-wet": STEP_VARIANTS variants, one every
-    STEP_SECONDS). Mono float arrays at SR, peak 0.9."""
+    STEP_SECONDS), and a pebble's plops ("plop-1" … "plop-PLOP_VARIANTS", one-shots). Mono
+    float arrays at SR, peak 0.9."""
     rng = np.random.default_rng(seed)
     out = {
         "fountain": _loop(_fountain(LOOP_SECONDS["fountain"], rng)),
@@ -82,6 +84,8 @@ def sounds(seed: int = 7) -> dict[str, np.ndarray]:
         slots = [_step(surface, rng) for _ in range(STEP_VARIANTS)]
         n = int(STEP_SECONDS * SR)
         out[f"steps-{surface}"] = np.concatenate([np.pad(s, (0, n - len(s))) for s in slots])
+    for k in range(PLOP_VARIANTS):
+        out[f"plop-{k + 1}"] = _plop(rng)
     return {k: v * (0.9 / max(1e-9, np.abs(v).max())) for k, v in out.items()}
 
 
@@ -110,6 +114,27 @@ def _bubble(f0: float, seconds: float, rng) -> np.ndarray:
     t = np.arange(n) / SR
     f = f0 * (1 + rng.uniform(0.3, 1.2) * t / seconds)
     return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (seconds / 4))
+
+
+def _plop(rng) -> np.ndarray:
+    """A pebble into still water: the slap of the splash (a few milliseconds of bright noise),
+    a low thunk as the cavity opens, then the ring of the bubble it leaves, its pitch rising as
+    it closes (Minnaert, as the fountain's), and a smaller, higher one after it."""
+    n = int(0.45 * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    slap = _noise(n, rng, 900, 7000) * np.exp(-t / 0.004)
+    out += 0.5 * slap / max(1e-9, np.abs(slap).max())
+    out += 0.35 * np.sin(2 * np.pi * rng.uniform(130, 180) * t) * np.exp(-t / 0.025)
+    for delay, f0, seconds, gain in (
+        (rng.uniform(0.008, 0.016), rng.uniform(450, 750), 0.16, 0.9),
+        (rng.uniform(0.04, 0.07), rng.uniform(1000, 1500), 0.06, 0.35),
+    ):
+        b = _bubble(f0, seconds, rng)
+        i = int(delay * SR)
+        out[i : i + len(b)] += gain * b
+    fade = np.minimum(1.0, (n - np.arange(n)) / (0.05 * SR))  # no click at the end
+    return out * fade
 
 
 def _fountain(seconds: float, rng) -> np.ndarray:

@@ -97,3 +97,21 @@ def test_sounds_have_their_character(all_sounds):
 def test_the_same_every_build(all_sounds):
     again = sounds()
     assert all(np.array_equal(all_sounds[k], again[k]) for k in all_sounds)
+
+
+def test_a_plop_is_short_bright_then_rings_and_dies_away():
+    """A pebble into water (pl-s92.4): several variants, each under half a second, loudest at
+    once (the splash), the bubble's ring in the hundreds of hertz, silent at the end."""
+    from persian_light.core.ambience import PLOP_VARIANTS, SR, sounds
+
+    s = sounds()
+    plops = [s[f"plop-{k + 1}"] for k in range(PLOP_VARIANTS)]
+    assert PLOP_VARIANTS >= 3 and not np.allclose(plops[0], plops[1])
+    for p in plops:
+        assert len(p) / SR <= 0.5
+        env = np.abs(p)
+        assert env[: int(0.03 * SR)].max() == pytest.approx(0.9)  # the splash, at once
+        assert env[-int(0.01 * SR) :].max() < 0.01  # no click at the end
+        ring = p[int(0.03 * SR) : int(0.15 * SR)]
+        f = np.fft.rfftfreq(len(ring), 1 / SR)[np.argmax(np.abs(np.fft.rfft(ring)))]
+        assert 300 < f < 2000

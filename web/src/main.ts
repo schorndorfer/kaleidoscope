@@ -55,6 +55,7 @@ import { DustMotes } from './dust';
 import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
 import { Flock } from './birds';
+import { Pebbles } from './pebbles';
 import { Ripples } from './ripples';
 import { Walker } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
@@ -353,6 +354,27 @@ const floor =
 const waters = new Map<number, ReflectiveSurface>();
 const ripples = new Ripples(); // the breeze, and rings where things fall in (ripples.ts)
 (window as unknown as { __ripples: Ripples }).__ripples = ripples;
+// Pebbles (pebbles.ts): T throws where you look, a click (not a drag) where you click.
+const pebbles = new Pebbles(layout.pools, ripples, scene);
+(window as unknown as { __pebbles: Pebbles }).__pebbles = pebbles;
+{
+  let pressed: { x: number; y: number; at: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => (pressed = { x: e.clientX, y: e.clientY, at: performance.now() }));
+  canvas.addEventListener('pointerup', (e) => {
+    const p = pressed;
+    pressed = null;
+    if (!p || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 4 || performance.now() - p.at > 400) return;
+    const r = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, camera);
+    pebbles.throw(camera.position, ray.ray.direction);
+  });
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyT' || e.repeat || e.target instanceof HTMLInputElement) return;
+    pebbles.throw(camera.position, camera.getWorldDirection(new THREE.Vector3()));
+  });
+}
 function waterAt(height: number): THREE.Material {
   if (!reflect) return glassLight.material(WATER);
   let surface = waters.get(height);
@@ -713,14 +735,15 @@ const irAsset = (layout.acoustics && assetById.get(layout.acoustics.impulse_resp
   | { path: string }
   | undefined;
 // The ambient loops and footsteps (build-assets' "sound-*" assets) for every other source.
-const ambience: AmbienceAssets = { loops: {}, steps: {} };
+const ambience: AmbienceAssets = { loops: {}, steps: {}, plops: [] };
 for (const a of assetById.values()) {
   const s = a as { id: string; kind: string; path: string; params?: { variants?: number; seconds_each?: number } };
   if (s.kind !== 'sound') continue;
   const name = s.id.replace(/^sound-/, '');
   if (name.startsWith('steps-')) {
     ambience.steps[name.slice(6)] = { url: `/assets/${s.path}`, variants: s.params?.variants ?? 1, seconds: s.params?.seconds_each ?? 0.45 };
-  } else ambience.loops[name] = `/assets/${s.path}`;
+  } else if (name.startsWith('plop-')) ambience.plops?.push(`/assets/${s.path}`);
+  else ambience.loops[name] = `/assets/${s.path}`;
 }
 // Each room's own reverb, crossfaded as you walk between rooms.
 const roomIrs: Record<string, string> = {};
@@ -733,6 +756,7 @@ const sound =
   irAsset && layout.sounds.length
     ? new SpaceSound(`/assets/${irAsset.path}`, layout.sounds, ambience, footstepsAt(layout), roomIrs, (x, z, y) => inRoom(x, z, y)?.id ?? null)
     : null;
+pebbles.onLand = (at) => sound?.plop(at);
 soundButton.hidden = !sound;
 soundButton.addEventListener('click', async () => {
   if (!sound) return;
@@ -1068,6 +1092,7 @@ renderer.setAnimationLoop((now) => {
   walker.update(dt);
   flock?.update(timer.getElapsed());
   ripples.update(timer.getElapsed());
+  pebbles.update(timer.getElapsed(), dt);
   glassLight.eyeZone.value = glassLight.zoneAt(camera.position.x, camera.position.z);
   puzzle?.frame(camera, sunDir, glassLight.strength.value);
   drafting?.frame(camera);

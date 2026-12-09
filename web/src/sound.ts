@@ -43,6 +43,7 @@ export interface Source {
 export interface AmbienceAssets {
   loops: Record<string, string>; // kind -> url
   steps: Record<string, { url: string; variants: number; seconds: number }>; // surface -> file
+  plops?: string[]; // a pebble into the pool, one-shots (pl-s92.4)
 }
 
 // How loud each kind is, how far it carries (the distance at which it starts to fade) and
@@ -54,6 +55,7 @@ const KIND: Record<string, { gain: number; ref: number; wet: number }> = {
   lapping: { gain: 0.4, ref: 1.5, wet: 0.5 },
   wind: { gain: 0.22, ref: 2.5, wet: 0.2 },
   birds: { gain: 0.35, ref: 5, wet: 0.08 },
+  plop: { gain: 0.8, ref: 2, wet: 0.35 },
 };
 const STRIDE = 0.75; // metres between footsteps
 const STEP_GAIN = 0.35;
@@ -69,6 +71,8 @@ export class SpaceSound {
   private readonly forward = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
   private steps = new Map<string, AudioBuffer>();
+  private plops: AudioBuffer[] = [];
+  private lastPlop = -1;
   private stepBus: GainNode | null = null;
   private last: THREE.Vector3 | null = null;
   private walked = 0;
@@ -210,6 +214,15 @@ export class SpaceSound {
     src.start(this.context.currentTime, v * file.seconds, file.seconds);
   }
 
+  /** A pebble falling into the water at `at`: one of the plops, placed there, in the room. */
+  plop(at: THREE.Vector3): void {
+    if (this.context?.state !== 'running' || !this.plops.length) return; // sound off: silence
+    let v = Math.floor(this.random() * this.plops.length);
+    if (v === this.lastPlop) v = (v + 1) % this.plops.length;
+    this.lastPlop = v;
+    connectSource(this.context, this.plops[v], this.wet, at, KIND.plop, 0, false, 0.92 + 0.16 * this.random());
+  }
+
   private async build(ctx: BaseAudioContext): Promise<void> {
     // Every room's reverb (each impulse response once), fed from one bus; only the one
     // heard is turned up.
@@ -235,6 +248,7 @@ export class SpaceSound {
       await Promise.all(
         Object.values(this.assets.steps).map(async (s) => this.steps.set(s.url, await loadBuffer(ctx, s.url))),
       );
+      this.plops = await Promise.all((this.assets.plops ?? []).map((url) => loadBuffer(ctx, url)));
       // Footsteps: at the listener (not spatialised), a little of them in the room.
       this.stepBus = new GainNode(ctx, { gain: STEP_GAIN });
       this.stepBus.connect(ctx.destination);
@@ -260,8 +274,10 @@ function connectSource(
   position: THREE.Vector3,
   k: { gain: number; ref: number; wet: number },
   offset = 0,
+  loop = true,
+  rate = 1,
 ): void {
-  const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+  const source = new AudioBufferSourceNode(ctx, { buffer, loop, playbackRate: rate });
   const panner = new PannerNode(ctx, {
     panningModel: 'HRTF',
     distanceModel: 'inverse',

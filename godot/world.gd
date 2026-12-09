@@ -182,12 +182,19 @@ func _ready() -> void:
 		add_child(mirror)
 		if mirror.setup(layout, lit, env, float(args.get("mirror_scale", "0.5"))):
 			mirror.film_camera = film_camera
+			mirror.on_land = sound.plop
 		else:
 			mirror.queue_free()
 			mirror = null
 	if args.has("tour"):
 		tour = JSON.parse_string(FileAccess.get_file_as_string(args["tour"]))["shots"]
 		_start_shot(0)
+
+
+func _throw() -> void:
+	var cam := film_camera if film_camera else get_viewport().get_camera_3d()
+	if mirror and cam:
+		mirror.throw(cam.global_position, -cam.global_basis.z)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -199,6 +206,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_COMMA: day -= 7.0 if event.shift_pressed else 1.0
 		KEY_PERIOD: day += 7.0 if event.shift_pressed else 1.0
 		KEY_P: playing = not playing
+		KEY_T: _throw()  # a pebble into the pool, where you look (water.gd)
 		KEY_V:
 			if tour.is_empty():
 				_set_aloft(not aloft)
@@ -342,11 +350,15 @@ func _play_tour(delta: float) -> void:
 		aerial._place()
 	walker.yaw += deg_to_rad(float(s.get("pan", 0.0))) * delta
 	walker.pitch += deg_to_rad(float(s.get("tilt", 0.0))) * delta
-	# Rings on the water at given moments of the shot: "drops": [[x, z, seconds], ...].
+	# Rings on the water at given moments of the shot: "drops": [[x, z, seconds], ...]; and
+	# pebbles thrown at the middle of the view: "throws": [seconds, ...].
 	if mirror:
 		for d in s.get("drops", []):
 			if shot_time - delta < float(d[2]) and float(d[2]) <= shot_time:
 				mirror.drop(float(d[0]), float(d[1]))
+		for at in s.get("throws", []):
+			if shot_time - delta < float(at) and float(at) <= shot_time:
+				_throw()
 	walker.walk(float(s.get("walk", 0.0)), 0.0, delta)
 	walker._place()
 	hour += float(s.get("hours", 0.0)) / float(s["seconds"]) * delta

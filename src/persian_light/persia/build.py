@@ -644,6 +644,8 @@ def _build_ambience(out_dir: Path) -> list[dict[str, Any]]:
         entry: dict[str, Any] = {"id": f"sound-{name}", "kind": "sound", "path": rel}
         if name.startswith("steps-"):
             entry["params"] = {"variants": STEP_VARIANTS, "seconds_each": STEP_SECONDS}
+        elif name.startswith("plop-"):
+            entry["params"] = {"one_shot": True}
         else:
             entry["params"] = {"loop": True}
         assets.append(entry)

@@ -24,6 +24,7 @@ const KIND := {  # gain, reference distance (m), and share sent to the reverb, a
 	"lapping": {"gain": 0.4, "ref": 1.5, "wet": 0.5},
 	"wind": {"gain": 0.22, "ref": 2.5, "wet": 0.2},
 	"birds": {"gain": 0.35, "ref": 5.0, "wet": 0.08},
+	"plop": {"gain": 0.8, "ref": 2.0, "wet": 0.35},  # a pebble into the pool
 }
 const STRIDE := 0.75  # metres between footsteps
 const STEP_GAIN := 0.35
@@ -39,6 +40,8 @@ const PHRASE_SECONDS := 6.0
 const PHRASE := [[0, 0.0], [150, 0.45], [300, 0.9], [500, 1.35], [300, 1.95], [150, 2.4], [0, 2.85]]
 const G3 := 196.0
 
+var plops: Array[AudioStreamWAV] = []  # a pebble into the pool, one-shots
+var last_plop := -1
 var layout: Dictionary
 var steps := {}  # surface -> {stream, variants, seconds}
 var step_dry: AudioStreamPlayer
@@ -72,7 +75,9 @@ func setup(space_layout: Dictionary, assets: String, muted: bool = false) -> voi
 		if stream == null:
 			push_warning("sound: can't read " + a["path"])
 			continue
-		if id.begins_with("steps-"):
+		if id.begins_with("plop-"):
+			plops.append(stream)
+		elif id.begins_with("steps-"):
 			var p: Dictionary = a.get("params", {})
 			steps[id.trim_prefix("steps-")] = {
 				"stream": stream, "variants": int(p.get("variants", 1)), "seconds": float(p.get("seconds_each", 0.45))
@@ -113,6 +118,37 @@ func setup(space_layout: Dictionary, assets: String, muted: bool = false) -> voi
 	add_child(step_dry)
 	add_child(step_wet)
 	set_muted(muted)
+
+
+# A pebble falling into the water at `at` (pl-s92.4): one of the plops, placed there, and a
+# copy into the room's reverb, as a source's; each player frees itself when it's done.
+func plop(at: Vector3) -> void:
+	if plops.is_empty():
+		return
+	var v := rng.randi_range(0, plops.size() - 1)
+	if v == last_plop:
+		v = (v + 1) % plops.size()
+	last_plop = v
+	var k: Dictionary = KIND["plop"]
+	var pitch := 0.92 + 0.16 * rng.randf()
+	var dry := AudioStreamPlayer3D.new()
+	dry.stream = plops[v]
+	dry.position = at
+	dry.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	dry.unit_size = k["ref"]
+	dry.max_db = 0.0
+	dry.volume_db = linear_to_db(k["gain"])
+	dry.attenuation_filter_cutoff_hz = 20500.0
+	dry.pitch_scale = pitch
+	var wet := AudioStreamPlayer.new()
+	wet.stream = plops[v]
+	wet.bus = "Room"
+	wet.volume_db = linear_to_db(k["wet"] * k["gain"])
+	wet.pitch_scale = pitch
+	for p in [dry, wet]:
+		add_child(p)
+		p.finished.connect(p.queue_free)
+		p.play()
 
 
 func set_muted(on: bool) -> void:
