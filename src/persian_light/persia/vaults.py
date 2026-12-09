@@ -31,9 +31,9 @@ from persian_light.persia.tiles import TileDesign
 
 # Vertex colours: the average look of each part, for renderers that ignore textures.
 COLORS = {
-    "vault": "#e4c9be",  # rose-and-ivory tile
+    "vault": "#e4c9be",  # rose-and-ivory painted tile
     "arch": "#c98a7e",  # rose tile, as in the Pink Mosque
-    "soffit": "#2f5d9e",  # blue tile on the underside of each arch
+    "soffit": "#b49a78",  # cream brick, blue-patterned, under each arch
 }
 
 
@@ -41,9 +41,13 @@ def vault_tiles(grid: BayGrid) -> dict[str, TileDesign]:
     """The tile design for each textured part. Under the arches one repeat spans the
     strip, so its period is the arch's width."""
     return {
-        "vault": TileDesign("4.8.8", 62, "qajar-rose", period=1.2),
+        # A painted field of flowers, a great rosette at each crown (pl-51j.2).
+        "vault": TileDesign("4.8.8", 62, "qajar-rose", period=1.2, motif="floral"),
         "arch": TileDesign("4.8.8", 62, "qajar-arch", period=0.6),
-        "soffit": TileDesign("4.8.8", 62, "qajar-cobalt", period=grid.rib_width, tile_size=0.25),
+        # Patterned brick under the arches, blue-glazed bricks picking out diamonds.
+        "soffit": TileDesign(
+            "4.8.8", 62, "qajar-cobalt", period=grid.rib_width, tile_size=0, motif="brick"
+        ),
     }
 
 

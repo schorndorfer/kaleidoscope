@@ -645,3 +645,19 @@ The open middle door has no carpentry: its sashes are raised out of sight.
 **What follows from it.** Renderers colour the sunlight by the glass picture, so the orosi's light needed no renderer change. The sunburst, the band and the leaves' bars fall on the carpets as bands of coloured light, in Godot and on the web. A panel says how it is framed (`GlassPanel.frame`, "arch" or a world's own, here "orosi"). The drafting table's frame layer gets the carpentry too.
 
 **Not yet updated.** The Blender bounce bakes predate the orosi, and more wood now stops some light (follow-up filed).
+
+## The hall's vaults: painted flowers and patterned brick (pl-51j.2)
+
+9 Dec 2026. The hall's vaults carried the same rose Hankin star tile as the arch faces. At Nasir al-Mulk they are *haft-rangi* tile of mainly rose colour with floral motifs ([Wikipedia](https://en.wikipedia.org/wiki/Nasir-ol-Molk_Mosque); [World History Encyclopedia, "Persian Seven-Colored Tiles"](https://worldhistory.org/Persian_Seven-Colored_Tiles); a [photo of the prayer hall's vault](https://bridgemanimages.com/fr/noartistknown/polychrome-tile-decorations-on-vault-of-prayer-hall-nasir-al-mulk-mosque-1876-1888-shiraz-iran-19th/photograph/asset/2595026)). Under the arches, in the owner's photo, is cream brick patterned in blue-glazed brick. `TileDesign.motif` now says what a tile texture paints: "stars" (as before), "floral" or "brick" (`persia/haft_rangi.py`).
+
+**The vaults.** A painted floral field, 1.2 m to a repeat, drawn from the carpets' motif vocabulary. The composition is ours:
+- at each crown, a great sixteen-petalled rosette with a blue heart, four palmettes on the axes and split-leaf arabesques on the diagonals
+- at each repeat's middle, a cobalt rosette in a cross of rose arabesques
+- small blue rosettes where neighbouring palmettes meet, and pink roses on leaf pairs in the gaps
+- scrolling vines in leaf along the diagonals, each with two scrolls, joining it all into one network
+
+The ground stays pale, so the glass's coloured light still shows on the vaults. The glazed tiles' joints, shading and crazing are kept.
+
+**Under the arches.** Square brick faces, eight to the arch's width (about 6 cm), set in recessed joints, cream with a little variation, each with a lit and a shaded arris. Blue-glazed bricks pick out two interlaced lattices of diamonds, with a turquoise brick at each diamond's heart.
+
+**Not done.** The square-Kufic panels in the spandrels are lettering, so they need a sourced inscription rather than invented script (follow-up filed).

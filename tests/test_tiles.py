@@ -129,3 +129,26 @@ def test_glaze_is_the_same_on_every_build():
         for _ in range(2)
     }
     assert len(runs) == 1
+
+
+def test_the_hall_vaults_are_painted_flowers_and_patterned_brick():
+    """The Glass Hall's vaults (pl-51j.2): a painted floral field, pale, mostly rose among
+    its colours, wrapping seamlessly; under the arches, cream brick with blue-glazed bricks
+    picking out a pattern, also wrapping."""
+    import numpy as np
+
+    from persian_light.persia.glass_hall import HALL_BAYS
+    from persian_light.persia.vaults import vault_tiles
+
+    d = vault_tiles(HALL_BAYS)
+    assert d["vault"].motif == "floral" and d["soffit"].motif == "brick"
+    two = np.asarray(render_tile(d["vault"], (2, 1)), float)
+    n = two.shape[1] // 2
+    assert np.abs(two[:, :n] - two[:, n:]).mean() < 2  # wraps: both repeats alike
+    assert two.mean() > 150  # pale ground, so the glass's light shows
+    rose = (two[..., 0] > two[..., 2] + 40) & (two[..., 1] < 150)
+    blue = two[..., 2] > two[..., 0] + 40
+    assert rose.mean() > blue.mean() > 0.005  # rose leads; some blue
+    brick = np.asarray(render_tile(d["soffit"]), float)
+    glazed = brick[..., 2] > brick[..., 0] + 30
+    assert 0.05 < glazed.mean() < 0.4  # a pattern picked out, not a blue wall

@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw
 
 from persian_light.core.materials import periodic_noise
 from persian_light.core.tilings import archimedean
+from persian_light.persia import haft_rangi
 from persian_light.persia.palettes import hex_to_rgb, jitter_factor, shade
 from persian_light.persia.pattern import star_pattern
 
@@ -63,6 +64,9 @@ class TileDesign:
     period: float  # metres covered by one repeat of the texture
     tile_size: float = 0.2  # glazed tiles are about this square; 0 for no joints
     px_per_m: int = 512
+    # What's painted: "stars" (the Hankin pattern, in the palette), "floral" (a painted
+    # field of flowers, haft_rangi.py) or "brick" (patterned brick, unglazed joints).
+    motif: str = "stars"
 
     @property
     def period_px(self) -> int:
@@ -91,6 +95,19 @@ def render_tile(
     nx, ny = repeats[0] + 2, repeats[1] + 2  # with one period of margin on each side
     W, H = nx * period, ny * period
     edge = period / spec.a[0]  # the lattice vector is one period long
+
+    if design.motif != "stars":
+        img = Image.new("RGB", (W, H), haft_rangi.FLORAL["ground"])
+        if design.motif == "floral":
+            haft_rangi.draw_floral(img, design.period, period)
+        elif design.motif == "brick":
+            haft_rangi.draw_brick(img, period)
+        else:
+            raise ValueError(f"unknown tile motif {design.motif!r}")
+        _glaze_and_joints(img, design, period)
+        w, h = design.period_px * nx, design.period_px * ny
+        m = design.period_px
+        return img.resize((w, h), Image.Resampling.LANCZOS).crop((m, m, w - m, h - m))
 
     img = Image.new("RGB", (W, H), p.ground)
     draw = ImageDraw.Draw(img)
