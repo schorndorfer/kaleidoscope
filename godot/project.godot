@@ -14,3 +14,26 @@ window/size/viewport_height=888
 renderer/rendering_method="forward_plus"
 environment/volumetric_fog/volume_size=128
 environment/volumetric_fog/volume_depth=128
+
+[shader_globals]
+
+cloud_noise={
+"type": "sampler2D",
+"value": ""
+}
+cloud_offsets={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_shape={
+"type": "vec4",
+"value": Vector4(2000, 0.0002, 0.0005, 0.16)
+}
+cloud_mix={
+"type": "vec4",
+"value": Vector4(0.65, 0.35, 2, 0.75)
+}
+cloud_bounce={
+"type": "float",
+"value": 1.0
+}

@@ -8,6 +8,8 @@
 // whitens, as a clear desert sky does (more air along the line of sight).
 shader_type sky;
 
+#include "res://clouds.gdshaderinc"
+
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 sky_radiance = vec3(0.36, 0.5, 0.8);
 uniform float horizon_boost = 1.7;     // horizon radiance against the zenith's
@@ -31,7 +33,11 @@ void sky() {
 	float elev = asin(clamp(sun_dir.y, -1.0, 1.0));
 	float strength = smoothstep(0.0, radians(8.0), elev);
 	vec3 tint = mix(vec3(1.0, 0.5, 0.25), vec3(1.0, 0.95, 0.88), smoothstep(0.0, radians(25.0), elev));
-	float theta = acos(clamp(dot(d, normalize(sun_dir)), -1.0, 1.0));
+	// Clouds over the sun's disc dim it and its glow (pl-2rl.1).
+	vec3 sd = normalize(sun_dir);
+	float over_sun = sd.y > 1e-3 ? cloud_density_lod(POSITION.xz + sd.xz * ((cloud_shape.x - POSITION.y) / sd.y), 0.0) : 0.0;
+	strength *= 1.0 - 0.97 * over_sun;
+	float theta = acos(clamp(dot(d, sd), -1.0, 1.0));
 	// The aureole: light scattered forward by haze, a tight bright core and a wide soft skirt.
 	float glow = 0.9 * exp(-theta / 0.035) + 0.25 * exp(-theta / 0.25);
 	sky += tint * lum * glow * aureole * strength;
@@ -40,5 +46,24 @@ void sky() {
 	float mu = sqrt(max(1.0 - r * r, 0.0));
 	float edge = 1.0 - smoothstep(0.85, 1.15, r);
 	sky += tint * lum * disc_radiance * (1.0 - limb_darkening * (1.0 - mu)) * edge * strength;
+	// The clouds (pl-2rl.1): the layer where the eye's ray crosses it, fading into the haze
+	// toward the horizon. Bright where the sun lights their tops and edges, greyer where thick,
+	// brightest near the sun (light scattered forward through them); dark at night.
+	if (d.y > 0.0) {
+		vec2 at = POSITION.xz + d.xz * ((cloud_shape.x - POSITION.y) / d.y);
+		// Further off, a pixel covers more of the layer: read a coarser mip to keep it smooth.
+		float lod = clamp(log2(1.0 / max(d.y, 0.02)) * 1.2, 0.0, 6.0);
+		float c = cloud_density_lod(at, lod) * smoothstep(0.015, 0.12, d.y);
+		float forward = pow(max(dot(d, sd), 0.0), 6.0);
+		// Self-shading: more cloud a little way toward the sun means this side is in the
+		// cloud's own shade; the edges facing the sun stay bright.
+		vec2 sun_way = normalize(sd.xz + vec2(1e-4)) * 220.0;
+		float ahead = cloud_density_lod(at + sun_way, lod);
+		float self_shade = clamp((ahead - c) * 1.5 + c * 0.45, 0.0, 1.0);
+		vec3 lit = mix(vec3(0.95, 0.96, 1.0), tint, 0.5) * lum * (1.8 + 1.5 * forward) * mix(0.55, 1.0, strength);
+		vec3 shade = vec3(0.66, 0.7, 0.8) * lum * 1.15;
+		vec3 cloud = mix(lit, shade, self_shade);
+		sky = mix(sky, cloud, c);
+	}
 	COLOR = sky;
 }

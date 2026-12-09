@@ -82,6 +82,7 @@ vec2 water_slope(vec2 p, float t) {
 uniform float grime = 0.18; // the most it darkens a surface
 
 #include "res://glass_light.gdshaderinc"
+#include "res://clouds.gdshaderinc"
 
 
 // Baked indirect light: probes in an atlas, one texture per direction.
@@ -160,6 +161,9 @@ vec3 probe(int d, vec3 cell) {
 	if (probe_weight.x > 0.0) sum += probe_weight.x * texture(probe_0, uvw).rgb;
 	if (probe_weight.y > 0.0) sum += probe_weight.y * texture(probe_1, uvw).rgb;
 	if (probe_weight.z > 0.0) sum += probe_weight.z * texture(probe_2, uvw).rgb;
+	// The sun's bounce dims as clouds cover the sun (its share where you stand: the bake's
+	// light came in from all round, so one value, not traced per point); the sky's doesn't.
+	sum *= cloud_bounce;
 	if (probe_weight.w > 0.0) sum += probe_weight.w * texture(probe_3, uvw).rgb;
 	return sum;
 }
@@ -304,7 +308,9 @@ void fragment() {
 void light() {
 	// Lambert, as Godot's own: LIGHT_COLOR carries energy times PI.
 	float n_dot_l = max(dot(NORMAL, LIGHT), 0.0);
-	vec3 sun = LIGHT_COLOR * ATTENUATION * glass_tint(world_pos) * recess_sun;
+	// Clouds (pl-2rl.1): the sun's share where this point's ray toward it crosses their layer,
+	// through the glass or not, so a passing cloud dims the coloured patches too.
+	vec3 sun = LIGHT_COLOR * ATTENUATION * glass_tint(world_pos) * recess_sun * cloud_sun(world_pos, sun_dir);
 	DIFFUSE_LIGHT += sun * n_dot_l / PI;
 	if (glaze > 0.0) {
 		// A glaze's glint: Blinn-Phong about the half vector, normalised so a broad sheen and

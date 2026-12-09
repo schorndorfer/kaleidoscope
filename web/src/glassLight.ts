@@ -38,6 +38,7 @@ import {
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { BakedLight, BakedRoom } from './bakedLight';
+import type { Clouds } from './clouds';
 
 /** A wall plane from the manifest: wall point (x, y) is at origin + x·u + y·v. */
 export interface WallPlane {
@@ -487,6 +488,7 @@ export class GlassLight {
   private readonly massing: Solid[];
   /** Path-traced indirect light for the roofed rooms (?bake=…), replacing the flat terms in
    * each baked room (see `useBake`). */
+  private clouds: Clouds | null = null;
   private baked: {
     light: BakedLight;
     rooms: Array<{ grid: BakedRoom; zone: DaylightZone; floor: number; top: number }>;
@@ -596,11 +598,22 @@ export class GlassLight {
     return i < 0 ? 1 : this.zones[i].daylight;
   }
 
-  /** Coloured direct sunlight arriving through all panes at this fragment, times N·L. */
+  /** Coloured direct sunlight arriving through all panes at this fragment, times N·L, and
+   * the share the clouds let through along its way (pl-2rl.1). */
   direct(): Node<'vec3'> {
     const sum = this.throughAll();
     const nDotL = max(dot(normalWorld, this.sun), 0);
-    return sum.mul(nDotL).mul(this.strength).mul(DIRECT);
+    return sum.mul(nDotL).mul(this.strength).mul(DIRECT).mul(this.cloudShare(positionWorld));
+  }
+
+  /** The clouds over the courts (clouds.ts): call before any material is built. */
+  useClouds(clouds: Clouds): void {
+    this.clouds = clouds;
+  }
+
+  /** The sun's share reaching P under the clouds (1 with none). */
+  private cloudShare(P: Node<'vec3'>): Node<'float'> {
+    return this.clouds ? this.clouds.sunShare(P, this.sun) : float(1);
   }
 
   /** Indirect light. It enters through the glass, so surfaces facing the windows get more;
@@ -664,7 +677,7 @@ export class GlassLight {
   /** Light on a surface out in the open, facing `N`: the sun, unobstructed, and the sky and
    * the open court's bounce. For the outside of a shell that closes a room (the dome). */
   outdoors(N: Node<'vec3'>): Node<'vec3'> {
-    const sun = max(dot(N, this.sun), 0).mul(this.strength).mul(DIRECT);
+    const sun = max(dot(N, this.sun), 0).mul(this.strength).mul(DIRECT).mul(this.cloudShare(positionWorld));
     const open = this.zones.reduce<(typeof this.zones)[number] | null>((a, z) => (!a || z.daylight > a.daylight ? z : a), null);
     const bounce = open ? open.bounce : this.bounce;
     const fromBelow = N.y.mul(-0.25).add(0.75);
@@ -702,10 +715,13 @@ export class GlassLight {
     return mat;
   }
 
-  /** Call when the sun moves. `daylight` (0–1) is how bright the sky is. */
-  update(sunDir: THREE.Vector3, strength: number, daylight: number): void {
+  /** Call when the sun moves. `daylight` (0–1) is how bright the sky is; `cloud` (0–1) the
+   * sun's share where you stand under the clouds, which dims the bounce and the glass's glow
+   * (the direct sun is shaded by the clouds per point). */
+  update(sunDir: THREE.Vector3, sunStrength: number, daylight: number, cloud = 1): void {
     this.sun.value.copy(sunDir);
-    this.strength.value = strength;
+    this.strength.value = sunStrength;
+    const strength = sunStrength * cloud;
     const s = 0.03 + 0.15 * daylight;
     this.sky.value.set(s * 0.9, s * 0.95, s * 1.1);
     // Bounce grows with how much sun the glass lets in, tinted by the glass colour. It goes

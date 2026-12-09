@@ -14,7 +14,7 @@ import trimesh
 from PIL import Image
 from shapely.geometry import box
 
-from persian_light.core import music
+from persian_light.core import music, weather
 from persian_light.core.acoustics import Acoustics, impulse_response, room_acoustics, write_wav
 from persian_light.core.ambience import SR as AMBIENCE_SR
 from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
@@ -144,6 +144,27 @@ def _build_sky(out_dir: Path) -> list[dict[str, Any]]:
         "galactic": np.round(galactic_matrix(), 9).tolist(),  # equatorial -> galactic, rows
     }
     return [{"id": "stars", "kind": "stars", "path": rel, "params": params}]
+
+
+def _build_clouds(out_dir: Path) -> list[dict[str, Any]]:
+    """The clouds over the open courts (pl-2rl.1): the seamless noise both renderers read,
+    and how they read it (``core.weather``), so the field is the same in each."""
+    (out_dir / "sky").mkdir(parents=True, exist_ok=True)
+    noise = weather.cloud_noise()
+    rel = "sky/clouds.png"
+    weather.cloud_image(noise).save(out_dir / rel, optimize=True)
+    params = {
+        "height": weather.CLOUD_HEIGHT,
+        "scales": list(weather.SCALES),
+        "weights": list(weather.WEIGHTS),
+        "speeds": list(weather.SPEEDS),
+        "wind": list(weather.WIND),
+        "softness": weather.SOFTNESS,
+        "shadow": weather.SHADOW,
+        "thresholds": weather.cover_thresholds(noise),  # cover 0, 0.05, ... 1
+        "cover": weather.DEFAULT_COVER,
+    }
+    return [{"id": "clouds", "kind": "clouds", "path": rel, "params": params}]
 
 
 def _build_shades(out_dir: Path) -> list[dict[str, Any]]:
@@ -899,6 +920,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         _build_glass(out_dir)
         + _build_shades(out_dir)
         + _build_sky(out_dir)
+        + _build_clouds(out_dir)
         + _build_svgs(out_dir)
         + _build_girih_svgs(out_dir)
         + _build_muqarnas(out_dir)

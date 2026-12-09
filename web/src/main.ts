@@ -22,11 +22,13 @@ import {
   vec2,
   vec3,
   vertexColor,
+  uniform,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+import { Clouds, type CloudAsset } from './clouds';
 import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
 import { ReflectiveSurface } from './floor';
 import {
@@ -268,6 +270,19 @@ const glassLight = new GlassLight(
   query.has('nobuildings') ? [] : (layout.massing ?? []),
   groves,
 );
+// The clouds over the courts (pl-2rl.1): ?clouds=<cover 0–1> (the share of the sky in
+// cloud), the manifest's default otherwise; ?clouds=0 for a clear sky (as the Cycles
+// reference views are). Before any material is built: the direct sun is shaded by them.
+const cloudAsset = manifest.assets.find((a) => a.kind === 'clouds') as CloudAsset | undefined;
+const clouds = cloudAsset ? await Clouds.load(cloudAsset, Number(query.get('clouds') ?? -1)) : null;
+if (clouds) glassLight.useClouds(clouds);
+// The cloud layer is drawn inside the sky (below), lit as bright as the sky the viewer draws
+// (CLOUD_BRIGHTNESS, by daylight) and by the sun's strength; updateSun sets both.
+const CLOUD_BRIGHTNESS = 4;
+const cloudLight = uniform(1);
+const cloudSun = uniform(0);
+let cloudShareLit = 1; // the sun's share under the clouds when the bounce was last lit
+
 // The roofed rooms' indirect light, path-traced in Blender at several moments
 // (assets/persia/bakes/<name>.json) and blended for the sun, in place of the flat terms: the
 // space's own bake (or the one its layout names) when it has been built, ?bake=<name> for
@@ -471,9 +486,11 @@ domes.forEach((d, i) => {
 
 const sky = new SkyMesh();
 sky.scale.setScalar(1000);
-sky.cloudCoverage.value = 0; // clear desert sky
+sky.cloudCoverage.value = 0; // its own clouds off: ours (clouds.ts) are the field the shadows use
 sky.turbidity.value = 3;
 scene.add(sky);
+const cloudDome = clouds ? clouds.dome(glassLight.sun, cloudLight, cloudSun) : null;
+if (cloudDome) scene.add(cloudDome);
 
 let puzzle: Puzzle | null = null; // set up below, once the glass is known (puzzle.ts)
 
@@ -484,8 +501,12 @@ function updateSun(): void {
   const elev = Math.asin(sunDir.y) / (Math.PI / 180);
   const strength = THREE.MathUtils.smoothstep(elev, 0, 8);
   const daylight = THREE.MathUtils.smoothstep(elev, -6, 20);
-  glassLight.update(sunDir, strength, daylight);
-  baked?.update(sunDir, strength, daylight);
+  const cloud = clouds?.share ?? 1; // the sun's share where you stand (clouds.update, each frame)
+  cloudShareLit = cloud;
+  glassLight.update(sunDir, strength, daylight, cloud);
+  baked?.update(sunDir, strength * cloud, daylight);
+  cloudLight.value = CLOUD_BRIGHTNESS * daylight;
+  cloudSun.value = strength;
   puzzle?.update(sunDir, strength);
   sky.sunPosition.value.copy(sunDir);
 
@@ -1101,6 +1122,12 @@ renderer.setAnimationLoop((now) => {
     updateSun();
   }
   walker.update(dt);
+  if (clouds) {
+    // The clouds drift on; when the sun's share where you stand moves, relight the bounce.
+    clouds.update(clock.day, clock.hour, dt, sunDir, camera.position);
+    cloudDome?.position.copy(camera.position);
+    if (Math.abs(clouds.share - cloudShareLit) > 0.02) updateSun();
+  }
   flock?.update(timer.getElapsed());
   ripples.update(timer.getElapsed());
   pebbles.update(timer.getElapsed(), dt);

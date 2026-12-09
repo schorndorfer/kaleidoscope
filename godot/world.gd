@@ -70,6 +70,7 @@ var env: Environment
 var zones := []  # each room's box on the ground and its daylight factor: [x0, x1, z0, z1, daylight]
 var adapt := false
 var eye := 1.0  # the eyes' exposure, before 2^--exposure
+var clouds: Node  # the cloud field's driver (clouds.gd, pl-2rl.1)
 # The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
 # winter morning in the Glass Hall (light ~0.3% of white) read black at 1.
 const KEY := 2.0
@@ -96,6 +97,11 @@ func _ready() -> void:
 	for child in get_children():
 		if child is WorldEnvironment:
 			env = child.environment
+	# Clouds (pl-2rl.1): --clouds <cover 0..1>, the share of the sky in cloud (the manifest's
+	# default, scattered fair-weather clouds; 0 for a clear sky).
+	clouds = (load("res://clouds.gd") as GDScript).new()
+	add_child(clouds)
+	clouds.build(assets, float(args.get("clouds", "-1")))
 	zones = daylight_zones(layout)
 	adapt = not (args.has("linear") or args.has("tour"))
 	if adapt:
@@ -214,6 +220,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	frames += 1
+	_update_clouds(delta)
 	if not tour.is_empty():
 		_play_tour(delta)
 		if args.has("frames_dir"):
@@ -272,6 +279,15 @@ func _process(delta: float) -> void:
 
 
 # Give the sun, the glass and the bakes the current hour and date (only when they change).
+# The clouds drift on with the sky's clock; the light shafts in the rooms dim with the sun's
+# share where you stand (the shafts are Godot's fog, lit by the light itself).
+func _update_clouds(delta: float) -> void:
+	var cam := film_camera if film else get_viewport().get_camera_3d()
+	var at := cam.global_position if cam else Vector3.ZERO
+	var share: float = clouds.update(day, hour, delta, Space.sun_direction(hour, int(day)), at)
+	sun.light_volumetric_fog_energy = share
+
+
 func _update_sun() -> void:
 	var key := "%.3f %d" % [hour, int(day)]
 	if key == shown:
