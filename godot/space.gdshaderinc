@@ -119,6 +119,7 @@ varying vec3 world_pos;
 // seen with the pile, where the eye catches the fibres' sides, and darker against it; most
 // at a slant, not at all from straight above (pl-7bw). As the web viewer's pileSheen.
 uniform float pile_sheen = 0.0;
+uniform float glaze = 0.0; // glazed tile: the sun's glint on it (space.gd), 0 for none
 uniform vec2 pile_dir = vec2(0.0, 1.0); // in plan (x, z)
 
 uniform bool recess_on = false;
@@ -303,5 +304,15 @@ void fragment() {
 void light() {
 	// Lambert, as Godot's own: LIGHT_COLOR carries energy times PI.
 	float n_dot_l = max(dot(NORMAL, LIGHT), 0.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * n_dot_l / PI * glass_tint(world_pos) * recess_sun;
+	vec3 sun = LIGHT_COLOR * ATTENUATION * glass_tint(world_pos) * recess_sun;
+	DIFFUSE_LIGHT += sun * n_dot_l / PI;
+	if (glaze > 0.0) {
+		// A glaze's glint: Blinn-Phong about the half vector, normalised so a broad sheen and
+		// a tight one carry the same light; Schlick's Fresnel brightens it toward grazing.
+		vec3 H = normalize(LIGHT + VIEW);
+		float shine = 48.0;
+		float n_dot_h = max(dot(NORMAL, H), 0.0);
+		float fres = 0.04 + 0.96 * pow(1.0 - max(dot(VIEW, H), 0.0), 5.0);
+		SPECULAR_LIGHT += sun * glaze * fres * (shine + 8.0) / (8.0 * PI) * pow(n_dot_h, shine) * n_dot_l;
+	}
 }

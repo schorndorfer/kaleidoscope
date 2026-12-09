@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import struct
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -54,11 +54,17 @@ def to_trimesh(mesh: Mesh) -> trimesh.Trimesh:
     )
 
 
+GLAZED_ROUGHNESS = 0.6  # a textured part is glazed tile unless named matte
+MATTE_ROUGHNESS = 0.9
+
+
 def to_trimeshes(
-    mesh: Mesh, textures: Mapping[str, Image.Image] | None = None
+    mesh: Mesh, textures: Mapping[str, Image.Image] | None = None, matte: Collection[str] = ()
 ) -> list[tuple[str | None, trimesh.Trimesh]]:
     """The mesh as glTF-ready pieces: one per textured part (named after it, with its
     texture and the mesh's UVs), plus the rest, vertex-coloured, under the name None.
+    Textured parts are glazed (their roughness says so, for renderers that give glaze a
+    sheen) unless named in ``matte`` (brick, say).
 
     glTF gives each primitive one material, so textured parts can't share a primitive
     with each other or with vertex-coloured faces. Normals are computed on the whole mesh
@@ -92,7 +98,7 @@ def to_trimeshes(
                 name=name,
                 baseColorTexture=textures[name],
                 metallicFactor=0.0,
-                roughnessFactor=0.6,  # glazed tile
+                roughnessFactor=MATTE_ROUGHNESS if name in matte else GLAZED_ROUGHNESS,
                 doubleSided=True,
             )
             piece.visual = trimesh.visual.TextureVisuals(uv=mesh.uvs[used], material=material)
@@ -100,11 +106,17 @@ def to_trimeshes(
     return out
 
 
-def write_glb(mesh: Mesh, path: Path, textures: Mapping[str, Image.Image] | None = None) -> None:
+def write_glb(
+    mesh: Mesh,
+    path: Path,
+    textures: Mapping[str, Image.Image] | None = None,
+    matte: Collection[str] = (),
+) -> None:
     """Write ``mesh`` as a .glb. Parts named in ``textures`` get that texture (it repeats:
-    glTF's default sampler wraps), the rest keep their vertex colours."""
+    glTF's default sampler wraps), glazed unless named in ``matte``; the rest keep their
+    vertex colours."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    pieces = to_trimeshes(mesh, textures)
+    pieces = to_trimeshes(mesh, textures, matte)
     if len(pieces) == 1 and pieces[0][0] is None:
         glb = pieces[0][1].export(file_type="glb", include_normals=True)
     else:

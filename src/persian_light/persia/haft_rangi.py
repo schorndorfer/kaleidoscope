@@ -175,6 +175,80 @@ def draw_floral(img: Image.Image, period_m: float, period_px: float) -> None:
             put(motifs.rosette((mx, my), 0.07 * P, 8, 0.4), _blue_petals)
 
 
+HALL_WALL = {
+    "skirting": "#cbbfa8",  # cream stone at the foot
+    "brick": "#b48d60",  # buff brick, as in the owner's photo
+    "joint": "#c4b394",  # lime pointing
+    "frieze": "#c98a7e",  # rose tile at the springing, as the arch faces
+    "frieze-flower": "#f0e5d3",
+    "frieze-heart": "#2f5d9e",
+    "frieze-line": "#4a2328",
+    "plaster": "#d69a8e",  # pink plaster in the arched recesses above
+}
+
+
+def render_hall_wall(
+    spring: float, along: float = 2.32, up: float = 8.0, px_per_m: int = 256
+) -> Image.Image:
+    """The Glass Hall's walls, as they look standing before one (its foot at the bottom),
+    ``along`` metres wide and ``up`` tall, repeating along the wall: a cream stone skirting;
+    buff brick in running bond (22 by 5 cm, pale joints) up to the arches' springing; there
+    a frieze of rose tile with ivory rosettes; and above, in the arched recesses the vaults
+    leave on the walls, pink plaster. ``along`` holds a whole number of bricks and
+    rosettes, so it wraps; the plaster's mottling wraps too."""
+    from persian_light.core.materials import periodic_noise
+
+    W, H = round(along * px_per_m), round(up * px_per_m)
+    k = px_per_m
+
+    def y(metres: float) -> float:  # height on the wall → image row
+        return H - metres * k
+
+    rng = np.random.default_rng(23)
+    noise = periodic_noise(W, 0.25 * k, rng)
+    mottle = np.tile(noise, (math.ceil(H / W), 1))[:H]
+    img = np.zeros((H, W, 3))
+    img[:] = np.array(hex_to_rgb(HALL_WALL["plaster"]), float)
+    img *= (1 + 0.05 * mottle)[..., None]
+    out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(out)
+    frieze = 0.14
+    brick_top = spring - frieze
+    skirting = 0.18
+    d.rectangle([0, y(brick_top), W, y(0)], fill=hex_to_rgb(HALL_WALL["joint"]))
+    bw, bh, gap = 0.22, 0.05, 0.012
+    pitch_x, pitch_y = bw + gap, bh + gap
+    per = round(along / pitch_x)
+    pitch_x = along / per  # exactly whole bricks to a repeat
+    course = 0
+    z = skirting
+    while z < brick_top:
+        shift = 0.5 * pitch_x * (course % 2)
+        top = min(z + bh, brick_top)
+        for i in range(-1, per + 1):
+            x0 = i * pitch_x + shift
+            f = jitter_factor(((i % per) * 1.3 + 0.2, course * 0.7 + 0.5), amount=0.09)
+            d.rectangle([x0 * k, y(top), (x0 + pitch_x - gap) * k, y(z)],
+                        fill=shade(HALL_WALL["brick"], f))  # fmt: skip
+        z += pitch_y
+        course += 1
+    d.rectangle([0, y(skirting), W, y(0)], fill=hex_to_rgb(HALL_WALL["skirting"]))
+    d.line([(0, y(skirting)), (W, y(skirting))], fill=shade(HALL_WALL["skirting"], 0.75), width=2)
+    # The frieze: rose tile, dark rules top and bottom, a rosette every brick and a half.
+    d.rectangle([0, y(spring), W, y(brick_top)], fill=hex_to_rgb(HALL_WALL["frieze"]))
+    line = hex_to_rgb(HALL_WALL["frieze-line"])
+    for edge in (spring, brick_top):
+        d.line([(0, y(edge)), (W, y(edge))], fill=line, width=max(2, round(0.012 * k)))
+    n = per * 2 // 3 or 1
+    for i in range(-1, n + 1):
+        cx, cy = (i + 0.5) * along / n, brick_top + frieze / 2
+        for s in motifs.rosette((cx, cy), 0.05, 8, 0.35):
+            colour = HALL_WALL["frieze-flower" if s.role == "petal" else "frieze-heart"]
+            pts = [(px * k, y(py)) for px, py in np.asarray(s.polygon.exterior.coords)]
+            d.polygon(pts, fill=hex_to_rgb(colour), outline=line)
+    return out
+
+
 def draw_brick(img: Image.Image, period_px: float, units: int = 8) -> None:
     """Patterned brick: square brick faces, ``units`` across a period, set in recessed
     joints, cream with a little variation; blue-glazed bricks picking out two interlaced

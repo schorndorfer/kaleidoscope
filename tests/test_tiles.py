@@ -152,3 +152,44 @@ def test_the_hall_vaults_are_painted_flowers_and_patterned_brick():
     brick = np.asarray(render_tile(d["soffit"]), float)
     glazed = brick[..., 2] > brick[..., 0] + 30
     assert 0.05 < glazed.mean() < 0.4  # a pattern picked out, not a blue wall
+
+
+def test_the_hall_walls_are_brick_below_and_pink_plaster_above():
+    """The Glass Hall's wall texture (pl-51j.4), standing before it: a pale skirting at the
+    foot, buff brick up to the springing, a rose tile frieze there, pink plaster above; it
+    wraps along the wall, and is taller than any wall, so nothing repeats up it."""
+    import numpy as np
+
+    from persian_light.persia.glass_hall import HALL_BAYS, glass_hall
+    from persian_light.persia.haft_rangi import render_hall_wall
+
+    along, up, k = 2.32, 8.0, 256
+    a = np.asarray(render_hall_wall(HALL_BAYS.spring, along, up, k), float)
+    H = a.shape[0]
+
+    def row(metres):
+        return a[int(H - metres * k)]
+
+    brick, plaster = row(2.0).mean(0), row(5.5).mean(0)
+    assert brick[0] > brick[2] + 30  # buff: warm
+    assert plaster[0] > plaster[1] + 25 and plaster[0] > plaster[2] + 25  # pink
+    band = a[int(H - 2.1 * k) : int(H - 2.0 * k)].sum(-1)
+    assert np.ptp(band) > 60  # buff bricks in paler joints, not a flat colour
+    assert np.abs(a[:, 0] - a[:, -1]).mean() < 25  # wraps along the wall
+    room = glass_hall(("hall-8fold-shiraz",)).rooms[0]
+    assert room.wall_texture == "hall-wall"
+    assert max(y for i in range(4) for _, y in room.wall_outline(i)) < up
+
+
+def test_glazed_parts_are_glossier_than_brick():
+    """A textured part is glazed tile (rougness 0.6, which Godot's space.gd gives a sheen and
+    a glint) unless named matte, as the hall's brick soffits are."""
+    from persian_light.core.gltf import GLAZED_ROUGHNESS, MATTE_ROUGHNESS, to_trimeshes
+    from persian_light.persia.glass_hall import HALL_BAYS
+    from persian_light.persia.vaults import build_vaults, matte_parts, vault_tiles
+
+    textures = {p: render_tile(d) for p, d in vault_tiles(HALL_BAYS).items()}
+    pieces = dict(to_trimeshes(build_vaults(HALL_BAYS), textures, matte_parts(HALL_BAYS)))
+    rough = {p: pieces[p].visual.material.roughnessFactor for p in textures}
+    assert matte_parts(HALL_BAYS) == ("soffit",)
+    assert rough == {"vault": GLAZED_ROUGHNESS, "arch": GLAZED_ROUGHNESS, "soffit": MATTE_ROUGHNESS}

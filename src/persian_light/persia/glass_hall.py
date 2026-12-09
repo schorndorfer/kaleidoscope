@@ -62,6 +62,8 @@ HALL_NICHE = MuqarnasSpec(
     ring_plan=((16, 0), (16, 0.5), (16, 0), (16, 0), (8, 0), (8, 0.5), (8, 0.5))
 )
 HALL_VAULTS_ASSET = "glass-hall-vaults"
+HALL_WALL_ASSET = "hall-wall"  # brick, a tiled frieze, pink plaster (haft_rangi.py); not
+# "glass-…": Godot's space.gd takes materials so named for window glass
 HALL_COLUMN_ASSET = "glass-hall-column"
 CARPET_CLEARANCE = 0.45  # keeps carpets clear of the column bases at the bay corners
 
@@ -119,6 +121,7 @@ def glass_hall(
         column_asset=HALL_COLUMN_ASSET,
         materials={"floor": "stone", "walls": "plaster", "ceiling": "plaster", "columns": "marble"},
         polished_floor=True,
+        wall_texture=HALL_WALL_ASSET,
         openings={
             east: (window_opening("hall-east-glass", panel, glass_ids), *doors),
             west: (

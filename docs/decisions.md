@@ -672,3 +672,15 @@ The ground stays pale, so the glass's coloured light still shows on the vaults. 
 - **The shading:** hollows are darker and the curled tips lighter, in vertex colour.
 
 It is one lathed skin with its radius carved, so it stays closed and outward-facing. The capital is a little taller (0.62 m from 0.5), so the leaves have room; the shaft is correspondingly shorter. The square block where the arches land is unchanged.
+
+## The hall's walls and glaze (pl-51j.4)
+
+9 Dec 2026. The Glass Hall's walls were plain generated plaster. After the owner's photo of the winter hall, they are now a wall texture (`haft_rangi.render_hall_wall`, asset `hall-wall`, 2.32 by 8 m to a repeat, taller than any wall), as it looks standing before it:
+- a cream stone skirting
+- buff brick in running bond (22 by 5 cm, lime joints) up to the arches' springing (4.2 m)
+- a frieze of rose tile with ivory rosettes there
+- pink plaster above, in the arched recesses the vaults leave on the walls
+
+**The name trap.** The asset was first called `glass-hall-wall`. Godot's `space.gd` takes any material named `glass-…` for window glass and skips it, so the walls kept Godot's stock material and came out about seven times too bright. A material's name must not start with `glass-` unless it is glass.
+
+**Glaze.** The core marks a textured part as glazed tile by its roughness: 0.6, `gltf.GLAZED_ROUGHNESS`. Parts named matte take 0.9; for the hall's vaults, the brick soffits are matte (`vaults.matte_parts`). Godot used to ignore glTF roughness. It now gives glazed tile roughness 0.4, so the room shows softly in the glaze at grazing angles, and a sun glint in `light()`: normalised Blinn-Phong (exponent 48) with Schlick's Fresnel, tinted by the glass the sun came through. Rendered with the glint on and off, the vaults differ by up to 199 levels where the sun catches them, so the light function's specular is kept despite `specular_disabled`. The web viewer does not draw the glint. The tile-to-tile colour variation the task asked for was already there (`tiles._glaze_and_joints`: each tile's glaze a touch lighter or darker, pooling, crazing, chipped corners).

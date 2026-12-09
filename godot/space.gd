@@ -11,6 +11,8 @@ const SKY_COLOR := Color(0.45, 0.62, 1.0)
 static var fog_density := -1.0
 const WATER_ROUGHNESS := 0.03  # still water: nearly a mirror
 const POLISHED_ROUGHNESS := 0.12  # a polished stone floor: soft reflections
+const GLAZE_ROUGHNESS := 0.4  # glazed tile (pl-51j.4): a soft sheen, the room in it at grazing
+const GLAZE_GLINT := 0.35  # how bright the sun's glint on a glaze is
 const CARPET_SHEEN := 0.2  # how much lighter a carpet is seen with its pile (pl-7bw), as the web's
 
 
@@ -207,6 +209,11 @@ static func light_through_glass(
 				_set_pool(sm, m, layout, assets_dir)
 			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):
 				sm.set_shader_parameter("roughness", POLISHED_ROUGHNESS)
+			elif mat.albedo_texture and absf(mat.roughness - 0.6) < 0.01:
+				# Glazed tile: the core marks a textured part's glaze by its roughness (gltf.py
+				# GLAZED_ROUGHNESS; brick and plaster are rougher).
+				sm.set_shader_parameter("roughness", GLAZE_ROUGHNESS)
+				sm.set_shader_parameter("glaze", GLAZE_GLINT)
 			for k in params:
 				sm.set_shader_parameter(k, params[k])
 			m.set_surface_override_material(s, sm)

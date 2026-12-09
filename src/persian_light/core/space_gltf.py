@@ -21,6 +21,7 @@ texture and where each pane is, which is what a renderer needs to trace it.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +76,7 @@ def space_scene(
     extras: dict[str, Any] | None = None,
     part_textures: dict[str, dict[str, Image.Image]] | None = None,
     wall_textures: dict[str, tuple[Image.Image, tuple[float, float]]] | None = None,
+    matte_parts: dict[str, Collection[str]] | None = None,
 ) -> trimesh.Scene:
     """Everything in ``layout`` as a trimesh scene. ``meshes`` and ``textures`` are the
     world's assets by id; ``glass`` picks a design per window opening (default: its first);
@@ -95,7 +97,11 @@ def space_scene(
             continue
         transform = _translate(obj.position) @ _rotate_y(obj.rotation_y)
         count = placed[obj.asset] = placed.get(obj.asset, 0) + 1
-        pieces = to_trimeshes(meshes[obj.asset], (part_textures or {}).get(obj.asset))
+        pieces = to_trimeshes(
+            meshes[obj.asset],
+            (part_textures or {}).get(obj.asset),
+            (matte_parts or {}).get(obj.asset, ()),
+        )
         for part, geom in pieces:
             name = obj.asset if part is None else f"{obj.asset}/{part}"
             if count == 1:

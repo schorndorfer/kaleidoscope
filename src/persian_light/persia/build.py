@@ -25,6 +25,8 @@ from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
 from persian_light.persia import dastgah, drafting
 from persian_light.persia import first_playable as fp
+from persian_light.persia.birds import SPECIES as BIRDS
+from persian_light.persia.birds import bird_mesh, wing_mesh
 from persian_light.persia.carpets import (
     CARPET_PALETTES,
     CarpetDesign,
@@ -45,9 +47,13 @@ from persian_light.persia.courtyard import (
 from persian_light.persia.divan import check as check_divan
 from persian_light.persia.divan import load as load_divan
 from persian_light.persia.dome import build_dome, dome_tiles
-from persian_light.persia.birds import SPECIES as BIRDS
-from persian_light.persia.birds import bird_mesh, wing_mesh
-from persian_light.persia.garden import PLANTING_ASSET, BedDesign, Planting, planting_mesh, render_bed
+from persian_light.persia.garden import (
+    PLANTING_ASSET,
+    BedDesign,
+    Planting,
+    planting_mesh,
+    render_bed,
+)
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
 from persian_light.persia.glass import (
     REFERENCE_PX_PER_M,
@@ -62,8 +68,10 @@ from persian_light.persia.glass_hall import (
     HALL_COLUMN_ASSET,
     HALL_NICHE,
     HALL_VAULTS_ASSET,
+    HALL_WALL_ASSET,
     hall_carpet_size,
 )
+from persian_light.persia.haft_rangi import render_hall_wall
 from persian_light.persia.hammam import (
     COLD_DOME_ASSET,
     COLD_GLASS,
@@ -84,7 +92,7 @@ from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.persia.tiles import render_tile
 from persian_light.persia.trees import ALL_TREES, tree_mesh
-from persian_light.persia.vaults import build_vaults, vault_tiles
+from persian_light.persia.vaults import build_vaults, matte_parts, vault_tiles
 from persian_light.persia.windows import GLASS_HALL_PANEL
 
 # Glass designs for the Glass Hall windows. The first one is the default in the web app.
@@ -379,7 +387,7 @@ def _vault_textures() -> dict[str, Image.Image]:
 def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_vaults(HALL_BAYS)
     rel = f"vaults/{HALL_VAULTS_ASSET}.glb"
-    write_glb(mesh, out_dir / rel, _vault_textures())
+    write_glb(mesh, out_dir / rel, _vault_textures(), matte_parts(HALL_BAYS))
     # The tile textures on their own too, for looking at; the .glb carries its own copies.
     for part, image in _vault_textures().items():
         image.save(out_dir / f"vaults/{HALL_VAULTS_ASSET}-{part}.png", optimize=True)
@@ -701,6 +709,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
             IWAN_ASSET: _iwan_textures(),
         },
         wall_textures=_wall_textures(out_dir),
+        matte_parts={HALL_VAULTS_ASSET: matte_parts(HALL_BAYS)},
     )
     write_space_glb(out_dir / space_rel, scene, webp=carpet_webp)
     return [
@@ -719,7 +728,32 @@ def _wall_textures(out_dir: Path) -> dict[str, tuple[Image.Image, tuple[float, f
     shader does, take the recess images from the manifest), with the metres it repeats."""
     facade = FacadeDesign()
     image = Image.open(out_dir / f"courtyard/{COURT_FACADE_ASSET}.png")
-    return {COURT_FACADE_ASSET: (image, (facade.bay, facade.height))}
+    hall = Image.open(out_dir / f"vaults/{HALL_WALL_ASSET}.png")
+    return {
+        COURT_FACADE_ASSET: (image, (facade.bay, facade.height)),
+        HALL_WALL_ASSET: (hall, HALL_WALL_PERIOD),
+    }
+
+
+HALL_WALL_PERIOD = (2.32, 8.0)  # metres along and up a wall: taller than any (7.2 m)
+
+
+def _build_hall_wall(out_dir: Path) -> list[dict[str, Any]]:
+    """The Glass Hall's walls (pl-51j.4): brick, a tiled frieze at the springing, pink
+    plaster above."""
+    (out_dir / "vaults").mkdir(parents=True, exist_ok=True)
+    rel = f"vaults/{HALL_WALL_ASSET}.png"
+    along, up = HALL_WALL_PERIOD
+    render_hall_wall(HALL_BAYS.spring, along, up).save(out_dir / rel, optimize=True)
+    return [
+        {
+            "id": HALL_WALL_ASSET,
+            "kind": "wall-texture",
+            "path": rel,
+            "params": {"period": [along, up], "spring": HALL_BAYS.spring},
+            "note": "repeats every params.period metres along (x) and up (y) a wall, from its foot",
+        }
+    ]
 
 
 def _write_layout(
@@ -848,6 +882,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_girih_svgs(out_dir)
         + _build_muqarnas(out_dir)
         + _build_vaults(out_dir)
+        + _build_hall_wall(out_dir)
         + _build_dome(out_dir)
         + _build_iwan(out_dir)
         + _build_hammam(out_dir)

@@ -51,6 +51,11 @@ def vault_tiles(grid: BayGrid) -> dict[str, TileDesign]:
     }
 
 
+def matte_parts(grid: BayGrid) -> tuple[str, ...]:
+    """The textured parts that aren't glazed tile: the brick under the arches."""
+    return tuple(p for p, d in vault_tiles(grid).items() if d.motif == "brick")
+
+
 def arc_lengths(points: np.ndarray, axis: int, centre: int) -> np.ndarray:
     """Distance along a grid of points, following ``axis``, signed from index ``centre``."""
     steps = np.linalg.norm(np.diff(points, axis=axis), axis=-1)
