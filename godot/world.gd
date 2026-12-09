@@ -221,6 +221,9 @@ func _ready() -> void:
 			mirror = null
 	if args.has("tour"):
 		tour = JSON.parse_string(FileAccess.get_file_as_string(args["tour"]))["shots"]
+		# A film is the same whatever the keyboard and mouse do meanwhile (pl-iwu): no events
+		# here, and no held keys (_set_aloft stops the cameras reading them).
+		get_window().gui_disable_input = true
 		_start_shot(0)
 
 
@@ -251,8 +254,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_P: playing = not playing
 		KEY_T: _throw()  # a pebble into the pool, where you look (water.gd)
 		KEY_V:
-			if tour.is_empty():
-				_set_aloft(not aloft)
+			_set_aloft(not aloft)
 
 
 func _process(delta: float) -> void:
@@ -394,7 +396,6 @@ func _start_shot(i: int) -> void:
 		aerial.distance = float(air.get("distance", aerial.span * 1.1))
 		if air.has("centre"):
 			aerial.center = Space._v3(air["centre"])
-		aerial.set_process(false)  # the tour turns it, not the keys
 		aerial._place()
 	_update_sun()
 
@@ -490,7 +491,7 @@ func _set_aloft(on: bool) -> void:
 	aerial.current = on
 	walker.current = not on
 	for cam in [aerial, walker]:
-		var active: bool = (cam == aerial) == on
+		var active: bool = (cam == aerial) == on and tour.is_empty()  # a tour moves them itself
 		cam.set_process(active)
 		cam.set_process_unhandled_input(active)
 	if on:
