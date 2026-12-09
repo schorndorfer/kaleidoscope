@@ -35,10 +35,12 @@ from persian_light.persia.columns import ColumnSpec, build_column
 from persian_light.persia.courtyard import (
     COURT_BED_ASSET,
     COURT_FACADE_ASSET,
+    POOL_TILES_ASSET,
     FacadeDesign,
     courtyard,
     render_facade,
     render_facade_recess,
+    render_pool_tiles,
 )
 from persian_light.persia.divan import check as check_divan
 from persian_light.persia.divan import load as load_divan
@@ -495,6 +497,8 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
     bed_design = BedDesign(bed.width, bed.length, roses=0.0)  # the roses stand in 3D now
     bed_rel = f"courtyard/{COURT_BED_ASSET}.png"
     render_bed(bed_design).save(out_dir / bed_rel, optimize=True)
+    tiles_rel = f"courtyard/{POOL_TILES_ASSET}.png"
+    render_pool_tiles().save(out_dir / tiles_rel, optimize=True)
     planting = _court_planting()
     mesh = planting_mesh(planting)
     planting_rel = f"courtyard/{PLANTING_ASSET}.glb"
@@ -511,6 +515,13 @@ def _build_courtyard_textures(out_dir: Path) -> list[dict[str, Any]]:
             "texture with its recesses unpainted, and their mask: white inside an opening)",
         },
         {"id": COURT_BED_ASSET, "kind": "bed", "path": bed_rel, "params": asdict(bed_design)},
+        {
+            "id": POOL_TILES_ASSET,
+            "kind": "texture",
+            "path": tiles_rel,
+            "params": {"period": 1.0},
+            "note": "the pools' floors and sides, seen through the water; repeats every metre",
+        },
         {
             "id": PLANTING_ASSET,
             "kind": "mesh",

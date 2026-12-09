@@ -56,6 +56,7 @@ import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
 import { Flock } from './birds';
 import { Pebbles } from './pebbles';
+import { underwater } from './poolFloor';
 import { Ripples } from './ripples';
 import { Walker } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
@@ -379,7 +380,17 @@ function waterAt(height: number): THREE.Material {
   if (!reflect) return glassLight.material(WATER);
   let surface = waters.get(height);
   if (!surface) {
-    surface = new ReflectiveSurface(glassLight, WATER, { height, resolutionScale, f0: 0.02, blur: 0, ripples });
+    const tilesAsset = assetById.get('pool-tiles') as { path: string } | undefined;
+    const here = layout.pools.filter((p) => Math.abs((p.base ?? 0) + p.water_level - height) < 1e-3);
+    let under: ((n: Node<'vec3'>) => Node<'vec3'>) | undefined;
+    if (tilesAsset) {
+      const tiles = new THREE.TextureLoader().load(`/assets/${tilesAsset.path}`);
+      tiles.colorSpace = THREE.SRGBColorSpace;
+      tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
+      tiles.anisotropy = renderer.getMaxAnisotropy();
+      under = (n) => underwater(here, tiles, n); // the tiled floor, seen through the water
+    }
+    surface = new ReflectiveSurface(glassLight, WATER, { height, resolutionScale, f0: 0.02, blur: 0, ripples, under });
     waters.set(height, surface);
     scene.add(surface.target);
   }

@@ -204,6 +204,7 @@ static func light_through_glass(
 			if mat.resource_name == "water":
 				sm.set_shader_parameter("roughness", WATER_ROUGHNESS)
 				sm.set_shader_parameter("is_water", true)
+				_set_pool(sm, m, layout, assets_dir)
 			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):
 				sm.set_shader_parameter("roughness", POLISHED_ROUGHNESS)
 			for k in params:
@@ -439,3 +440,28 @@ static func sun_direction(hour: float, day: int) -> Vector3:
 	var elev := asin(sin_elev)
 	var az := PI + atan2(sin(ha), cos(ha) * sin(lat) - tan(decl) * cos(lat))
 	return Vector3(cos(elev) * sin(az), sin_elev, cos(elev) * cos(az))
+
+
+# The pool under a water surface (pl-s92.5): its bounds, floor and tiles, for the shader to see
+# into it. The pool is the layout's whose water holds the surface's middle.
+static func _set_pool(sm: ShaderMaterial, m: MeshInstance3D, layout: Dictionary, assets_dir: String) -> void:
+	# Before the scene is in the tree there's no global_transform: compose it from the parents.
+	var xf := m.transform
+	var n := m.get_parent()
+	while n is Node3D:
+		xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	var c := (xf * m.get_aabb()).get_center()
+	for p in layout.get("pools", []):
+		var w: float = p["width"] / 2.0
+		var l: float = p["length"] / 2.0
+		var x: float = p["center"][0]
+		var z: float = p["center"][1]
+		if absf(c.x - x) > w or absf(c.z - z) > l:
+			continue
+		var surface: float = float(p.get("base", 0.0)) + float(p["water_level"])
+		sm.set_shader_parameter("has_pool", true)
+		sm.set_shader_parameter("pool_box", Vector4(x - w, z - l, x + w, z + l))
+		sm.set_shader_parameter("pool_floor", surface - float(p.get("depth", 0.6)))
+		sm.set_shader_parameter("pool_tiles", _texture(assets_dir + "persia/courtyard/pool-tiles.png"))
+		return

@@ -75,6 +75,7 @@ export interface PoolJSON {
   rim_width: number;
   rim_height: number;
   base: number; // the paving it stands on, m
+  depth?: number; // of the water, m (its floor lies this far below the surface)
 }
 
 /** A tree in a bed (core/layout.py Tree): a trunk, then a crown the light trace treats as

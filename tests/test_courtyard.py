@@ -201,3 +201,19 @@ def test_the_courts_walls_carry_the_facade_in_the_space_file(court):
         assert np.ptp(uv[:, 1]) == pytest.approx(up / d.height, rel=0.01)
     for i in room.plain_walls:  # the glass wall keeps its plain surface
         assert scene.geometry[f"court/wall-{i}"].visual.material.name != COURT_FACADE_ASSET
+
+
+def test_the_pool_has_a_depth_and_tiles_to_see_through_the_water():
+    """Renderers look through the water to its tiled floor (pl-s92.5): each pool says how
+    deep it is, and the tiles repeat seamlessly, grout on the edge."""
+    import numpy as np
+
+    from persian_light.persia.courtyard import render_pool_tiles
+
+    pool = courtyard().to_json()["pools"][0]
+    assert 0.3 <= pool["depth"] <= 1.5
+    tiles = np.asarray(render_pool_tiles(), float)
+    assert tiles.shape == (512, 512, 3)
+    # Grout along the edges, matching the far side (so it repeats without a seam).
+    assert np.allclose(tiles[0], tiles[0, 0]) and np.allclose(tiles[:, 0], tiles[0, 0])
+    assert tiles[288, 288, 1] > tiles[288, 288, 0]  # a tile's middle: turquoise, not red

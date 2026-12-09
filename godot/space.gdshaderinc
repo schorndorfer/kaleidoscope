@@ -35,6 +35,31 @@ const uint MIRROR_LAYER = 1u << 19u;
 uniform vec3 ripples[8];
 uniform float water_time = 0.0;
 
+// What lies under the water (pl-s92.5), as the web's (web/src/poolFloor.ts): the eye's ray,
+// bent into the water through its (rippled) surface, met by the pool's tiled floor or sides,
+// and tinted by the water it went through (red fading first), there and back for the light.
+uniform bool has_pool = false;
+uniform vec4 pool_box; // the water's x0, z0, x1, z1
+uniform float pool_floor; // its floor's height (world y)
+uniform sampler2D pool_tiles : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+
+vec3 underwater(vec3 P, vec3 look, vec3 Nw) {
+	vec3 r = refract(look, Nw, 1.0 / 1.33);
+	r.y = min(r.y, -1e-3);
+	r = normalize(r);
+	float tf = (pool_floor - P.y) / r.y;
+	float tx = abs(r.x) < 1e-5 ? 1e9 : ((r.x > 0.0 ? pool_box.z : pool_box.x) - P.x) / r.x;
+	float tz = abs(r.z) < 1e-5 ? 1e9 : ((r.z > 0.0 ? pool_box.w : pool_box.y) - P.z) / r.z;
+	float t = max(min(tf, min(tx, tz)), 0.0);
+	vec3 H = P + r * t;
+	vec3 tiles;
+	if (t >= tf - 1e-4) tiles = texture(pool_tiles, H.xz).rgb;
+	else if (tx < tz) tiles = 0.8 * texture(pool_tiles, vec2(H.z, H.y)).rgb; // the sides, in shade
+	else tiles = 0.8 * texture(pool_tiles, vec2(H.x, H.y)).rgb;
+	vec3 transmit = exp(-vec3(0.9, 0.3, 0.22) * (t + P.y - H.y));
+	return tiles * transmit + vec3(0.01, 0.05, 0.06) * (1.0 - transmit);
+}
+
 // The water's slope (dh/dx, dh/dz) at p (world x, z) at time t.
 vec2 water_slope(vec2 p, float t) {
 	float a = p.x * 2.3 + p.y * 0.7 + t * 1.1;
@@ -269,8 +294,9 @@ void fragment() {
 		vec2 uv = vec2(0.5 + 0.5 * c.x / c.w, 0.5 - 0.5 * c.y / c.w) + g * vec2(0.25, -0.25);
 		float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(Nw, V), 0.0, 1.0), 5.0);
 		ROUGHNESS = 1.0;
-		ALBEDO = a.rgb * (1.0 - F);
-		EMISSION = a.rgb * bounce * (1.0 - F) + F * texture(mirror_tex, uv).rgb;
+		vec3 under = has_pool ? underwater(world_pos, -V, Nw) : a.rgb;
+		ALBEDO = under * (1.0 - F);
+		EMISSION = under * bounce * (1.0 - F) + F * texture(mirror_tex, uv).rgb;
 	}
 }
 

@@ -44,6 +44,7 @@ COURT_CX = (COURT_X0 + COURT_X1) / 2
 
 COURT_FACADE_ASSET = "courtyard-facade"
 COURT_BED_ASSET = "garden-bed"
+POOL_TILES_ASSET = "pool-tiles"  # the pools' floors and sides, seen through the water
 
 POOL = Pool(center=(COURT_CX, 0.0), width=3.0, length=24.0)
 CROSS_PATH = 4.0  # the east–west path between the beds, metres
@@ -83,6 +84,28 @@ def pool_palms() -> tuple[Tree, ...]:
         for x in (rim_x0 - 1.0, rim_x1 + 1.0):
             out.append(tree_at(PALMS[len(out) % VARIANTS], (round(x, 4), round(z, 4))))
     return tuple(out)
+
+
+def render_pool_tiles(px_per_m: int = 512, tile: float = 0.125, seed: int = 9) -> Image.Image:
+    """A metre of the glazed tiles lining a pool, repeating: turquoise squares, each glazed a
+    little differently and paler at its middle, set in pale grout."""
+    rng = np.random.default_rng(seed)
+    n = round(1 / tile)
+    px = px_per_m // n
+    base = np.array(hex_to_rgb("#24807e"), float)
+    out = np.zeros((px_per_m, px_per_m, 3))
+    yy, xx = np.mgrid[0:px, 0:px] / (px - 1) - 0.5
+    middle = 1 + 0.12 * (1 - 4 * (xx**2 + yy**2))  # a glaze pools pale at the middle
+    for i in range(n):
+        for j in range(n):
+            c = base * rng.uniform(0.85, 1.12) + rng.normal(0, 6, 3)
+            out[i * px : (i + 1) * px, j * px : (j + 1) * px] = c[None, None, :] * middle[..., None]
+    grout = np.array(hex_to_rgb("#d9d3c5"), float)
+    g = max(2, px // 20)
+    lines = (np.arange(px_per_m) % px < g // 2) | (np.arange(px_per_m) % px >= px - (g - g // 2))
+    out[lines, :] = grout
+    out[:, lines] = grout
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
 def courtyard() -> Layout:

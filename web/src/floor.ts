@@ -50,6 +50,9 @@ export interface ReflectiveOptions {
   ripple?: number;
   /** The water's ripples (ripples.ts): they tilt its surface, instead of `ripple`'s waves. */
   ripples?: Ripples;
+  /** What's seen through the surface, given its normal (the pool's floor: poolFloor.ts),
+   * lit as the albedo is otherwise. */
+  under?: (normal: Node<'vec3'>) => Node<'vec3'>;
 }
 
 export class ReflectiveSurface {
@@ -60,7 +63,7 @@ export class ReflectiveSurface {
   readonly blur: THREE.UniformNode<'float', number>;
 
   constructor(light: GlassLight, albedo: THREE.Color, options: ReflectiveOptions = {}) {
-    const { height = 0, resolutionScale = 0.5, f0 = 0.05, blur = 1, ripple = 0, ripples } = options;
+    const { height = 0, resolutionScale = 0.5, f0 = 0.05, blur = 1, ripple = 0, ripples, under } = options;
     this.f0 = uniform(f0);
     this.blur = uniform(blur);
 
@@ -95,6 +98,6 @@ export class ReflectiveSurface {
 
     this.material = new THREE.MeshBasicNodeMaterial();
     // Light the surface doesn't reflect, it scatters: the coloured sun patches stay.
-    this.material.colorNode = mix(light.lit(albedo), reflection.rgb, fresnel);
+    this.material.colorNode = mix(light.lit(under ? under(normal) : albedo), reflection.rgb, fresnel);
   }
 }

@@ -343,6 +343,7 @@ class Pool:
     rim_width: float = 0.35
     rim_height: float = 0.2
     base: float = 0.0  # the paving it stands on, m (y)
+    depth: float = 0.6  # of the water: its floor lies this far below the surface
 
     @property
     def footprint(self) -> Polygon:
@@ -618,6 +619,7 @@ class Layout:
                     "rim_width": p.rim_width,
                     "rim_height": p.rim_height,
                     "base": p.base,
+                    "depth": p.depth,
                 }
                 for p in self.pools
             ],
