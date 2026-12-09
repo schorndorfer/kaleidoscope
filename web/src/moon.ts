@@ -1,18 +1,16 @@
 // The moon over the courts (pl-2rl.3), as core/moon.py computes it: Paul Schlyter's method
 // (https://stjarnhimlen.se/comp/ppcomp.html: mean elements, Kepler's equation, the twelve
 // longitude, five latitude and two distance perturbations, parallax, phase) for a year
-// (?year=, 1876 by default: the mosque begun, a major lunar standstill), a day of the year
-// and a local solar hour at Shiraz, placed by the stars' sidereal clock (core/stars.py's
+// (the world's, or ?year=), a day of the year and a local solar hour at the world's place,
+// placed by the stars' sidereal clock (core/stars.py's
 // horizon_matrix) from the project's own sun.
 //
 // The disc is a small sphere just behind the cloud dome (so passing cloud hides it), its face
 // NASA's LROC map lit by the Lommel-Seeliger law, as godot/moon.gdshaderinc draws it.
 import * as THREE from 'three/webgpu';
 import { cameraPosition, dot, float, max, normalWorld, positionWorld, select, texture, uniform, uv, vec3 } from 'three/tsl';
-import { SHIRAZ_LATITUDE } from './sun';
+import type { Place } from './world';
 
-export const DEFAULT_YEAR = 1876;
-export const SHIRAZ_LONGITUDE = 52.5425; // degrees east
 const MEAN_DISTANCE = 60.2666; // Earth radii
 const OBLIQUITY = 23.44; // as the project's sun (core/stars.py)
 const DEG = Math.PI / 180;
@@ -153,16 +151,16 @@ function toHorizon(day: number, hour: number, latitude: number, eq: THREE.Vector
   return new THREE.Vector3(y, x * Math.cos(phi) + z * Math.sin(phi), x * Math.sin(phi) - z * Math.cos(phi));
 }
 
-/** The moon over Shiraz at the project's day and solar hour (godot/moon.gd over_shiraz). */
-export function moonOverShiraz(year: number, day: number, hour: number, latitude = SHIRAZ_LATITUDE): MoonState {
-  const mo = moonAt(dayNumber(year, calendarDay(year, day), hour - SHIRAZ_LONGITUDE / 15));
+/** The moon from a place at the project's day and solar hour (core/moon.py moon_direction). */
+export function moonSeenFrom(place: Place, year: number, day: number, hour: number): MoonState {
+  const mo = moonAt(dayNumber(year, calendarDay(year, day), hour - place.longitude / 15));
   const eq = (ra: number, de: number) => new THREE.Vector3(cosd(de) * cosd(ra), cosd(de) * sind(ra), sind(de));
-  const v = toHorizon(day, hour, latitude, eq(mo.ra, mo.dec));
+  const v = toHorizon(day, hour, place.latitude, eq(mo.ra, mo.dec));
   let alt = Math.asin(Math.min(1, Math.max(-1, v.y)));
   alt -= Math.asin(1 / mo.distance) * Math.cos(alt); // parallax (Schlyter sec. 13)
   const h = Math.hypot(v.x, v.z) || 1;
   const dir = new THREE.Vector3((Math.cos(alt) * v.x) / h, Math.sin(alt), (Math.cos(alt) * v.z) / h);
-  const pole = toHorizon(day, hour, latitude, new THREE.Vector3(0, 0, 1));
+  const pole = toHorizon(day, hour, place.latitude, new THREE.Vector3(0, 0, 1));
   const up = pole.addScaledVector(dir, -pole.dot(dir)).normalize();
   const fv = mo.phaseAngle;
   const mag = 5 * Math.log10(mo.distance / MEAN_DISTANCE) + 0.026 * fv + 4e-9 * fv ** 4;
@@ -189,6 +187,7 @@ export function phaseName(mo: MoonState): string {
 export class Moon {
   readonly mesh: THREE.Mesh;
   readonly year: number;
+  private readonly place: Place;
   state: MoonState | null = null;
   /** Its light's direction and strength on the courts (0 while the sun is up). */
   readonly toward = new THREE.Vector3(0, -1, 0);
@@ -197,7 +196,8 @@ export class Moon {
   private readonly glow = uniform(0);
   private readonly earthshine = uniform(0);
 
-  constructor(asset: MoonAsset, tex: THREE.Texture, year: number) {
+  constructor(asset: MoonAsset, tex: THREE.Texture, place: Place, year: number) {
+    this.place = place;
     this.year = year;
     tex.colorSpace = THREE.NoColorSpace;
     tex.generateMipmaps = true;
@@ -221,14 +221,14 @@ export class Moon {
     this.mesh.frustumCulled = false;
   }
 
-  static async load(asset: MoonAsset, year: number): Promise<Moon> {
+  static async load(asset: MoonAsset, place: Place, year: number): Promise<Moon> {
     const tex = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}assets/${asset.path}`);
-    return new Moon(asset, tex, year);
+    return new Moon(asset, tex, place, year);
   }
 
   /** Place it for the hour: sunDir toward the project's sun, skyLum the sky's luminance. */
   update(day: number, hour: number, sunDir: THREE.Vector3, skyLum: number): void {
-    const mo = moonOverShiraz(this.year, day, hour);
+    const mo = moonSeenFrom(this.place, this.year, day, hour);
     this.state = mo;
     const dir = mo.dir;
     const alt = Math.asin(dir.y) / DEG;

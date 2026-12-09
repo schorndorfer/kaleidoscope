@@ -793,3 +793,9 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 - **One sky for every world.** The star catalogue, the cloud field and the moon's face were built by Persia's package. `core/sky.py` builds them once, into `assets/shared/sky/`, and the manifest lists them under the world `shared` (which no world may be called). The files are byte for byte what they were. Their entries no longer carry a latitude, longitude or year: those are the world's.
 - **Clouds** still have one wind and one default cover for every world (`core/weather.py`). A world that needs its own weather will have to add it to `World`.
 - **Checked south of the equator too,** where Persia never goes: the noon sun stands north, and the north celestial pole is below the horizon.
+
+## The web viewer reads its world (pl-8xw.4)
+9 Dec 2026. The viewer takes its place, year, opening space, view, day and hour, and the folder of its baked light, from the manifest's world (`web/src/world.ts`), and names no world in its code (a test checks). Persia looks the same: the eight reference frames, the opening view and the first playable all match.
+- **The sky is compared as numbers.** The viewer ports the core's sun and moon by hand, and a frame doesn't show a moon a degree out, so `tests/test_web_sky.py` runs the viewer's own code and checks it against the core at Shiraz, Dunedin and Tromsø: they agree to six decimals.
+- **Bakes for the published site** are now packed as `<world>/bakes/` (`site/README.md`), so one release can hold every world's.
+- **Left alone:** the page's title, "Persian Light". It names the project, not the world, so it goes with the package's name (pl-8xw.10). Saved photos are now named for the world.

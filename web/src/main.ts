@@ -29,7 +29,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Clouds, type CloudAsset } from './clouds';
-import { DEFAULT_YEAR, Moon, MOON_TINT, phaseName, type MoonAsset } from './moon';
+import { Moon, MOON_TINT, phaseName, type MoonAsset } from './moon';
 import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
 import { ReflectiveSurface } from './floor';
 import {
@@ -62,7 +62,8 @@ import { Pebbles } from './pebbles';
 import { underwater } from './poolFloor';
 import { Ripples } from './ripples';
 import { Walker } from './walker';
-import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
+import { formatDay, formatHour, sunDirection } from './sun';
+import type { WorldJSON } from './world';
 import './style.css';
 
 interface GlassAsset {
@@ -101,16 +102,6 @@ interface BedAsset {
   id: string;
   kind: 'bed';
   path: string;
-}
-/** What a world is (core/world.py). */
-interface WorldJSON {
-  id: string; // its assets' paths start with it, e.g. "persia/glass/…"
-  title: string;
-  place: { name: string; latitude: number; longitude: number };
-  year: number;
-  start: { space: string; view: string; day: number; hour: number };
-  shade: string;
-  license: string;
 }
 interface Manifest {
   generator: string;
@@ -190,14 +181,15 @@ walker.onFirstInput = () => hint.classList.add('gone');
 // Everything about the space comes from the generated assets: the manifest lists them,
 // and the layout places them.
 // ?world=… picks a world (default: the first one), ?space=… one of its layouts (default:
-// the first). The space picker switches between the world's layouts.
+// where the world starts). The space picker switches between the world's layouts.
 const manifest = await loading.track(fetchJSON<Manifest>(`${import.meta.env.BASE_URL}assets/manifest.json`)).catch(() => null);
-const world = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0]?.id;
+const worldId = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0]?.id;
+const listed = manifest?.worlds.find((w) => w.id === worldId);
 const layoutAssets = (manifest?.assets ?? []).filter(
-  (a): a is LayoutAsset & { world: string } => a.kind === 'layout' && a.world === world,
+  (a): a is LayoutAsset & { world: string } => a.kind === 'layout' && a.world === listed?.id,
 );
 const spaceId = new URLSearchParams(location.search).get('space');
-const layoutAsset = layoutAssets.find((a) => a.id === spaceId) ?? layoutAssets[0];
+const layoutAsset = layoutAssets.find((a) => a.id === spaceId) ?? layoutAssets.find((a) => a.id === listed?.start.space);
 spacePicker.innerHTML = layoutAssets.map((a) => `<option value="${a.id}">${a.name}</option>`).join('');
 spacePicker.value = layoutAsset?.id ?? '';
 spacePicker.hidden = layoutAssets.length < 2;
@@ -206,27 +198,26 @@ spacePicker.addEventListener('change', () => {
   params.set('space', spacePicker.value);
   location.search = params.toString();
 });
-if (!manifest || !layoutAsset) {
+if (!manifest || !listed || !layoutAsset) {
   status.textContent = manifest
-    ? `No layout for world "${world}". Worlds: ${manifest.worlds.map((w) => w.id).join(', ')}`
+    ? `No layout for world "${worldId}". Worlds: ${manifest.worlds.map((w) => w.id).join(', ')}`
     : 'No assets yet. Run: uv run persian-light build-assets';
   loading.lift();
   throw new Error('missing manifest or layout');
 }
+const world: WorldJSON = listed;
 const layout = await loading.track(fetchJSON<LayoutJSON>(`${import.meta.env.BASE_URL}assets/${layoutAsset.path}`));
 loading.space = layout.name;
-const assetById = new Map(manifest.assets.filter((a) => a.world === world).map((a) => [a.id, a]));
+const assetById = new Map(manifest.assets.filter((a) => a.world === world.id).map((a) => [a.id, a]));
 walker.walkable = layout.walkable;
 walker.floorAt = floorHeight(layout);
 
 // Time of day and date drive the sun. URL overrides (?t=8.5&day=355) make views repeatable.
 const query = new URLSearchParams(location.search);
 const clock = {
-  // 9:30 on 21 Dec: the hall's glass faces east, and like Nasir al-Mulk's winter hall it
-  // performs in the morning, when the low sun reaches deep inside.
-  // A layout may name its own start (the first playable opens on 1 February).
-  hour: Number(query.get('t') ?? layout.puzzle?.start?.hour ?? 9.5),
-  day: Number(query.get('day') ?? layout.puzzle?.start?.day ?? 355),
+  // The world's start, unless the layout names its own (the first playable: 1 February).
+  hour: Number(query.get('t') ?? layout.puzzle?.start?.hour ?? world.start.hour),
+  day: Number(query.get('day') ?? layout.puzzle?.start?.day ?? world.start.day),
   playing: false,
 };
 const sunDir = new THREE.Vector3(); // unit vector pointing *toward* the sun
@@ -297,19 +288,19 @@ let cloudShareLit = 1; // the sun's share under the clouds when the bounce was l
 // Once the sun is down and the moon up, it is the key light: its direction and strength go
 // where the sun's do, so it comes through the glass and casts the same exact shadows.
 const moonAsset = manifest.assets.find((a) => a.kind === 'moon') as MoonAsset | undefined;
-const moon = moonAsset ? await Moon.load(moonAsset, Number(query.get('year') ?? DEFAULT_YEAR)) : null;
+const moon = moonAsset ? await Moon.load(moonAsset, world.place, Number(query.get('year') ?? world.year)) : null;
 const keyDir = new THREE.Vector3(0, 1, 0); // toward the key light: the sun, or the moon by night
 let sunStrengthNow = 0; // the sun's own, for the kaleidoscope
 
 // The roofed rooms' indirect light, path-traced in Blender at several moments
-// (assets/persia/bakes/<name>.json) and blended for the sun, in place of the flat terms: the
+// (assets/<world>/bakes/<name>.json) and blended for the sun, in place of the flat terms: the
 // space's own bake (or the one its layout names) when it has been built, ?bake=<name> for
 // another, ?nobake for the flat terms (to compare).
 let baked: BakedLight | null = null;
 const bakeName = query.get('bake') ?? layout.bake ?? layout.id;
 const bake = query.has('nobake')
   ? null
-  : await BakedLight.load(`${import.meta.env.BASE_URL}assets/persia/bakes/${bakeName}`).catch(() => {
+  : await BakedLight.load(`${import.meta.env.BASE_URL}assets/${world.id}/bakes/${bakeName}`).catch(() => {
       console.info(`no baked light for ${bakeName}: the flat terms light it`);
       return null;
     });
@@ -514,7 +505,7 @@ if (moon) scene.add(moon.mesh);
 let puzzle: Puzzle | null = null; // set up below, once the glass is known (puzzle.ts)
 
 function updateSun(): void {
-  sunDirection(clock.hour, clock.day, SHIRAZ_LATITUDE, sunDir);
+  sunDirection(clock.hour, clock.day, world.place.latitude, sunDir);
   // Sun strength ramps from 0 at the horizon to 1 at 8° elevation; daylight (sky
   // brightness) also starts a little before sunrise, for twilight.
   const elev = Math.asin(sunDir.y) / (Math.PI / 180);
@@ -1038,9 +1029,12 @@ playButton.addEventListener('click', () => {
 });
 
 new ResizeObserver(resize).observe(canvas);
-// ?view=… opens at one of the layout's named views (as a blog post embeds a moment), else the first.
-const startView = query.get('view');
-setView(layout.views.some((v) => v.id === startView) ? startView! : (layout.views[0]?.id ?? ''));
+// ?view=… opens at one of the layout's named views (as a blog post embeds a moment), else
+// where the world starts, else (in another of its spaces) the first.
+const startView = [query.get('view'), layout.id === world.start.space ? world.start.view : null].find((id) =>
+  layout.views.some((v) => v.id === id),
+);
+setView(startView ?? layout.views[0]?.id ?? '');
 dayInput.value = String(clock.day);
 updateSun();
 
@@ -1085,7 +1079,7 @@ function savePhoto(scale: number): void {
   if (shaftsInput.checked && glassLight.strength.value > 0) shafts.render();
   else renderer.render(scene, camera);
   const view = layout.views.find((v) => v.id === viewsEl.querySelector('[aria-pressed="true"]')?.getAttribute('data-view'))?.id ?? 'view';
-  const name = `persian-light-${layout.id}-${view}-${formatHour(clock.hour).replace(':', '')}.png`;
+  const name = `${world.id}-${layout.id}-${view}-${formatHour(clock.hour).replace(':', '')}.png`;
   canvas.toBlob((blob) => {
     if (!blob) return;
     const a = document.createElement('a');

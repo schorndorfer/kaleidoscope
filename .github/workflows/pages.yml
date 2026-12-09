@@ -39,8 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release download bakes --pattern bakes.tar.gz --dir /tmp 2>/dev/null; then
-            mkdir -p web/public/assets/persia/bakes
-            tar xzf /tmp/bakes.tar.gz -C web/public/assets/persia/bakes
+            tar xzf /tmp/bakes.tar.gz -C web/public/assets  # <world>/bakes/, for each world
             echo "baked light added"
           else
             echo "no bakes release: the viewer will use flat indirect light"

@@ -48,6 +48,7 @@ tests/                  pytest
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/ (?world=, default the first)
 web/public/assets/      generated, git-ignored: manifest.json, shared/ and one folder per world
 tools/                  frames.py: reference frames from both renderers, captured and compared
+                        web_sky.mjs: the web viewer's sun and moon, for the test against the core's
 prototypes/             single-file experiments
 docs/                   plan.md, decisions.md, performance.md
 ```

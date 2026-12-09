@@ -2,20 +2,18 @@
 // World axes: y up, x east, z south (north = −z): right-handed (core/frame.py, pl-5xc).
 import { Vector3 } from 'three/webgpu';
 
-export const SHIRAZ_LATITUDE = 29.6;
-
 const DEG = Math.PI / 180;
 
 /**
  * Unit vector pointing toward the sun.
- * `solarHour` is local solar time (12 = sun due south); `dayOfYear` is 1–365.
+ * `solarHour` is local solar time (12 = the sun on the meridian); `dayOfYear` is 1–365.
  * Uses the usual low-precision formulas (declination from a cosine fit), which are
  * accurate to well under a degree: plenty for lighting.
  */
 export function sunDirection(
   solarHour: number,
   dayOfYear: number,
-  latitude = SHIRAZ_LATITUDE,
+  latitude: number,
   out = new Vector3(),
 ): Vector3 {
   const decl = -23.44 * DEG * Math.cos(((2 * Math.PI) / 365) * (dayOfYear + 10));

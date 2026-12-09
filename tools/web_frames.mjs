@@ -51,6 +51,7 @@ const CLOCK = `(() => {
 })()`;
 
 const children = [];
+let errors = []; // what the page itself reported
 async function main() {
   children.push(spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: WEB, stdio: 'ignore', detached: true }));
   const profile = mkdtempSync(join(tmpdir(), 'frames-chrome-'));
@@ -74,7 +75,6 @@ async function main() {
   const waiting = new Map();
   const loading = new Set();
   let quietSince = Date.now();
-  let errors = [];
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.id) {
@@ -108,7 +108,7 @@ async function main() {
     await until(`${name} to finish streaming`, async () => Date.now() - quietSince > 3000 && [...loading].length <= 1, 120);
     await evaluate('window.__frames.run = true');
     await until(`${name} to run`, () => evaluate('window.__frames.after > 30'), 120);
-    if (errors.length) throw new Error(`${name}: the page reported errors:\n${errors.join('\n')}`);
+    if (errors.length) throw new Error(`${name}: the page reported errors:`);
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     const file = join(out, `web-${name}.png`);
     writeFileSync(file, Buffer.from(data, 'base64'));
@@ -124,5 +124,5 @@ for (const child of children) {
     process.kill(-child.pid); // its whole group: npx's vite, Chrome's helpers
   } catch {}
 }
-if (failed) console.error(String(failed.message ?? failed));
+if (failed) console.error([failed.message ?? failed, ...errors].join('\n'));
 process.exit(failed ? 1 : 0);

@@ -40,7 +40,7 @@ One-time setup:
 - GitHub Pages from a **private** repository needs a paid plan, and the published site is **public** to anyone with the URL either way. Hold posts as `draft: true` until they're ready, and keep `docs/` (especially `docs/worlds/*/sealed/`) out of `site/`.
 - **Baked light** (optional): the bakes come from Blender, which CI doesn't run. To publish them, pack them and attach them to a release tagged `bakes`:
   ```sh
-  tar czf /tmp/bakes.tar.gz -C web/public/assets/persia/bakes .
+  (cd web/public/assets && tar czf /tmp/bakes.tar.gz */bakes)
   gh release create bakes /tmp/bakes.tar.gz --title "Baked light" --notes "For the Pages build" \
     || gh release upload bakes /tmp/bakes.tar.gz --clobber
   ```
@@ -48,4 +48,4 @@ One-time setup:
 
 ## Before sharing widely
 
-The project's own rule (`docs/decisions.md`, "Audience"): seek an informal look from someone with expertise in Persian art or music before the work travels far. A public site is travelling.
+The project's own rule (`docs/decisions.md`, "Audience"): seek an informal look from someone with expertise in Persian art or music before the work travels far. That means before actively promoting it (`docs/decisions.md`, "Public, as Kaleidoscope"); a public site alone doesn't count.
