@@ -8,6 +8,7 @@ import type { Node } from 'three/webgpu';
 import { cameraPosition, dot, float, max, positionWorld, select, texture, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Column, DaylightZone, GlassLight, PanelRect, Solid, WallPlane } from './glassLight';
+import type { BirdJSON } from './birds';
 import type { PuzzleJSON } from './puzzle';
 import type { Walkable } from './walker';
 
@@ -120,6 +121,7 @@ export interface LayoutJSON {
   pools: PoolJSON[];
   beds: BedJSON[];
   trees?: TreeJSON[];
+  birds?: BirdJSON[];
   sounds: Array<{ id: string; position: Vec3; kind: string }>;
   acoustics?: {
     bands_hz: number[];

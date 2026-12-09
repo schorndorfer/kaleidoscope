@@ -124,6 +124,28 @@ def space_scene(
                 to_trimesh(meshes[t.asset]), geom_name=t.asset, node_name=node, transform=transform
             )
 
+    # Birds: a body and two wings each (the left mirrored), at the start of their rounds;
+    # renderers move them (godot/birds.gd), so the nodes are named for them to find.
+    for i, b in enumerate(layout.birds):
+        if b.body not in meshes or b.wing not in meshes:
+            continue
+        x, y, z = b.stops[0].at
+        at = _translate((x, y + b.stand, z))
+        mirror = at @ np.diag([1.0, 1.0, -1.0, 1.0])
+        for node, asset, m in (
+            (f"bird-{i}-body", b.body, at),
+            (f"bird-{i}-wing-r", b.wing, at),
+            (f"bird-{i}-wing-l", b.wing, mirror),
+        ):
+            if asset in scene.geometry:
+                scene.graph.update(
+                    frame_to=node, frame_from=scene.graph.base_frame, geometry=asset, matrix=m
+                )
+            else:
+                scene.add_geometry(
+                    to_trimesh(meshes[asset]), geom_name=asset, node_name=node, transform=m
+                )
+
     # Columns share one mesh per kind: added once, then referenced by further nodes.
     for i, c in enumerate(layout.all_columns()):
         node = f"column-{i}"

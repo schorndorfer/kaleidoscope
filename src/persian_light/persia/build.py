@@ -43,6 +43,8 @@ from persian_light.persia.courtyard import (
 from persian_light.persia.divan import check as check_divan
 from persian_light.persia.divan import load as load_divan
 from persian_light.persia.dome import build_dome, dome_tiles
+from persian_light.persia.birds import SPECIES as BIRDS
+from persian_light.persia.birds import bird_mesh, wing_mesh
 from persian_light.persia.garden import PLANTING_ASSET, BedDesign, Planting, planting_mesh, render_bed
 from persian_light.persia.girih import DEFAULT_ORDER, grow_patch
 from persian_light.persia.glass import (
@@ -417,6 +419,29 @@ def _build_trees(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
+def _build_birds(out_dir: Path) -> list[dict[str, Any]]:
+    """The garden's birds: a body and one spread wing per species (persia/birds.py)."""
+    assets = []
+    for sp in BIRDS:
+        for asset, mesh, note in (
+            (sp.body_asset, bird_mesh(sp), "facing +x; origin on the wings' hinge, above the feet"),
+            (sp.wing_asset, wing_mesh(sp), "spread along -z, hinged on x; mirror for the other"),
+        ):
+            rel = f"birds/{asset}.glb"
+            write_glb(mesh, out_dir / rel)
+            assets.append(
+                {
+                    "id": asset,
+                    "kind": "mesh",
+                    "path": rel,
+                    "units": "m",
+                    "faces": len(mesh.faces),
+                    "note": "y up; " + note,
+                }
+            )
+    return assets
+
+
 def _build_columns(out_dir: Path) -> list[dict[str, Any]]:
     spec = ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)
     mesh = build_column(spec)
@@ -639,6 +664,8 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         IWAN_ASSET: build_iwan(IWAN),
         **_hammam_meshes(),
         **{spec.asset: tree_mesh(spec) for spec in ALL_TREES},
+        **{sp.body_asset: bird_mesh(sp) for sp in BIRDS},
+        **{sp.wing_asset: wing_mesh(sp) for sp in BIRDS},
         PLANTING_ASSET: planting_mesh(_court_planting()),
         drafting.ASSET: drafting.table_mesh(),
     }
@@ -813,6 +840,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_hammam(out_dir)
         + _build_columns(out_dir)
         + _build_trees(out_dir)
+        + _build_birds(out_dir)
         + _build_carpets(out_dir)
         + _build_ambience(out_dir)
         + _build_music(out_dir)

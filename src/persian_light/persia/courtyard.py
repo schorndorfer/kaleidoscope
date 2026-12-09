@@ -27,7 +27,8 @@ from PIL import Image, ImageDraw
 
 from persian_light.core.bays import arch_rise
 from persian_light.core.layout import GardenBed, Layout, Pool, Room, Tree, View
-from persian_light.persia.garden import PLANTING_ASSET
+from persian_light.persia.birds import court_birds
+from persian_light.persia.garden import PLANTING_ASSET, Planting
 from persian_light.persia.palettes import hex_to_rgb
 from persian_light.persia.tiles import TileDesign, render_tile
 from persian_light.persia.trees import PALMS, VARIANTS, bed_trees, tree_at
@@ -103,7 +104,8 @@ def courtyard() -> Layout:
         rooms=(room,),
         pools=(POOL,),
         beds=(beds := courtyard_beds()),
-        trees=(*bed_trees(beds), *pool_palms()),
+        trees=(trees := (*bed_trees(beds), *pool_palms())),
+        birds=court_birds(beds, trees, POOL, Planting(beds[0].width, beds[0].length)),
         views=(
             View("pool", "Pool", (cx, 1.6, -half + 2.0), (cx, 1.0, 8.0)),
             View("garden", "Garden", (COURT_X1 - 1.2, 1.6, half - 1.2), (cx - 2.0, 0.6, 0.0)),

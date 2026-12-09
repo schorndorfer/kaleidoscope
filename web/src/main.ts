@@ -54,6 +54,7 @@ import { LightShafts } from './shafts';
 import { DustMotes } from './dust';
 import { type AmbienceAssets, measureAudioCost, SpaceSound } from './sound';
 import { FrameStats } from './stats';
+import { Flock } from './birds';
 import { Walker } from './walker';
 import { formatDay, formatHour, SHIRAZ_LATITUDE, sunDirection } from './sun';
 import './style.css';
@@ -615,6 +616,30 @@ const bedsByPlanting = new Map<string, BedJSON[]>();
 for (const b of layout.beds) {
   if (b.planting) bedsByPlanting.set(b.planting, [...(bedsByPlanting.get(b.planting) ?? []), b]);
 }
+
+// Birds: a body and two wings each, moved every frame along their rounds (birds.ts).
+let flock: Flock | undefined;
+if (layout.birds?.length) {
+  const loadMesh = async (id: string) => {
+    const asset = assetById.get(id) as MeshAsset | undefined;
+    if (!asset) return undefined;
+    const gltf = await gltfLoader.loadAsync(`/assets/${asset.path}`);
+    gltf.scene.updateMatrixWorld(true);
+    let geometry: THREE.BufferGeometry | undefined;
+    gltf.scene.traverse((o) => {
+      if (!geometry && o instanceof THREE.Mesh) geometry = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    });
+    return geometry;
+  };
+  const ids = [...new Set(layout.birds.flatMap((b) => [b.body, b.wing]))];
+  Promise.all(ids.map(loadMesh)).then((geometries) => {
+    const byId = new Map(ids.map((id, k) => [id, geometries[k]]));
+    if ([...byId.values()].some((g) => !g)) return;
+    const material = glassLight.material(vertexColor().rgb, THREE.DoubleSide);
+    const mesh = (id: string) => new THREE.Mesh(byId.get(id), material);
+    flock = new Flock(layout.birds ?? [], (b) => mesh(b.body), (b) => mesh(b.wing), scene);
+  });
+}
 for (const [id, group] of bedsByPlanting) {
   const asset = assetById.get(id) as MeshAsset | undefined;
   if (!asset) continue;
@@ -1038,6 +1063,7 @@ renderer.setAnimationLoop((now) => {
     updateSun();
   }
   walker.update(dt);
+  flock?.update(timer.getElapsed());
   glassLight.eyeZone.value = glassLight.zoneAt(camera.position.x, camera.position.z);
   puzzle?.frame(camera, sunDir, glassLight.strength.value);
   drafting?.frame(camera);

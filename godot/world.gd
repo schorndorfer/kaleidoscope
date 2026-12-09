@@ -152,6 +152,9 @@ func _ready() -> void:
 	if adapt:
 		eye = _eye_target()
 		_adapt(0.0)
+	var birds := Birds.new()  # the garden's birds, along their rounds (birds.gd)
+	add_child(birds)
+	birds.setup(layout, scene)
 	# Sound: on for play; --mute (and recordings, shots) start it off. M toggles it.
 	sound = Sound.new()
 	add_child(sound)

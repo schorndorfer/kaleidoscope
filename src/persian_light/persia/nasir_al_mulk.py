@@ -190,6 +190,7 @@ def nasir_al_mulk(
         pools=(*court_layout.pools, *baths.pools),
         beds=court_layout.beds,
         trees=court_layout.trees,
+        birds=court_layout.birds,
         sounds=(*hall_layout.sounds, *baths.sounds),
         views=(
             # The first view is where you start: in the dim vestibule, facing the court.

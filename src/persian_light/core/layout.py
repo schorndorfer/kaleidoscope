@@ -409,6 +409,34 @@ COURT_WALL_THICKNESS = 0.3
 
 
 @dataclass(frozen=True)
+class BirdStop:
+    """A perch on a bird's round: where its feet are (x, y up, z), when it lands, when it
+    leaves (seconds into its loop)."""
+
+    at: Vec3
+    arrive: float
+    leave: float
+
+
+@dataclass(frozen=True)
+class Bird:
+    """A bird and its looped round of perches. Renderers play it back from the clock alone:
+    on a stop it sits (and pecks, if ``pecks``); from one stop's ``leave`` to the next's
+    ``arrive`` (the last's next is the first, at ``period``) it flies a low arc between them,
+    flapping at ``flap_hz``. ``body`` and ``wing`` are its mesh assets, their origin on the
+    wings' hinge, ``stand`` above its feet; the wing is drawn twice, mirrored."""
+
+    species: str
+    body: str
+    wing: str
+    stops: tuple[BirdStop, ...]
+    period: float
+    stand: float
+    flap_hz: float
+    pecks: bool
+
+
+@dataclass(frozen=True)
 class SoundSource:
     """Where a sound comes from in a space (e.g. a fountain, a channel, a reciter)."""
 
@@ -437,6 +465,7 @@ class Layout:
     pools: tuple[Pool, ...] = ()
     beds: tuple[GardenBed, ...] = ()
     trees: tuple[Tree, ...] = ()
+    birds: tuple[Bird, ...] = ()
     sounds: tuple[SoundSource, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
     solids: tuple[Solid, ...] = ()  # building mass beyond the rooms' own (an iwan's pishtaq)
@@ -617,6 +646,19 @@ class Layout:
                     "asset": t.asset,
                 }
                 for t in self.trees
+            ],
+            "birds": [
+                {
+                    "species": b.species,
+                    "body": b.body,
+                    "wing": b.wing,
+                    "period": b.period,
+                    "stand": b.stand,
+                    "flap_hz": b.flap_hz,
+                    "pecks": b.pecks,
+                    "stops": [[*s.at, s.arrive, s.leave] for s in b.stops],
+                }
+                for b in self.birds
             ],
             "sounds": [
                 {"id": s.id, "position": list(s.position), "kind": s.kind} for s in self.sounds
