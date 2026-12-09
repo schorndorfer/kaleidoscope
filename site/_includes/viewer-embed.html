@@ -9,7 +9,7 @@ document.querySelectorAll('.viewer-embed').forEach((box) => {
     const frame = document.createElement('iframe');
     frame.src = box.dataset.src;
     frame.allow = 'fullscreen; autoplay';
-    frame.title = box.dataset.label || 'Persian Light viewer';
+    frame.title = box.dataset.label || 'Kaleidoscope viewer';
     box.replaceChildren(frame);
     frame.focus();
   });

@@ -836,3 +836,6 @@ It needed these edits outside its own file, each a place where Persia was still 
 
 ## Players see Kaleidoscope (pl-8xw.10)
 9 Dec 2026, decided by the owner. The web viewer's title and loading screen and the Godot window say Kaleidoscope, as the repository does. The Python package and command stay `persian_light` and `persian-light`: renaming them would touch nearly every file for nothing a player sees.
+
+## The notebook is Kaleidoscope; its first post, Persian Geometry (pl-79g)
+9 Dec 2026, the owner's decision. The site takes the project's name, and its first post covers star patterns, girih tiles and the Darb-i Imam's two scales, after Lu & Steinhardt (2007), Tennant (2008) and Cromwell (2009). It replaces "Stars from polygons in contact", whose address redirects to it. The papers themselves stay out of git (`docs/references/` is ignored); `docs/references.md` cites them.

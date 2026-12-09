@@ -31,5 +31,8 @@ web/public/assets/
 .beads/proxieddb/
 *.gate.lock*
 
+# Papers we've read: other people's copyright, cited in docs/references.md
+/docs/references/
+
 # Reference frames from the renderers (tools/frames.py)
 /frames/

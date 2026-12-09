@@ -9,8 +9,8 @@ project:
     - "posts/**/*.png"
 
 website:
-  title: "Persian Light"
-  description: "Notes from building an explorable world of Persian architecture where light is the main character."
+  title: "Kaleidoscope"
+  description: "Notes from building explorable worlds where light is the main character. The first is Persia."
   site-url: "https://schorndorfer.github.io/kaleidoscope/"
   repo-url: "https://github.com/schorndorfer/kaleidoscope"
   navbar:
