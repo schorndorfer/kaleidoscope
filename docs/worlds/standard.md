@@ -72,7 +72,7 @@ All must pass before a milestone merges. Commands are in `AGENTS.md`.
 | G12 | The tour films render: a one-minute tour of the world in Godot, and the hero shots in Cycles | `godot/tours/<world>.json`, `blender/render_tour.py` |
 | G13 | Every space has a spec ladder (S0 site to S5 shapes, [`process.md`](process.md)), each level checked before the next was built | the spec file in the world's working folder |
 | G14 | Every defect the critic filed is closed by the judge, not by the builder | the defect's bead: closed with the judge's old and new frames |
-| G15 | Every merge into `core/` rebuilds the originals: geometry within tolerance, textures identical, light tests unchanged | pytest, with the old outputs as fixtures |
+| G15 | Every merge into `core/` rebuilds the originals: geometry within tolerance, textures identical, light tests unchanged | `uv run persian-light baseline` (exact hashes; explain any difference); `tools/frames.py` for the renderers |
 
 ## Rubric for the critic
 The critic scores each space's hero frames and its minute of film, 1–5 on each line, against Persia's best (the glass film, `godot/tours/glass.json`, and the Cycles hero shots). Anything below 3 becomes a bead, with the frame that shows it. The critic hasn't seen the work being made. Where a space has a real precedent, the critic may also compare frames with reference photos of it (for study, never shipped). Each repair is then checked by the judge, a separate agent that starts fresh every round and sees only the defect, the old frame and the new.

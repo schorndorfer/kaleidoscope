@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from persian_light import __version__
+from persian_light import __version__, baseline
 from persian_light.persia import build as persia
 
 DEFAULT_OUT = Path("web/public/assets")
+DEFAULT_BASELINE = Path("tests/baseline/assets.json")
 
 # Every world, in order: its id (also its asset folder) and the function that builds it.
 WORLDS: dict[str, Callable[[Path], list[dict[str, Any]]]] = {
@@ -54,6 +56,24 @@ def build_assets(out_dir: Path) -> Path:
     return path
 
 
+def check_baseline(file: Path, update: bool) -> int:
+    """Build every asset afresh in a temporary folder and compare it with the baseline in
+    ``file``, or record it there. (Not ``DEFAULT_OUT``: that also holds Blender's bakes.)"""
+    if not update and not file.exists():
+        print(f"no baseline at {file}; record one with --update")
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        new = baseline.fingerprint(build_assets(Path(tmp)).parent)
+    if update:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps(new, indent=1) + "\n")
+        print(f"recorded {len(new)} hashes in {file}")
+        return 0
+    changes = baseline.compare(json.loads(file.read_text()), new)
+    print("\n".join(changes) if changes else f"all {len(new)} hashes match {file}")
+    return 1 if changes else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="persian-light", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -64,7 +84,15 @@ def main(argv: list[str] | None = None) -> int:
         "--out", type=Path, default=DEFAULT_OUT, help=f"output folder (default: {DEFAULT_OUT})"
     )
 
+    base = sub.add_parser("baseline", help="check that the build still makes the same assets")
+    base.add_argument("--update", action="store_true", help="record this build as the baseline")
+    base.add_argument(
+        "--file", type=Path, default=DEFAULT_BASELINE, help=f"default: {DEFAULT_BASELINE}"
+    )
+
     args = parser.parse_args(argv)
+    if args.command == "baseline":
+        return check_baseline(args.file, args.update)
     if args.command == "build-assets":
         path = build_assets(args.out)
         count = len(json.loads(path.read_text())["assets"])

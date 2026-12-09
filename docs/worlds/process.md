@@ -83,7 +83,7 @@ The world is built in milestones, as Persia was: grammar, spaces, light, sound, 
 The spec is a file in the world's working folder, written before the grammar and revised as levels are checked.
 
 **The critic and the judge** are two separate agents, and neither has seen the work being made.
-- **The critic** scores the hero frames against the rubric in `standard.md` and against Persia's best frames, and lists defects as beads, each with the frame that shows it.
+- **The critic** scores the hero frames against the rubric in `standard.md` and against Persia's best frames, and returns a list of defects, each with the frame that shows it. The keeper files them as beads.
 - **The builder** repairs each defect as its own change: a new or adjusted generator function, not an edit buried in another.
 - **The judge** starts fresh each round, with no memory of earlier rounds. It sees only the defect's description, the old frame and the new one, and decides whether the defect is gone. It doesn't take the builder's word, and it checks that the repair didn't just hide the defect, for example by moving the camera or darkening the frame.
 
@@ -124,11 +124,14 @@ Each is an agent session with its own instructions; one person, or one agent at 
 | Researcher | Excavation: sources, digest, rights, candidates | Everything |
 | Architect | Proposals, the world's grammar in `src/persian_light/<world>/` | Everything |
 | Builder | Spaces, light, sound, puzzles, renderers | Everything |
-| Critic | Scores frames and films against the rubric; files defects as beads | Only the outputs, the standard and Persia's exemplars |
+| Critic | Scores frames and films against the rubric; lists defects | Only the outputs, the standard and Persia's exemplars |
 | Judge | Checks each repair, fresh every round | Only the defect, the old frame and the new |
-| Keeper | Ledger, `taste.md`, the owner's checkpoint messages; proposes skills for `core/` | Everything; speaks to the owner |
+| Keeper | Ledger, `taste.md`, the owner's checkpoint messages; files the critic's defects as beads; proposes skills for `core/` | Everything; speaks to the owner |
+
+The critic and the judge are separate Claude Code agents, and "sees only" is meant literally: each run gets a folder of its own, outside the repository, holding nothing but its instructions and its frames, under neutral names. Read-only tools aren't enough, because they can still read the builder's notes.
 
 ## Running it
+- The `/world` skill runs one stage of this process, then stops at its checkpoint. It works only in the studio repository (below). A new world starts in a fresh session, one that hasn't discussed it with the owner.
 - Briefs live in `docs/worlds/briefs/<world>.md`; each world's working files in `docs/worlds/<world>/`. Sealed files go in `docs/worlds/<world>/sealed/`, in the studio repository only (below), which the owner agrees not to open until after the walk. For him it's a promise, not a lock; for players, the private repository is the lock.
 - Work is tracked in beads, one epic per world. Titles and descriptions are spoiler-free, because the owner reads `bd ready`: the detail goes in the sealed files, and the issue points there. Each milestone is a branch off the world's own branch, merged into it after its gates and critic pass. The owner merges, or delegates merging explicitly.
 - Long runs happen in Claude Code sessions, started by hand or on a schedule. The keeper's checkpoint messages reach the owner wherever he reads them (Slack or email).
@@ -169,11 +172,11 @@ One repository for the engine and every finished world, not one per world: `core
 Revisit this if other people start building worlds, or once `core/` is steady enough to publish as a versioned package.
 
 ## Before trusting it with a world: a dry run
-The plan's scope rule (no second world before Persia passed Phase 1) is met, but Persia is far from finished, and a whole world built by an untested process would be expensive to throw away. The first test is therefore **a single room**, not a world. Take the Emerald City brief through stages 1–4 only:
+The plan's scope rule (no second world before Persia passed Phase 1) is met, but Persia is far from finished, and a whole world built by an untested process would be expensive to throw away. The first test is therefore **a single room**, not a world. Take the Emerald City brief through stages 1–4 only, the first two alongside the engine's reorganisation (pl-8xw) and the sketch after it:
 - excavate
 - three proposals, three frames
 - the owner picks one
-- one sketched space
+- one sketched space, with one round of the critic and the judge
 
 Then compare it with what the owner would have made himself. The gaps show where `standard.md` is missing a rule, and that's the real output of the dry run.
 

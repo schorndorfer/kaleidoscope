@@ -30,3 +30,6 @@ web/public/assets/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Reference frames from the renderers (tools/frames.py)
+/frames/

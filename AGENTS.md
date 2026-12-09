@@ -39,10 +39,12 @@ src/persian_light/
     svg.py              layered SVG: Hankin patterns, girih (with hidden tiles), muqarnas plans
     glass_hall.py       the Glass Hall layout (after Nasir al-Mulk's winter hall)
     build.py            build_assets(): every Persian asset, paths relative to the world folder
+  baseline.py           hashes of everything build-assets makes, to prove a refactor changed nothing
   cli.py                build-assets: runs each world in WORLDS into assets/<world>/, writes one manifest
 tests/                  pytest
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/ (?world=, default the first)
 web/public/assets/      generated, git-ignored: manifest.json and one folder per world
+tools/                  frames.py: reference frames from both renderers, captured and compared
 prototypes/             single-file experiments
 docs/                   plan.md, decisions.md, performance.md
 ```
@@ -52,6 +54,8 @@ The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/p
 - `uv run pytest`: tests
 - `uv run ruff check . && uv run ruff format .`: lint and format
 - `uv run persian-light build-assets`: regenerate everything into `web/public/assets/`
+- `uv run persian-light baseline`: build afresh and check every asset is the same as recorded in `tests/baseline/assets.json` (about 90 s). When a change to the assets is intended, run it with `--update` and commit the file with the change
+- `uv run python tools/frames.py capture frames/<name>`, then `compare frames/<a> frames/<b>`: the same views from Godot and the web viewer before and after changing a renderer (about 3 min a capture; needs the bakes, Godot and Chrome)
 - `cd web && npm install`: first-time web setup (Node 22+)
 - `cd web && npm run dev`: dev server at http://localhost:5173
 - `cd web && npm run build`: type-check and production build
