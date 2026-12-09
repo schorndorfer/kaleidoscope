@@ -1,10 +1,10 @@
-# persian-light
+# Kaleidoscope
 
-An explorable world of Persian-inspired architecture where light is the main character: sun through stained glass, geometry generated rather than hand-placed. Phase 1 is a web world; Phase 2 a Godot game; Phase 3 (optional) Unreal.
+Explorable worlds where light is the main character, reached from a quiet room between them: geometry generated rather than hand-placed. The first is Persia, sun through stained glass. (The Python package and CLI are still named `persian_light`, the project's first name.) Phase 1 is a web world; Phase 2 a Godot game; Phase 3 (optional) Unreal.
 
 - Plan: `docs/plan.md` (phases, milestones, exit gates, risks)
 - Decisions log: `docs/decisions.md`. Append an entry whenever we settle something non-trivial.
-- New worlds: `docs/worlds/process.md` (how one is made) and `docs/worlds/standard.md` (what it must meet). Unfinished worlds, sealed files and the beads data live in the private `kaleidoscope-studio` repository, never in this public one.
+- New worlds: `docs/worlds/process.md` (how one is made) and `docs/worlds/standard.md` (what it must meet); `docs/worlds/building.md` is the guide to adding one in code. Unfinished worlds, sealed files and the beads data live in the private `kaleidoscope-studio` repository, never in this public one.
 - Performance budget: `docs/performance.md` (frame-time overlay with `?stats`; record each space's numbers).
 - Starting point: `prototypes/glass-hall/index.html`, a single-file Three.js (r128) prototype. Treat it as a reference implementation; don't build on it in place.
 
@@ -29,6 +29,16 @@ src/persian_light/
     sky.py              the stars, clouds and moon every world shares, built into assets/shared/
     world.py            World: what a world is, as data (place, year, start, the hub's shade, build function)
     space_gltf.py       a whole space as one validated GLB (named nodes, shared meshes, layout in extras)
+    frame.py            from authored maps (z north) to the renderers' frame (z south): to_engine(), as_placed()
+    dome.py             a dome on pendentives: its geometry and drum windows
+    stairs.py           the mesh of a straight flight of stairs
+    materials.py        seamless plaster and paving, and noise
+    sunlight.py         where the sun stands, and what it lights through a window
+    moon.py             where the moon stands, and its phase
+    stars.py            the Bright Star Catalogue and sidereal time
+    weather.py          the cloud field and the wind
+    ambience.py         synthesized ambient loops and footsteps; where a layout's sounds go
+    music.py            plucked, struck and drum voices, and modes as intervals
   persia/               the first world's grammar
     hankin.py           Hankin stars (polygons in contact), rosettes
     pattern.py          tiling + stars → Cells; default contact angles
@@ -42,17 +52,40 @@ src/persian_light/
     glass.py            stained-glass PNG masked to arches (Hankin or girih designs)
     svg.py              layered SVG: Hankin patterns, girih (with hidden tiles), muqarnas plans
     glass_hall.py       the Glass Hall layout (after Nasir al-Mulk's winter hall)
+    girih_subdivision.py  girih within girih, after the Darb-i Imam
+    penrose.py          Penrose rhombs as a base for star patterns
+    motifs.py           curvilinear motifs: palmettes, split leaves, vines
+    tiles.py            glazed star-pattern tiles, seamless
+    haft_rangi.py       painted tile fields and patterned brick for the Glass Hall
+    dome.py             the dome chamber's pendentives, drum and dome → Mesh
+    iwan.py             the iwan round its muqarnas hood → Mesh
+    trees.py            cypress, orange, pomegranate and palm → Mesh
+    garden.py           planted beds: hedges, roses, border flowers
+    birds.py            the garden's birds and their rounds
+    courtyard.py        the court: its pool, beds and arcaded façade
+    hammam.py           the sunken bath: stair, cold hall, hot hall
+    nasir_al_mulk.py    the connected spaces as one layout
+    first_playable.py   the first puzzle: the broken window
+    drafting.py         the drafting table's mesh and data
+    dastgah.py          the dastgāh modes; tar, setar, santur and daf
+    divan.py            the Book's text, with checks on it
+    manuscript.py       the Book's pages
     world.py            PERSIA, the World
     build.py            build_assets(): every Persian asset, paths relative to the world folder
   baseline.py           hashes of everything build-assets makes, to prove a refactor changed nothing
   cli.py                build-assets: runs each world in WORLDS into assets/<world>/, the shared sky into assets/shared/, writes one manifest
 tests/                  pytest
+godot/                  the Godot project (godot/README.md); worlds.gd finds a world's files
+blender/                path-traced references, baked light and film tools
+unreal/                 a fidelity spike
+site/                   the published notebook (Quarto)
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/ (?world=, default the first)
 web/public/assets/      generated, git-ignored: manifest.json, shared/ and one folder per world
-tools/                  frames.py: reference frames from both renderers, captured and compared; `plain` draws the test world
+tools/                  check.py: the checks GitHub runs
+                        frames.py: reference frames from both renderers, captured and compared; `plain` draws the test world
                         web_sky.mjs, godot_sky.gd: the renderers' sun and moon, for the test against the core's
 prototypes/             single-file experiments
-docs/                   plan.md, decisions.md, performance.md
+docs/                   plan.md, decisions.md, performance.md, references.md, worlds/
 ```
 The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/persian_light/cli.py`. A new world is a package beside `persia/` that defines a `World` (`core/world.py`), registered in `cli.WORLDS`.
 
