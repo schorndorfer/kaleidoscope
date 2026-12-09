@@ -25,6 +25,15 @@ class Tile:
     metres: float
 
 
+def value_noise(shape: tuple[int, int], cell: float, rng: np.random.Generator) -> np.ndarray:
+    """Smooth noise in 0…1: random values on a grid ``cell`` pixels apart, interpolated."""
+    h, w = shape
+    gh, gw = int(h / cell) + 2, int(w / cell) + 2
+    grid = Image.fromarray((rng.random((gh, gw)) * 255).astype(np.uint8))
+    big = grid.resize((round(gw * cell), round(gh * cell)), Image.Resampling.BICUBIC)
+    return np.asarray(big, dtype=np.float64)[:h, :w] / 255
+
+
 def periodic_noise(size: int, scale_px: float, rng: np.random.Generator) -> np.ndarray:
     """Seamless noise, values about −1..1, with features about ``scale_px`` across."""
     white = rng.normal(0, 1, (size, size))

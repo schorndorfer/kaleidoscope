@@ -807,3 +807,12 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 - **Blender** takes the latitude of the layout's world from the manifest, or `--latitude`. Its sun is now one module, `blender/sunlight.py`, compared with the core's like the web's and Godot's.
 - **The hub** shows the sky over the world beyond its gate, still on a midsummer night. The Book is the hub's own.
 - **Unreal** (a spike) reads its latitude the same way; that script was not run.
+
+## What worlds share, and its licence (pl-8xw.7, pl-8xw.6)
+9 Dec 2026, decided by the owner. Code in `core/` is Apache 2.0, and a move there can't be taken back for copies already released, so only what any world needs moved out of `persia/`:
+- **Build steps** (`core/build.py`): writing a layout with its acoustics, the whole space as one glTF, the ambient sounds, and the plaster and paving.
+- **Small helpers**: a branch, a ball, unit vectors, vertex colours and the wind's sway (`core/shapes.py`); smooth noise (`core/materials.py`).
+
+Everything else stays in `persia/` under PolyForm Noncommercial: the star patterns (Hankin, Penrose, girih) and their SVGs, columns, trees, carpets, glass, muqarnas and the spaces. They are Persia's grammar, and no second world needs them yet; if one does, the question comes back. (The drafting table's ports in `web/` and `godot/` already put the basic Hankin and Penrose constructions under Apache.)
+
+The CLI now gives every world's meshes their bounds, leads any file an entry names with the world's folder, however deep (no more special cases for `recess` and `mask`), and fails on an entry whose file is missing. Persia's 255 files are identical.

@@ -84,6 +84,9 @@ class World:
 
     def check_built(self, folder: Path, entries: list[dict[str, Any]]) -> None:
         """Raise unless what this world names is among what it built in ``folder``."""
+        for e in entries:
+            if not (folder / e["path"]).is_file():
+                raise ValueError(f"{self.id}: no file {e['path']} for {e['id']}")
         paths = {(e["kind"], e["id"]): e["path"] for e in entries}
         layout = paths.get(("layout", self.start.space))
         if layout is None:

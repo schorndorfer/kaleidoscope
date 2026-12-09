@@ -25,6 +25,7 @@ import numpy as np
 
 from persian_light.core.layout import GardenBed, Tree
 from persian_light.core.mesh import Mesh, rgba
+from persian_light.core.shapes import ball, limb, rgba_rows, unit, with_sway
 
 CYPRESS_ASSET = "tree-cypress"
 ORANGE_ASSET = "tree-orange"
@@ -202,7 +203,7 @@ def tree_mesh(spec: TreeSpec) -> Mesh:
     k = (np.arange(nu)[:, None] * nw + np.arange(nw - 1)[None, :]).reshape(-1)
     k2 = ((np.arange(nu)[:, None] + 1) % nu * nw + np.arange(nw - 1)[None, :]).reshape(-1)
     f = np.concatenate([np.stack([k, k2, k2 + 1], 1), np.stack([k, k2 + 1, k + 1], 1)])
-    add(v, f, _rgba(green[None, :] * shade), "crown")
+    add(v, f, rgba_rows(green[None, :] * shade), "crown")
 
     if cypress:
         _cypress_foliage(spec, rng, green, add)
@@ -230,22 +231,6 @@ def _swaying(spec: TreeSpec, mesh: Mesh) -> Mesh:
     return with_sway(mesh, weights)
 
 
-def with_sway(mesh: Mesh, weights: dict[str, np.ndarray | float]) -> Mesh:
-    """``mesh`` with each vertex's sway in the wind (0 still … 1 most) in its colour's alpha,
-    as 1 − alpha: renderers' vertex shaders move it (Godot's space.gdshaderinc, the web's
-    `swaying`); every other mesh keeps alpha 1 and stays still. Materials are opaque, so
-    the alpha is never drawn. ``weights`` gives, per part, one weight or one per vertex."""
-    colors = mesh.colors.copy()
-    parts = np.array(mesh.face_parts)
-    for part, w in weights.items():
-        idx = np.unique(mesh.faces[parts == part])
-        if not len(idx):
-            continue
-        w = np.broadcast_to(np.asarray(w, dtype=float), (len(mesh.vertices),))[idx]
-        colors[idx, 3] = np.round(255 * (1 - np.clip(w, 0, 1))).astype(np.uint8)
-    return Mesh(mesh.vertices, mesh.faces, colors, mesh.face_parts, mesh.uvs)
-
-
 CORE = {"cypress": 0.74, "orange": 0.56, "pomegranate": 0.45}  # dark heart, of the crown
 GREENS = {
     "cypress": CYPRESS_GREEN,
@@ -267,16 +252,7 @@ def _cypress_profile(t: np.ndarray) -> np.ndarray:
     return profile / (np.sin(np.pi / 2) ** 0.8 * 0.66**0.55)
 
 
-def _rgba(rgb: np.ndarray) -> np.ndarray:
-    rgb = np.clip(rgb, 0, 255)
-    return np.concatenate([rgb, np.full((len(rgb), 1), 255.0)], axis=1).astype(np.uint8)
-
-
-def _unit(v: np.ndarray) -> np.ndarray:
-    return v / np.maximum(1e-12, np.linalg.norm(v, axis=-1, keepdims=True))
-
-
-def _leaves(
+def leaves(
     centres: np.ndarray,
     facing: np.ndarray,
     along: np.ndarray | None,
@@ -286,9 +262,9 @@ def _leaves(
     """Leaves as small diamonds (two triangles each; the material is double-sided): each at its
     centre, facing roughly ``facing``, its length along ``along`` (or any way, if None)."""
     n = len(centres)
-    normal = _unit(facing + rng.normal(0, 0.45, (n, 3)))
+    normal = unit(facing + rng.normal(0, 0.45, (n, 3)))
     a = rng.normal(0, 1, (n, 3)) if along is None else along + rng.normal(0, 0.3, (n, 3))
-    a = _unit(a - np.einsum("ij,ij->i", a, normal)[:, None] * normal)
+    a = unit(a - np.einsum("ij,ij->i", a, normal)[:, None] * normal)
     b = np.cross(normal, a)
     length = size[0] * rng.uniform(0.75, 1.25, (n, 1))
     width = size[1] * rng.uniform(0.75, 1.25, (n, 1))
@@ -314,22 +290,7 @@ def _leaf_colours(
     light = 0.72 + 0.42 * np.clip(outward, 0, 1) + 0.16 * height
     rgb = green[None, :] * (light * rng.uniform(0.85, 1.15, len(light)))[:, None]
     rgb += np.outer(np.clip(height - 0.6, 0, 1), [14.0, 12.0, -4.0])
-    return _rgba(np.repeat(rgb, 4, axis=0))
-
-
-def _limb(
-    a: np.ndarray, b: np.ndarray, r0: float, r1: float, seg: int = 6
-) -> tuple[np.ndarray, np.ndarray]:
-    """A tapered branch from a to b, open at both ends."""
-    axis = _unit(b - a)
-    side = _unit(np.cross(axis, [0.0, 0.0, 1.0] if abs(axis[2]) < 0.9 else [1.0, 0.0, 0.0]))
-    up = np.cross(axis, side)
-    ang = np.linspace(0, 2 * np.pi, seg, endpoint=False)
-    ring = np.cos(ang)[:, None] * side + np.sin(ang)[:, None] * up
-    v = np.concatenate([a + r0 * ring, b + r1 * ring])
-    i = np.arange(seg)
-    j = (i + 1) % seg
-    return v, np.concatenate([np.stack([i, j, j + seg], 1), np.stack([i, j + seg, i + seg], 1)])
+    return rgba_rows(np.repeat(rgb, 4, axis=0))
 
 
 def _orange_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray, add) -> None:
@@ -343,7 +304,7 @@ def _orange_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray,
         return d * e[:, None] * scale + [0.0, 0.0, cy]
 
     def outward(p: np.ndarray) -> np.ndarray:
-        return _unit((p - [0.0, 0.0, cy]) / scale**2)
+        return unit((p - [0.0, 0.0, cy]) / scale**2)
 
     # Scaffold branches, and two smaller ones off each, out toward the leaves.
     bark = []
@@ -354,12 +315,12 @@ def _orange_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray,
         el = rng.uniform(0.45, 0.95)
         d = np.array([np.cos(az) * np.cos(el), np.sin(az) * np.cos(el), np.sin(el)])
         tip = point(d[None, :], np.array([0.72]))[0]
-        bark.append(_limb(base, tip, spec.trunk_radius * 0.55, spec.trunk_radius * 0.18))
+        bark.append(limb(base, tip, spec.trunk_radius * 0.55, spec.trunk_radius * 0.18))
         mid = base + (tip - base) * rng.uniform(0.45, 0.65)
         for _ in range(2):
-            d2 = _unit(d + rng.normal(0, 0.5, 3))
+            d2 = unit(d + rng.normal(0, 0.5, 3))
             bark.append(
-                _limb(
+                limb(
                     mid,
                     point(d2[None, :], np.array([0.78]))[0],
                     spec.trunk_radius * 0.3,
@@ -370,14 +331,14 @@ def _orange_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray,
         add(v, f, np.tile(rgba(BARK), (len(v), 1)), "branches")
 
     # Clumps of leaves in the crown's shell; fewer beneath, where a crown thins.
-    d = _unit(rng.normal(0, 1, (900, 3)))
+    d = unit(rng.normal(0, 1, (900, 3)))
     d = d[rng.random(len(d)) < np.clip(0.75 + 0.5 * d[:, 2], 0.2, 1.0)][:170]
     centres = point(d, rng.uniform(*shell, len(d)))
     clump = 0.2 * R
     where = np.repeat(centres, per, axis=0)
-    spread = _unit(np.repeat(outward(centres), per, axis=0) + rng.normal(0, 0.8, (len(where), 3)))
+    spread = unit(np.repeat(outward(centres), per, axis=0) + rng.normal(0, 0.8, (len(where), 3)))
     leaf_at = where + spread * clump * rng.uniform(0.35, 1.0, (len(where), 1))
-    v, f = _leaves(leaf_at, spread, None, leaf, rng)
+    v, f = leaves(leaf_at, spread, None, leaf, rng)
     out = np.einsum("ij,ij->i", spread, outward(leaf_at))
     height = (leaf_at[:, 2] - (cy - hh)) / (2 * hh)
     add(v, f, _leaf_colours(green, out, height, rng), "leaves")
@@ -386,7 +347,7 @@ def _orange_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray,
     e = np.linalg.norm((leaf_at - [0.0, 0.0, cy]) / scale, axis=1)
     candidates = np.flatnonzero((out > 0.4) & (e > 0.82))
     picks = rng.choice(candidates, size=min(n_fruit, len(candidates)), replace=False)
-    ball_v, ball_f = _ball()
+    ball_v, ball_f = ball()
     for i in picks:
         p = leaf_at[i] + outward(leaf_at[i : i + 1])[0] * 0.03
         add(p + ball_v * fruit_r, ball_f, np.tile(rgba(fruit), (len(ball_v), 1)), "fruit")
@@ -459,8 +420,8 @@ def _palm_trunk(spec: TreeSpec, rng: np.random.Generator, add) -> None:
         az = 2.39996 * k
         out = np.array([np.cos(az), np.sin(az), 0.0])
         at = top + out * r0 * 0.85 - [0.0, 0.0, 0.12 + 0.05 * (k % 3)]
-        tip = at + 0.22 * _unit(out + [0.0, 0.0, 1.3])
-        lv, lf = _limb(at, tip, 0.045, 0.03, 5)
+        tip = at + 0.22 * unit(out + [0.0, 0.0, 1.3])
+        lv, lf = limb(at, tip, 0.045, 0.03, 5)
         tint = np.append(np.clip(stub[:3] * rng.uniform(0.85, 1.1), 0, 255), 255)
         add(lv, lf, np.tile(tint, (len(lv), 1)).astype(np.uint8), "stubs")
 
@@ -484,8 +445,8 @@ def _palm(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray, add) -> N
         rib = top + np.outer(reach, horiz) + np.outer(rise, [0.0, 0.0, 1.0])
         for a, b, k in zip(rib[:-1], rib[1:], range(len(s) - 1), strict=True):
             r0 = 0.03 * (1 - s[k]) + 0.006
-            v, f = _limb(a, b, r0, 0.03 * (1 - s[k + 1]) + 0.006, 4)
-            add(v, f, _rgba(np.tile(green * 0.8, (len(v), 1))), "fronds")
+            v, f = limb(a, b, r0, 0.03 * (1 - s[k + 1]) + 0.006, 4)
+            add(v, f, rgba_rows(np.tile(green * 0.8, (len(v), 1))), "fronds")
         # Leaflets: in pairs along the outer four-fifths, both sides, angled forward.
         m = 60
         t = np.linspace(0.18, 0.98, m)
@@ -494,13 +455,13 @@ def _palm(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray, add) -> N
             + np.outer(length * t * np.cos(el), horiz)
             + np.outer(vs * length * (t * np.sin(el) - 0.32 * t**2), [0.0, 0.0, 1.0])
         )
-        tangent = _unit(np.gradient(at, axis=0))
-        side = _unit(np.cross(tangent, [0.0, 0.0, 1.0]))
+        tangent = unit(np.gradient(at, axis=0))
+        side = unit(np.cross(tangent, [0.0, 0.0, 1.0]))
         size = (0.55 * (1.1 - t)[:, None] + 0.12).ravel()
         for sign in (1, -1):
-            along = _unit(sign * side + 0.6 * tangent - 0.25 * np.array([0.0, 0.0, 1.0]))
+            along = unit(sign * side + 0.6 * tangent - 0.25 * np.array([0.0, 0.0, 1.0]))
             centres = at + along * size[:, None] * 0.5
-            v, f = _leaves(centres, np.cross(along, tangent), along, (0.4, 0.035), rng)
+            v, f = leaves(centres, np.cross(along, tangent), along, (0.4, 0.035), rng)
             # stretch each leaflet to its place's length: scale about its centre along `along`
             c4 = np.repeat(centres, 4, axis=0)
             a4 = np.repeat(along, 4, axis=0)
@@ -508,7 +469,7 @@ def _palm(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray, add) -> N
             v = v + a4 * (d * (np.repeat(size, 4) / 0.4 - 1))[:, None]
             add(v, f, _leaf_colours(green, np.full(m, 0.6), t, rng), "leaves")
     # Dates: a few hanging clusters under the head.
-    ball_v, ball_f = _ball()
+    ball_v, ball_f = ball()
     for _ in range(4):
         az = rng.uniform(0, 2 * np.pi)
         c = top + [0.45 * np.cos(az), 0.45 * np.sin(az), -0.6]
@@ -535,31 +496,10 @@ def _cypress_foliage(spec: TreeSpec, rng: np.random.Generator, green: np.ndarray
     rad = np.repeat(radial, per, axis=0)
     k = np.tile(np.arange(per), n)
     spray = spray + up * (k[:, None] * 0.035) + rad * rng.uniform(-0.03, 0.03, (len(spray), 1))
-    along = _unit(up + rad * rng.uniform(0.3, 0.7, (len(spray), 1)))
-    v, f = _leaves(spray, rad, along, (0.13, 0.045), rng)
+    along = unit(up + rad * rng.uniform(0.3, 0.7, (len(spray), 1)))
+    v, f = leaves(spray, rad, along, (0.13, 0.045), rng)
     height = np.repeat(t, per)
     add(v, f, _leaf_colours(green, np.full(len(spray), 0.7), height, rng), "leaves")
-
-
-def _ball() -> tuple[np.ndarray, np.ndarray]:
-    """A unit sphere, coarse (an octahedron split once: 32 faces)."""
-    v = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
-    f = [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]
-    verts = [np.array(p, float) for p in v]
-    out = []
-    mid: dict[tuple[int, int], int] = {}
-
-    def m(a: int, b: int) -> int:
-        key = (min(a, b), max(a, b))
-        if key not in mid:
-            verts.append(_unit(verts[a] + verts[b]))
-            mid[key] = len(verts) - 1
-        return mid[key]
-
-    for a, b, c in f:
-        ab, bc, ca = m(a, b), m(b, c), m(c, a)
-        out += [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
-    return np.array(verts), np.array(out)
 
 
 def _clumps(nu: int, nw: int, rng: np.random.Generator, size: int) -> np.ndarray:

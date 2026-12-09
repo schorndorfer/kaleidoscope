@@ -62,6 +62,38 @@ def test_a_worlds_assets_go_in_its_own_folder(tmp_path, monkeypatch):
     assert (tmp_path / "test-hut" / "hut.json").is_file()
 
 
+def test_every_file_an_entry_names_is_found_from_the_manifest(tmp_path, monkeypatch):
+    """However deep in the entry: a window's mask, a façade's recess images."""
+
+    def write(out_dir):
+        entries = build_hut(out_dir)
+        (out_dir / "mask.png").write_bytes(b"")
+        more = {"mask": "mask.png", "deep": {"images": ["mask.png"], "note": "mask"}}
+        return [*entries[:-1], {**entries[-1], **more}]
+
+    shade = build(replace(HUT, build=write), tmp_path, monkeypatch)["assets"][-1]
+    assert shade["mask"] == "test-hut/mask.png"
+    assert shade["deep"] == {"images": ["test-hut/mask.png"], "note": "mask"}
+
+
+def test_an_entry_without_its_file_fails(tmp_path, monkeypatch):
+    def write(out_dir):
+        return [*build_hut(out_dir), {"id": "lost", "kind": "texture", "path": "lost.png"}]
+
+    with pytest.raises(ValueError, match="test-hut: no file lost.png"):
+        build(replace(HUT, build=write), tmp_path, monkeypatch)
+
+
+def test_meshes_get_their_bounds(tmp_path, monkeypatch):
+    def write(out_dir):
+        entries = build_hut(out_dir)
+        (out_dir / "box.glb").write_bytes(trimesh.creation.box((1, 2, 3)).export(file_type="glb"))
+        return [*entries, {"id": "box", "kind": "mesh", "path": "box.glb"}]
+
+    box = build(replace(HUT, build=write), tmp_path, monkeypatch)["assets"][-1]
+    assert box["bounds"] == [[-0.5, -1.0, -1.5], [0.5, 1.0, 1.5]]
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [

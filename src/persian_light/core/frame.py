@@ -90,9 +90,7 @@ def _room(r: Room) -> Room:
     return replace(
         r,
         floor=_ring(r.floor),
-        openings={
-            new_index[k]: tuple(_opening(o) for o in ops) for k, ops in r.openings.items()
-        },
+        openings={new_index[k]: tuple(_opening(o) for o in ops) for k, ops in r.openings.items()},
         bays=_bays(r.bays) if r.bays is not None else None,
         plain_walls=tuple(sorted(new_index[k] for k in r.plain_walls)),
         dome=_dome(r.dome) if r.dome is not None else None,
@@ -136,6 +134,15 @@ def to_engine(layout: Layout) -> Layout:
     )
 
 
+def as_placed(layout: Layout, asset: str, mesh: Mesh) -> Mesh:
+    """A mesh asset as the renderers read it: reflected into their frame if ``layout`` places
+    it as an object (``engine_mesh``, pl-5xc); trees, birds and columns stand as they are.
+
+    A placed mesh is authored in plan coordinates (x, y, z up) where y runs SOUTH, though the
+    layout's z runs north: map (x, height, z) is mesh (x, −z, height), as in ``core.stairs``."""
+    return engine_mesh(mesh) if any(o.asset == asset for o in layout.objects) else mesh
+
+
 def engine_mesh(mesh: Mesh) -> Mesh:
     """A mesh asset reflected in its own frame, for a placed mesh of an engine layout. Mesh
     plan y is −z in the renderers (``core.gltf.PLAN_TO_GLTF``), so y → −y; the faces turn
@@ -144,4 +151,3 @@ def engine_mesh(mesh: Mesh) -> Mesh:
     v = np.array(mesh.vertices, dtype=float)
     v[:, 1] *= -1.0
     return replace(mesh, vertices=v, faces=np.asarray(mesh.faces)[:, ::-1].copy())
-

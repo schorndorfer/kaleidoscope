@@ -9,19 +9,16 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import trimesh
 from PIL import Image, ImageOps
 from shapely.geometry import box
 
 from persian_light.core import music
-from persian_light.core.acoustics import Acoustics, impulse_response, room_acoustics, write_wav
-from persian_light.core.ambience import SR as AMBIENCE_SR
-from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
-from persian_light.core.frame import engine_mesh, engine_panel, to_engine
+from persian_light.core.acoustics import write_wav
+from persian_light.core.ambience import with_ambience
+from persian_light.core.build import write_ambience, write_layout, write_space, write_surfaces
+from persian_light.core.frame import as_placed, engine_panel, to_engine
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS, Layout
-from persian_light.core.space_gltf import SURFACE_TILES, space_scene, write_space_glb
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
 from persian_light.persia import dastgah, drafting
@@ -214,18 +211,6 @@ def _layout() -> Layout:
     return with_ambience(nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS)))
 
 
-@cache
-def _placed_assets() -> frozenset[str]:
-    """The meshes a layout places as objects: they go out in the renderers' frame."""
-    return frozenset(o.asset for o in _layout().objects)
-
-
-def _engine(asset: str, mesh: Any) -> Any:
-    """A mesh asset as the renderers read it: reflected into their frame if a layout places
-    it (``core.frame.engine_mesh``, pl-5xc); trees, birds and columns stand as they are."""
-    return engine_mesh(mesh) if asset in _placed_assets() else mesh
-
-
 def _hammam_meshes() -> dict[str, Any]:
     """The hammam's vaults (an oculus at every crown), columns and stair."""
     layout = _layout()
@@ -254,7 +239,7 @@ def _build_hammam(out_dir: Path) -> list[dict[str, Any]]:
     out = []
     for asset, mesh in _hammam_meshes().items():
         rel = f"hammam/{asset}.glb"
-        write_glb(_engine(asset, mesh), out_dir / rel)
+        write_glb(as_placed(_layout(), asset, mesh), out_dir / rel)
         out.append(
             {
                 "id": asset,
@@ -322,7 +307,7 @@ def _build_girih_svgs(out_dir: Path) -> list[dict[str, Any]]:
 def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
     spec = HALL_NICHE
     mesh = build_mesh(spec)
-    write_glb(_engine("muqarnas-niche", mesh), out_dir / "muqarnas/niche.glb")
+    write_glb(as_placed(_layout(), "muqarnas-niche", mesh), out_dir / "muqarnas/niche.glb")
     (out_dir / "muqarnas/niche-plan.svg").write_text(muqarnas_plan_svg(spec))
     params = asdict(spec)
     return [
@@ -352,7 +337,7 @@ def _dome_textures() -> dict[str, Image.Image]:
 def _build_iwan(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_iwan(IWAN)
     rel = f"iwan/{IWAN_ASSET}.glb"
-    write_glb(_engine(IWAN_ASSET, mesh), out_dir / rel, _iwan_textures())
+    write_glb(as_placed(_layout(), IWAN_ASSET, mesh), out_dir / rel, _iwan_textures())
     d = dims(IWAN)
     return [
         {
@@ -377,7 +362,7 @@ def _iwan_textures() -> dict[str, Image.Image]:
 def _build_dome(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_dome(DOME)
     rel = f"dome/{DOME_ASSET}.glb"
-    write_glb(_engine(DOME_ASSET, mesh), out_dir / rel, _dome_textures())
+    write_glb(as_placed(_layout(), DOME_ASSET, mesh), out_dir / rel, _dome_textures())
     return [
         {
             "id": DOME_ASSET,
@@ -401,7 +386,10 @@ def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_vaults(HALL_BAYS)
     rel = f"vaults/{HALL_VAULTS_ASSET}.glb"
     write_glb(
-        _engine(HALL_VAULTS_ASSET, mesh), out_dir / rel, _vault_textures(), matte_parts(HALL_BAYS)
+        as_placed(_layout(), HALL_VAULTS_ASSET, mesh),
+        out_dir / rel,
+        _vault_textures(),
+        matte_parts(HALL_BAYS),
     )
     # The tile textures on their own too, for looking at; the .glb carries its own copies.
     for part, image in _vault_textures().items():
@@ -570,8 +558,6 @@ def _court_planting() -> Planting:
     return Planting(bed.width, bed.length, clear_of=trunks)
 
 
-IR_SAMPLE_RATE = 48000
-
 # The Book's pages (pl-eg7): an opening page on the right (a Persian book opens right to left),
 # then text pages for either side of a spread.
 BOOK_PAGES = {
@@ -617,7 +603,7 @@ def _build_drafting(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "drafting").mkdir(parents=True, exist_ok=True)
     mesh = drafting.table_mesh()
     rel = f"drafting/{drafting.ASSET}.glb"
-    write_glb(_engine(drafting.ASSET, mesh), out_dir / rel)
+    write_glb(as_placed(_layout(), drafting.ASSET, mesh), out_dir / rel)
     data_rel = "drafting/drafting.json"
     (out_dir / data_rel).write_text(json.dumps(drafting.to_json(), separators=(",", ":")) + "\n")
     return [
@@ -669,30 +655,13 @@ def _build_music(out_dir: Path) -> list[dict[str, Any]]:
     return assets
 
 
-def _build_ambience(out_dir: Path) -> list[dict[str, Any]]:
-    """The synthesized ambient loops and footsteps (core/ambience.py), as WAVs."""
-    assets = []
-    for name, samples in sounds().items():
-        rel = f"ambience/{name}.wav"
-        write_wav(out_dir / rel, samples, AMBIENCE_SR)
-        entry: dict[str, Any] = {"id": f"sound-{name}", "kind": "sound", "path": rel}
-        if name.startswith("steps-"):
-            entry["params"] = {"variants": STEP_VARIANTS, "seconds_each": STEP_SECONDS}
-        elif name.startswith("plop-"):
-            entry["params"] = {"one_shot": True}
-        else:
-            entry["params"] = {"loop": True}
-        assets.append(entry)
-    return assets
-
-
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     """The connected spaces as one layout (vestibule, court, iwan, hall, dome, hammam), its
     acoustics, and the same as one glTF file for other engines and tools."""
     layout = to_engine(_layout())  # the renderers' frame (pl-5xc)
     # The space's reverb is the hall's, where the voice is; each room also gets its own.
-    data, entries = _write_layout(out_dir, layout, acoustics_rooms={"hall"})
-    authored_meshes = {
+    data, entries = write_layout(out_dir, layout, acoustics_rooms={"hall"})
+    meshes = {
         "muqarnas-niche": build_mesh(HALL_NICHE),
         HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
         HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
@@ -705,7 +674,6 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         PLANTING_ASSET: planting_mesh(_court_planting()),
         drafting.ASSET: drafting.table_mesh(),
     }
-    meshes = {asset: _engine(asset, m) for asset, m in authored_meshes.items()}
     textures = {
         p.stem: Image.open(p)
         for folder in ("glass", "carpets", "courtyard")
@@ -713,12 +681,13 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     }
     carpet_webp = {p.stem: p.read_bytes() for p in (out_dir / "carpets").glob("*.webp")}
     textures |= {stem: Image.open(out_dir / f"carpets/{stem}.webp") for stem in carpet_webp}
-    space_rel = f"spaces/{layout.id}.glb"
-    scene = space_scene(
+    space = write_space(
+        out_dir,
         layout,
+        data,
         meshes,
         textures,
-        extras=data,
+        webp=carpet_webp,
         part_textures={
             HALL_VAULTS_ASSET: _vault_textures(),
             DOME_ASSET: _dome_textures(),
@@ -727,16 +696,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         wall_textures=_wall_textures(out_dir),
         matte_parts={HALL_VAULTS_ASSET: matte_parts(HALL_BAYS)},
     )
-    write_space_glb(out_dir / space_rel, scene, webp=carpet_webp)
-    return [
-        {
-            "id": f"{layout.id}-space",
-            "kind": "space",
-            "path": space_rel,
-            "note": "the whole space as one glTF: metres, y up, x east, z south; layout in extras",
-        },
-        *entries,
-    ]
+    return [space, *entries]
 
 
 def _wall_textures(out_dir: Path) -> dict[str, tuple[Image.Image, tuple[float, float]]]:
@@ -770,48 +730,6 @@ def _build_hall_wall(out_dir: Path) -> list[dict[str, Any]]:
             "note": "repeats every params.period metres along (x) and up (y) a wall, from its foot",
         }
     ]
-
-
-def _write_layout(
-    out_dir: Path, layout: Layout, acoustics_rooms: set[str] | None = None
-) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Write a layout's JSON with its acoustics and the impulse response for its reverb.
-    Returns the JSON and the manifest entries."""
-    (out_dir / "layouts").mkdir(parents=True, exist_ok=True)
-    entries: list[dict[str, Any]] = []
-
-    def write_ir(ir_id: str, acoustics: Acoustics) -> None:
-        ir_rel = f"acoustics/{ir_id}.wav"
-        write_wav(out_dir / ir_rel, impulse_response(acoustics, IR_SAMPLE_RATE), IR_SAMPLE_RATE)
-        entries.append(
-            {
-                "id": ir_id,
-                "kind": "impulse-response",
-                "path": ir_rel,
-                "params": {"sample_rate": IR_SAMPLE_RATE, "channels": 2},
-            }
-        )
-
-    acoustics = room_acoustics(layout, rooms=acoustics_rooms)
-    ir_id = f"{layout.id}-ir"
-    write_ir(ir_id, acoustics)
-    data = layout.to_json()
-    data["acoustics"] = {**acoustics.to_json(), "impulse_response": ir_id}
-    # And each room its own, for renderers that change the reverb as you walk between them
-    # (a ringing dome, a close, wet hammam, an open court; pl-tv7.6). A room the space's own
-    # reverb already describes shares its impulse response.
-    rooms = {}
-    for room in layout.rooms:
-        same = acoustics_rooms == {room.id} or (acoustics_rooms is None and len(layout.rooms) == 1)
-        own = acoustics if same else room_acoustics(layout, rooms={room.id})
-        room_ir = ir_id if same else f"{layout.id}-{room.id}-ir"
-        if not same:
-            write_ir(room_ir, own)
-        rooms[room.id] = {**own.to_json(), "impulse_response": room_ir}
-    data["acoustics"]["rooms"] = rooms
-    rel = f"layouts/{layout.id}.json"
-    (out_dir / rel).write_text(json.dumps(data, indent=2) + "\n")
-    return data, [*entries, {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
 
 
 def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict[str, Any]]:
@@ -870,35 +788,10 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
     return [*assets, {"id": layout.id, "kind": "layout", "path": rel, "name": layout.name}]
 
 
-def _build_surfaces(out_dir: Path) -> list[dict[str, Any]]:
-    """The generated plaster and stone paving (core/materials.py) as seamless tiles for the
-    web viewer, which builds its own rooms (the space glb carries them already). Lossy WebP,
-    as the carpets: their fine grain is noise PNG can't compress."""
-    (out_dir / "textures").mkdir(parents=True, exist_ok=True)
-    assets = []
-    for material, make in SURFACE_TILES.items():
-        tile = make()
-        rel = f"textures/surface-{material}.webp"
-        tile.image.save(out_dir / rel, quality=90, method=6)
-        note = f"{material}: a seamless tile, {tile.metres} m each way (UVs in metres / metres)"
-        params = {"material": material, "metres": tile.metres}
-        assets.append(
-            {
-                "id": f"surface-{material}",
-                "kind": "surface",
-                "path": rel,
-                "params": params,
-                "note": note,
-            }
-        )
-    return assets
-
-
 def build_assets(out_dir: Path) -> list[dict[str, Any]]:
     """Write this world's assets into ``out_dir`` and return their manifest entries."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    return _with_bounds(
-        out_dir,
+    return (
         _build_glass(out_dir)
         + _build_shades(out_dir)
         + _build_svgs(out_dir)
@@ -913,26 +806,15 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_trees(out_dir)
         + _build_birds(out_dir)
         + _build_carpets(out_dir)
-        + _build_ambience(out_dir)
+        + write_ambience(out_dir)
         + _build_music(out_dir)
         + _build_drafting(out_dir)
         + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
-        + _build_surfaces(out_dir)
+        + write_surfaces(out_dir)
         + (layouts := _build_layouts(out_dir))
-        + _build_first_playable(out_dir, _connected_json(out_dir, layouts)),
+        + _build_first_playable(out_dir, _connected_json(out_dir, layouts))
     )
-
-
-def _with_bounds(out_dir: Path, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each mesh asset's bounding box in its own coordinates (y up, metres), so a viewer can
-    tell where a placed mesh is before loading it (the web's streaming loads the nearest
-    first, pl-tv7.4)."""
-    for e in entries:
-        if e["kind"] == "mesh" and str(e["path"]).endswith(".glb"):
-            lo, hi = trimesh.load(out_dir / e["path"], force="scene").bounds
-            e["bounds"] = [np.round(lo, 3).tolist(), np.round(hi, 3).tolist()]
-    return entries
 
 
 def _connected_json(out_dir: Path, entries: list[dict[str, Any]]) -> dict[str, Any]:

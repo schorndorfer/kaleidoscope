@@ -15,9 +15,11 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
+from persian_light.core.materials import value_noise
 from persian_light.core.mesh import Mesh
+from persian_light.core.shapes import ball, rgba_rows, unit, with_sway
 from persian_light.persia.palettes import hex_to_rgb
-from persian_light.persia.trees import _ball, _leaves, _rgba, _unit, with_sway
+from persian_light.persia.trees import leaves
 
 
 @dataclass(frozen=True)
@@ -37,15 +39,6 @@ class BedDesign:
 GROUND = ("#2e4a22", "#5a7a34")  # dark and light ground cover
 HEDGE = ("#1f3a1c", "#33532a")
 ROSES = ("#b8283c", "#e07a8a", "#f2e6e0")  # crimson, pink, white
-
-
-def value_noise(shape: tuple[int, int], cell: float, rng: np.random.Generator) -> np.ndarray:
-    """Smooth noise in 0…1: random values on a grid ``cell`` pixels apart, interpolated."""
-    h, w = shape
-    gh, gw = int(h / cell) + 2, int(w / cell) + 2
-    grid = Image.fromarray((rng.random((gh, gw)) * 255).astype(np.uint8))
-    big = grid.resize((round(gw * cell), round(gh * cell)), Image.Resampling.BICUBIC)
-    return np.asarray(big, dtype=np.float64)[:h, :w] / 255
 
 
 def render_bed(design: BedDesign) -> Image.Image:
@@ -199,7 +192,7 @@ def _hedge(p: Planting, rng: np.random.Generator, add) -> None:
     top = np.clip(z / h, 0, 1).reshape(-1)
     shade = (0.55 + 0.45 * top) * rng.uniform(0.85, 1.15, len(top)) + 0.25 * bumps.reshape(-1)
     rgb = dark + (light - dark) * np.clip(shade, 0, 1.3)[:, None]
-    add(v, f, _rgba(rgb), "hedge")
+    add(v, f, rgba_rows(rgb), "hedge")
 
 
 def _roses(p: Planting, rng: np.random.Generator, add) -> None:
@@ -207,7 +200,7 @@ def _roses(p: Planting, rng: np.random.Generator, add) -> None:
     each bush one colour (crimson, pink or white), clear of the trees' trunks."""
     leaf = np.array(hex_to_rgb("#3a5a2a"), dtype=np.float64)
     blooms = [np.array(hex_to_rgb(c), dtype=np.float64) for c in ROSES]
-    ball_v, ball_f = _ball()
+    ball_v, ball_f = ball()
     inner = p.length / 2 - p.kerb - p.hedge_width - 0.45
     for x in (-p.rose_rows, p.rose_rows):
         for y in np.arange(-inner, inner + 1e-9, p.rose_spacing):
@@ -218,27 +211,27 @@ def _roses(p: Planting, rng: np.random.Generator, add) -> None:
             # A dark heart (the bush's shaded inside), then leaves in a squashed ball's shell.
             core = ball_v * [r * 0.8, r * 0.8, ht * 0.62] + [c[0], c[1], ht * 0.3]
             core[:, 2] = np.maximum(core[:, 2], 0.0)
-            add(core, ball_f, _rgba(np.tile(leaf * 0.55, (len(core), 1))), "rose-leaves")
+            add(core, ball_f, rgba_rows(np.tile(leaf * 0.55, (len(core), 1))), "rose-leaves")
             n = 260
-            d = _unit(rng.normal(0, 1, (n, 3)))
+            d = unit(rng.normal(0, 1, (n, 3)))
             d[:, 2] = np.abs(d[:, 2]) * 0.9 + 0.1
             depth = rng.uniform(0.85, 1.05, (n, 1))
             at = np.column_stack([c[0] + d[:, 0] * r, c[1] + d[:, 1] * r, d[:, 2] * ht * 0.85])
             at[:, :2] = c + (at[:, :2] - c) * depth
-            lv, lf = _leaves(at, d, None, (0.09, 0.05), rng)
+            lv, lf = leaves(at, d, None, (0.09, 0.05), rng)
             out = np.clip(d[:, 2], 0, 1)
             lc = leaf[None, :] * (0.7 + 0.45 * out * rng.uniform(0.85, 1.15, n))[:, None]
-            add(lv, lf, _rgba(np.repeat(lc, 4, axis=0)), "rose-leaves")
+            add(lv, lf, rgba_rows(np.repeat(lc, 4, axis=0)), "rose-leaves")
             colour = blooms[rng.choice(len(blooms), p=(0.5, 0.35, 0.15))]
             for _ in range(rng.integers(9, 15)):
-                bd = _unit(np.array([rng.normal(0, 0.7), rng.normal(0, 0.7), 1.0]))
+                bd = unit(np.array([rng.normal(0, 0.7), rng.normal(0, 0.7), 1.0]))
                 at = np.array(
                     [c[0] + bd[0] * r * 0.95, c[1] + bd[1] * r * 0.95, ht * 0.85 * bd[2] + 0.01]
                 )
                 size = rng.uniform(0.04, 0.055)
                 bv = ball_v * [size, size, size * 0.7] + at
                 shade = colour * rng.uniform(0.88, 1.05)
-                add(bv, ball_f, np.tile(_rgba(shade[None, :])[0], (len(bv), 1)), "roses")
+                add(bv, ball_f, np.tile(rgba_rows(shade[None, :])[0], (len(bv), 1)), "roses")
 
 
 def _border_flowers(p: Planting, rng: np.random.Generator, add) -> None:
@@ -266,13 +259,13 @@ def _border_flowers(p: Planting, rng: np.random.Generator, add) -> None:
             tall = rng.uniform(0.35, 0.5) if is_iris else rng.uniform(0.18, 0.26)
             wide = 0.025 if is_iris else 0.045
             base = np.array([*(c + rng.normal(0, 0.04, 2)), 0.0])
-            side = _unit(np.array([*rng.normal(0, 1, 2), 0.0]))
+            side = unit(np.array([*rng.normal(0, 1, 2), 0.0]))
             tip = base + np.array([lean[0], lean[1], 1.0]) * tall
             v = np.array([base - side * wide, base + side * wide, tip])
             add(
                 v,
                 np.array([[0, 1, 2]]),
-                _rgba(np.tile(stem * rng.uniform(0.85, 1.15), (3, 1))),
+                rgba_rows(np.tile(stem * rng.uniform(0.85, 1.15), (3, 1))),
                 "border-leaves",
             )
         for _ in range(2 if is_iris else 3):
@@ -283,11 +276,16 @@ def _border_flowers(p: Planting, rng: np.random.Generator, add) -> None:
                 ]
             )
             foot = np.array([top[0], top[1], 0.0])
-            side = _unit(np.array([*rng.normal(0, 1, 2), 0.0]))
+            side = unit(np.array([*rng.normal(0, 1, 2), 0.0]))
             sv = np.array(
                 [foot - side * 0.005, foot + side * 0.005, top + side * 0.004, top - side * 0.004]
             )
-            add(sv, np.array([[0, 1, 2], [0, 2, 3]]), _rgba(np.tile(stem * 0.9, (4, 1))), "stems")
+            add(
+                sv,
+                np.array([[0, 1, 2], [0, 2, 3]]),
+                rgba_rows(np.tile(stem * 0.9, (4, 1))),
+                "stems",
+            )
             turn = rng.uniform(0, 2 * np.pi)
             pv, pf, pc = [], [], []
             if is_iris:
@@ -316,4 +314,4 @@ def _border_flowers(p: Planting, rng: np.random.Generator, add) -> None:
                     pv += [lo + sd * 0.6, lo - sd * 0.6, hi + sd, hi - sd]
                     pf += [[base_i, base_i + 2, base_i + 1], [base_i + 1, base_i + 2, base_i + 3]]
                     pc += [colour * (0.85 if j % 2 else 1.0)] * 4
-            add(np.array(pv), np.array(pf), _rgba(np.array(pc)), "flowers")
+            add(np.array(pv), np.array(pf), rgba_rows(np.array(pc)), "flowers")

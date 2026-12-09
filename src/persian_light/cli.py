@@ -7,8 +7,10 @@ import json
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from persian_light import __version__, baseline
+from persian_light.core.build import with_bounds
 from persian_light.core.sky import build_sky
 from persian_light.core.world import SHARED, World
 from persian_light.persia.world import PERSIA
@@ -25,8 +27,8 @@ def build_assets(out_dir: Path) -> Path:
     ``out_dir/<world>/``, and write one manifest.
 
     Each manifest entry gets its ``world``, and its ``path`` becomes relative to
-    ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``), as do the paths in a
-    façade's ``recess`` and a window frame's ``mask``.
+    ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``), as does any other value in it
+    that names one of the world's files (a window's mask, say). Meshes get their bounds.
     """
     for i, world in enumerate(WORLDS):
         if world.id in [w.id for w in WORLDS[:i]]:
@@ -37,20 +39,12 @@ def build_assets(out_dir: Path) -> Path:
         for entry in build_sky(out_dir / SHARED)
     ]
     for world in WORLDS:
-        entries = world.build(out_dir / world.id)
-        world.check_built(out_dir / world.id, entries)
-        for entry in entries:
-            entry = {**entry, "world": world.id, "path": f"{world.id}/{entry['path']}"}
-            if "recess" in entry:  # a façade's second and third images (pl-psu.19)
-                r = entry["recess"]
-                entry["recess"] = {
-                    **r,
-                    "albedo": f"{world.id}/{r['albedo']}",
-                    "mask": f"{world.id}/{r['mask']}",
-                }
-            if "mask" in entry:  # a window's glass area, beside its frame (pl-aul.3)
-                entry["mask"] = f"{world.id}/{entry['mask']}"
-            assets.append(entry)
+        folder = out_dir / world.id
+        entries = world.build(folder)
+        world.check_built(folder, entries)
+        files = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+        for entry in with_bounds(folder, entries):
+            assets.append({**_from_manifest(entry, files, world.id), "world": world.id})
     manifest = {
         "generator": "persian-light",
         "version": __version__,
@@ -61,6 +55,15 @@ def build_assets(out_dir: Path) -> Path:
     path = out_dir / "manifest.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n")
     return path
+
+
+def _from_manifest(value: Any, files: set[str], folder: str) -> Any:
+    """``value`` with every string in it that names one of ``files`` led by their folder."""
+    if isinstance(value, dict):
+        return {k: _from_manifest(v, files, folder) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_from_manifest(v, files, folder) for v in value]
+    return f"{folder}/{value}" if isinstance(value, str) and value in files else value
 
 
 def check_baseline(file: Path, update: bool) -> int:

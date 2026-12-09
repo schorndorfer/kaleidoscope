@@ -16,6 +16,8 @@ Everything that is *ideas* (tilings, Hankin stars, girih, muqarnas, room layouts
 pyproject.toml          uv project (Python ≥3.12), package mode
 src/persian_light/
   core/                 world-agnostic layer: never imports a world (a test checks)
+    build.py            the build steps any world calls: layout, space, sounds, surfaces
+    shapes.py           small shapes, vertex colours and the wind's sway
     geometry.py         2D helpers (regular polygons, line intersection, centroid)
     tilings.py          Archimedean tilings as lattices; tile_region()
     mesh.py             Mesh (plan coords, z up, per-face part names), rgba()

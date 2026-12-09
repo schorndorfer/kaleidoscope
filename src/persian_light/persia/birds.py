@@ -23,9 +23,9 @@ from shapely.geometry import Point
 
 from persian_light.core.layout import Bird, BirdStop, GardenBed, Pool, Tree
 from persian_light.core.mesh import Mesh, rgba
+from persian_light.core.shapes import limb
 from persian_light.core.space_gltf import BED_SINK
 from persian_light.persia.garden import Planting
-from persian_light.persia.trees import _limb
 
 PERIOD = 240.0  # seconds before the garden's birds repeat
 
@@ -198,7 +198,7 @@ def bird_mesh(sp: Species) -> Mesh:
     parts.append((v, f, col, "head"))
     # Beak: a short cone from the face.
     tip = np.array([0.043 * s + head_r + 0.014 * s, 0, 0.022 * s])
-    v, f = _limb(tip - [0.016 * s, 0, 0], tip, 0.0065 * s, 0.0005, 6)
+    v, f = limb(tip - [0.016 * s, 0, 0], tip, 0.0065 * s, 0.0005, 6)
     parts.append((v, f, np.tile(c["beak"], (len(v), 1)), "beak"))
     # Tail: a flat wedge, a little raised.
     L = 0.05 * s * sp.tail
@@ -216,7 +216,7 @@ def bird_mesh(sp: Species) -> Mesh:
     # Legs.
     for side in (-1, 1):
         a = np.array([0.0, side * 0.01 * s, -0.022 * s])
-        v, f = _limb(a, np.array([0.004 * s, side * 0.011 * s, -sp.stand]), 0.003 * s, 0.002 * s, 4)
+        v, f = limb(a, np.array([0.004 * s, side * 0.011 * s, -sp.stand]), 0.003 * s, 0.002 * s, 4)
         parts.append((v, f, np.tile(c["legs"], (len(v), 1)), "legs"))
     return _join(parts)
 
