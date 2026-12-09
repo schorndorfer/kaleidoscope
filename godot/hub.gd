@@ -1,8 +1,9 @@
-# The hub spike (pl-tv7.8.1, plan next action 6): a quiet room in a house at night, lit by one
-# small lamp in a pierced, glazed shade whose pattern (built by the core) is thrown across the
-# walls. Grey-box: the room, a low table, the lamp.
+# The hub spike (pl-tv7.8.1, plan next action 6): a quiet room in a house at night, open to the
+# sky (pl-gdo), lit by one small lamp in a pierced, glazed shade whose pattern (built by the
+# core) is thrown across the walls. Grey-box: the room, a low table, the lamp.
 #
-#   Godot --path godot res://hub.tscn -- [--turn <degrees>] [--shot <png> --frames 60] [--english]
+#   Godot --path godot res://hub.tscn -- [--turn <degrees>] [--yaw <deg>] [--pitch <deg>]
+#         [--shot <png> --frames 60] [--english]
 #
 # Click and drag to look round; Q and E turn the shade. The far wall carries the pattern's lead
 # lines as an inlay: turn the shade until its thrown lines fall on them and the mosaic
@@ -11,6 +12,7 @@ extends Node3D
 
 const LAMP := Vector3(0.0, 0.95, 0.0)
 const ROOM := Vector3(5.0, 3.0, 4.0)  # width, height, depth, m
+const WALL_THICKNESS := 0.3  # the walls' tops show against the sky: an open room, no roof
 const SHADE_RADIUS := 0.14
 const SHADE_HEIGHT := 0.22
 const GATE_TURN := deg_to_rad(57.0)  # where the inlay's lines and the thrown ones meet
@@ -58,7 +60,7 @@ func _ready() -> void:
 		materials.append(m)
 		return m
 
-	# The room: plaster walls and ceiling, a wooden floor, seen from inside.
+	# The room: plaster walls open to the sky, a wooden floor, seen from inside.
 	# The gate: the back wall (z = -ROOM.z / 2, facing the room), inlaid with the pattern.
 	var gate := CSGBox3D.new()
 	gate.size = Vector3(ROOM.x - 0.02, ROOM.y - 0.02, 0.01)
@@ -68,12 +70,22 @@ func _ready() -> void:
 	gate_material.set_shader_parameter("gate_turn", GATE_TURN)
 	gate.material = gate_material
 	add_child(gate)
-	var room := CSGBox3D.new()
-	room.size = ROOM
-	room.position = Vector3(0, ROOM.y / 2, 0)
-	room.flip_faces = true
-	room.material = surface.call(Color(0.78, 0.74, 0.68))
-	add_child(room)
+	# Four walls and no roof (pl-gdo.2): the room stands open to the night sky. Each wall a slab
+	# outside the room's box, so its inner face is where the old one was and its top, a
+	# coping, shows against the sky.
+	var plaster: ShaderMaterial = surface.call(Color(0.78, 0.74, 0.68))
+	var t := WALL_THICKNESS
+	for w in [
+		[Vector3(ROOM.x + 2 * t, ROOM.y, t), Vector3(0, ROOM.y / 2, -ROOM.z / 2 - t / 2)],
+		[Vector3(ROOM.x + 2 * t, ROOM.y, t), Vector3(0, ROOM.y / 2, ROOM.z / 2 + t / 2)],
+		[Vector3(t, ROOM.y, ROOM.z), Vector3(-ROOM.x / 2 - t / 2, ROOM.y / 2, 0)],
+		[Vector3(t, ROOM.y, ROOM.z), Vector3(ROOM.x / 2 + t / 2, ROOM.y / 2, 0)],
+	]:
+		var wall := CSGBox3D.new()
+		wall.size = w[0]
+		wall.position = w[1]
+		wall.material = plaster
+		add_child(wall)
 	var floor_box := CSGBox3D.new()
 	floor_box.size = Vector3(ROOM.x, 0.02, ROOM.z)
 	floor_box.position = Vector3(0, 0.01, 0)
@@ -186,6 +198,7 @@ func _ready() -> void:
 	camera.fov = 70.0
 	camera.position = Vector3(-1.6, 1.45, 1.5)
 	yaw = deg_to_rad(float(args.get("yaw", "-35")))
+	pitch = deg_to_rad(float(args.get("pitch", str(rad_to_deg(pitch)))))
 	add_child(camera)
 	if args.get("view", "") == "book":  # stand at the lectern, looking down at the open book
 		var facing := Basis(Vector3.UP, book.rotation.y)
