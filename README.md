@@ -1,8 +1,8 @@
-# persian-light
+# Kaleidoscope
 
 *A work in progress, shared as it's made.*
 
-An explorable world of Persian-inspired architecture where light is the main character: sun through stained glass, with geometry generated rather than hand-placed.
+Explorable worlds where light is the main character, reached from a quiet room between them. The first is Persia: Persian-inspired architecture, sun through stained glass, and geometry generated rather than placed by hand.
 
 The Python package (`src/persian_light`) generates patterns and architecture and exports standard files; the web app (`web/`) and a Godot project (`godot/`) render them. See [`docs/plan.md`](docs/plan.md) for the roadmap and [`docs/decisions.md`](docs/decisions.md) for decisions made so far.
 

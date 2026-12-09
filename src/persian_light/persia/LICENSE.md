@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 Will Thompson (https://github.com/schorndorfer/persian-light)
+Required Notice: Copyright 2026 Will Thompson (https://github.com/schorndorfer/kaleidoscope)
 
 The code in this folder, the Persian world (its grammar, designs and spaces), is licensed under the
 PolyForm Noncommercial License 1.0.0, below, not under the repository's Apache-2.0 LICENSE. See the

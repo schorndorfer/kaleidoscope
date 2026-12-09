@@ -1,0 +1,81 @@
+# Publish the notebook (site/) and the viewer (web/) to GitHub Pages.
+#
+# Runs only by hand (Actions → Publish site → Run workflow), so nothing goes public
+# until the owner chooses. The site is served at https://schorndorfer.github.io/kaleidoscope/
+# with the viewer under /viewer/.
+#
+# Notebooks are rendered from their saved outputs (site/_quarto.yml: execute disabled), so
+# this needs Quarto but not Jupyter. The world's assets are rebuilt from the core here.
+# Baked light comes from Blender, which CI doesn't have: if a release tagged `bakes` holds
+# `bakes.tar.gz`, it's unpacked into the assets; otherwise the viewer falls back to its flat
+# indirect light. See site/README.md.
+
+name: Publish site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+      - name: Build the world's assets
+        run: uv run persian-light build-assets --out web/public/assets
+
+      - name: Add baked light, if published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download bakes --pattern bakes.tar.gz --dir /tmp 2>/dev/null; then
+            mkdir -p web/public/assets/persia/bakes
+            tar xzf /tmp/bakes.tar.gz -C web/public/assets/persia/bakes
+            echo "baked light added"
+          else
+            echo "no bakes release: the viewer will use flat indirect light"
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the viewer under /kaleidoscope/viewer/
+        working-directory: web
+        run: |
+          npm ci
+          npx tsc
+          npx vite build --base=/kaleidoscope/viewer/
+
+      - uses: quarto-dev/quarto-actions/setup@v2
+      - name: Render the notebook
+        run: quarto render site
+
+      - name: Put the viewer inside the site
+        run: cp -r web/dist site/_site/viewer
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

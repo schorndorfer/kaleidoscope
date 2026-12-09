@@ -11,8 +11,8 @@ project:
 website:
   title: "Persian Light"
   description: "Notes from building an explorable world of Persian architecture where light is the main character."
-  site-url: "https://schorndorfer.github.io/persian-light/"
-  repo-url: "https://github.com/schorndorfer/persian-light"
+  site-url: "https://schorndorfer.github.io/kaleidoscope/"
+  repo-url: "https://github.com/schorndorfer/kaleidoscope"
   navbar:
     left:
       - href: index.qmd

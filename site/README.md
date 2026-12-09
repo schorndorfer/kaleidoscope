@@ -33,7 +33,7 @@ To embed the world at a moment, put this in a markdown cell. It loads nothing un
 
 ## Publishing
 
-Nothing publishes on push. In GitHub: **Actions → Publish site → Run workflow** (`.github/workflows/pages.yml`). It rebuilds the assets from the core, builds the viewer under `/persian-light/viewer/`, renders the site and deploys it.
+Nothing publishes on push. In GitHub: **Actions → Publish site → Run workflow** (`.github/workflows/pages.yml`). It rebuilds the assets from the core, builds the viewer under `/kaleidoscope/viewer/`, renders the site and deploys it.
 
 One-time setup:
 - **Settings → Pages → Source: GitHub Actions.**
