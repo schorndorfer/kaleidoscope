@@ -14,7 +14,8 @@ rate the same drift. The renderers get the drift as offsets already wrapped into
 texture repeat (``drift_offsets``), worked out in double precision on the CPU: at day 172
 the clock is 1.5e7 s, too large for a shader's float32 to keep the clouds from jittering.
 
-World axes: metres, y up, north = +z, east = +x.
+World axes: metres, y up, north = +z, east = +x, as authored; the manifest carries the wind
+in the renderers' frame, z south (``engine_wind``, pl-5xc).
 """
 
 from __future__ import annotations
@@ -31,6 +32,13 @@ SCALES = (4200.0, 1600.0)  # m per texture repeat: the broad clouds, and the det
 WEIGHTS = (0.65, 0.35)
 SPEEDS = (1.0, 1.35)  # each scale's drift against the wind: the detail moves a little faster
 WIND = (7.0, -4.0)  # m/s (x east, z north): from the west-north-west, about 8 m/s
+
+
+def engine_wind() -> tuple[float, float]:
+    """The wind in the renderers' axes (x east, z south: ``core.frame``, pl-5xc)."""
+    return (WIND[0], -WIND[1])
+
+
 SOFTNESS = 0.16  # half-width of the density ramp at a cloud's edge, in noise units
 SHADOW = 0.75  # the share of the sun a dense cloud takes
 DEFAULT_COVER = 0.3  # scattered fair-weather clouds; the Cycles reference views use 0

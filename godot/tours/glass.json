@@ -26,19 +26,19 @@
    "eye": [
     3.4,
     1.7,
-    -6.2
+    6.2
    ],
    "target": [
     6.5,
     2.7,
-    -4.0
+    4.0
    ],
    "name": "Twelvefold glass, close",
    "day": 172,
    "hour": 8.2,
    "hours": 0.4,
    "seconds": 8,
-   "pan": 1.5,
+   "pan": -1.5,
    "exposure": 0.4,
    "glass": "hall-12fold-isfahan"
   },
@@ -46,19 +46,19 @@
    "eye": [
     5.6,
     2.3,
-    -7.2
+    7.2
    ],
    "target": [
     1.0,
     0.0,
-    -3.6
+    3.6
    ],
    "name": "Light on the carpets",
    "day": 172,
    "hour": 8.0,
    "hours": 1.2,
    "seconds": 10,
-   "pan": -1,
+   "pan": 1,
    "exposure": 1.4,
    "glass": "hall-girih-kashan"
   },
@@ -69,7 +69,7 @@
    "hour": 6.5,
    "hours": 0.5,
    "seconds": 7,
-   "pan": 2,
+   "pan": -2,
    "exposure": 1.6,
    "glass": "hall-girih-kashan"
   },
@@ -77,12 +77,12 @@
    "eye": [
     3.6,
     1.6,
-    8.4
+    -8.4
    ],
    "target": [
     6.5,
     2.7,
-    4.0
+    -4.0
    ],
    "name": "Girih within girih",
    "day": 172,
@@ -97,12 +97,12 @@
    "eye": [
     4.33,
     2.05,
-    -10.9
+    10.9
    ],
    "target": [
     4.33,
     0.6,
-    -12.35
+    12.35
    ],
    "name": "The drafting table",
    "day": 172,
@@ -122,18 +122,18 @@
    "hour": 8.8,
    "hours": 1.0,
    "seconds": 9,
-   "pan": -1,
+   "pan": 1,
    "exposure": 1.3,
    "glass": "hall-penrose-isfahan",
    "eye": [
     3.7,
     1.7,
-    1.6
+    -1.6
    ],
    "target": [
     6.5,
     2.7,
-    4.2
+    -4.2
    ]
   },
   {
@@ -143,7 +143,7 @@
    "hour": 11.0,
    "hours": 1.0,
    "seconds": 9,
-   "pan": -4,
+   "pan": 4,
    "exposure": 2.8
   },
   {
@@ -153,7 +153,7 @@
    "hour": 11.6,
    "hours": 0.6,
    "seconds": 9,
-   "pan": 3,
+   "pan": -3,
    "exposure": 3.0
   },
   {
@@ -163,26 +163,26 @@
    "hour": 11.8,
    "hours": 0.5,
    "seconds": 7,
-   "pan": -2,
+   "pan": 2,
    "exposure": 2.0
   },
   {
    "eye": [
     5.4,
     2.4,
-    5.0
+    -5.0
    ],
    "target": [
     0.5,
     0.0,
-    8.6
+    -8.6
    ],
    "name": "Winter light across the floor",
    "day": 355,
    "hour": 8.9,
    "hours": 1.2,
    "seconds": 10,
-   "pan": -1.5,
+   "pan": 1.5,
    "exposure": 1.3,
    "glass": "hall-penrose-isfahan"
   },
@@ -193,7 +193,7 @@
    "hour": 17.8,
    "hours": 0.7,
    "seconds": 10,
-   "pan": 2,
+   "pan": -2,
    "exposure": 0
   }
  ]

@@ -11,7 +11,8 @@ glTF viewer want one file. This builds it from the same layout:
 - carpets and glass panes (and skylights' glass) as textured quads, and a dome's drum
   windows as one textured ring, the glass with alpha cut-out (MASK);
 - pools (water surface and stone rim) and garden beds (planting texture in a stone kerb);
-- named nodes, metres, y up, north = +z, and the layout itself (views, walkable area,
+- named nodes, metres, y up, in the frame of the layout given (an export's is the renderers':
+  x east, z south, ``core.frame``), and the layout itself (views, walkable area,
   sounds, acoustics) in the scene's ``extras`` under ``persian_light``.
 
 Light from the sun through the glass is the renderer's job: the file carries the glass

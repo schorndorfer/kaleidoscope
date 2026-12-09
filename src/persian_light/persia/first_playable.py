@@ -34,6 +34,7 @@ from PIL import Image, ImageDraw
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
+from persian_light.core.frame import engine_vector
 from persian_light.core.layout import Layout, Room, Vec3, View, window_opening
 from persian_light.core.panels import GlassPanel
 from persian_light.core.sunlight import lit_through
@@ -416,3 +417,27 @@ def puzzle_json(layout: Layout) -> dict[str, Any]:
         "solved": "The light finds what was hidden. Across the court, a door swings open.",
         "opens": list(SHUT_DOORS),
     }
+
+
+def engine_puzzle_json(authored: Layout) -> dict[str, Any]:
+    """``puzzle_json`` carried into the renderers' frame (``core.frame``, pl-5xc), for the
+    layout ``to_engine(authored)``: plan z and wall x reflected. The inscription keeps a
+    right-handed frame (u → −Ru), so it reads; a shard's turn back into the arch, from a
+    floor reflected in z to a wall reflected in x, becomes −(angle + π). The build mirrors
+    the puzzle's glass images left to right and the floor's top to bottom to match."""
+    data = puzzle_json(authored)
+    data["arch"] = [[-x, y] for x, y in reversed(data["arch"])]
+    ins = data["inscription"]
+    ins["center"] = list(engine_vector(ins["center"]))
+    ins["normal"] = list(engine_vector(ins["normal"]))
+    ins["u"] = [-c for c in engine_vector(ins["u"])]
+    kal = data["kaleidoscope"]
+    kal["position"] = list(engine_vector(kal["position"]))
+    x0, x1, z0, z1 = data["floor"]["rect"]
+    data["floor"]["rect"] = [x0, x1, -z1, -z0]
+    for s in data["shards"]:
+        s["ring"] = [[x, -z] for x, z in reversed(s["ring"])]
+        s["floor"] = [s["floor"][0], -s["floor"][1]]
+        s["angle"] = math.remainder(-(s["angle"] + math.pi), 2 * math.pi)
+        s["window"] = [-s["window"][0], s["window"][1]]
+    return data

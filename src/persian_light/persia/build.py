@@ -12,13 +12,14 @@ from typing import Any
 
 import numpy as np
 import trimesh
-from PIL import Image
+from PIL import Image, ImageOps
 from shapely.geometry import box
 
 from persian_light.core import moon, music, weather
 from persian_light.core.acoustics import Acoustics, impulse_response, room_acoustics, write_wav
 from persian_light.core.ambience import SR as AMBIENCE_SR
 from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
+from persian_light.core.frame import engine_mesh, engine_panel, to_engine
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.space_gltf import SURFACE_TILES, space_scene, write_space_glb
@@ -159,7 +160,7 @@ def _build_clouds(out_dir: Path) -> list[dict[str, Any]]:
         "scales": list(weather.SCALES),
         "weights": list(weather.WEIGHTS),
         "speeds": list(weather.SPEEDS),
-        "wind": list(weather.WIND),
+        "wind": list(weather.engine_wind()),  # in the renderers' axes, z south (pl-5xc)
         "softness": weather.SOFTNESS,
         "shadow": weather.SHADOW,
         "thresholds": weather.cover_thresholds(noise),  # cover 0, 0.05, ... 1
@@ -270,6 +271,18 @@ def _layout() -> Layout:
     return with_ambience(nasir_al_mulk(tuple(GLASS_PRESETS), CARPET_IDS, tuple(DOME_GLASS_PRESETS)))
 
 
+@cache
+def _placed_assets() -> frozenset[str]:
+    """The meshes a layout places as objects: they go out in the renderers' frame."""
+    return frozenset(o.asset for o in _layout().objects)
+
+
+def _engine(asset: str, mesh: Any) -> Any:
+    """A mesh asset as the renderers read it: reflected into their frame if a layout places
+    it (``core.frame.engine_mesh``, pl-5xc); trees, birds and columns stand as they are."""
+    return engine_mesh(mesh) if asset in _placed_assets() else mesh
+
+
 def _hammam_meshes() -> dict[str, Any]:
     """The hammam's vaults (an oculus at every crown), columns and stair."""
     layout = _layout()
@@ -298,7 +311,7 @@ def _build_hammam(out_dir: Path) -> list[dict[str, Any]]:
     out = []
     for asset, mesh in _hammam_meshes().items():
         rel = f"hammam/{asset}.glb"
-        write_glb(mesh, out_dir / rel)
+        write_glb(_engine(asset, mesh), out_dir / rel)
         out.append(
             {
                 "id": asset,
@@ -366,7 +379,7 @@ def _build_girih_svgs(out_dir: Path) -> list[dict[str, Any]]:
 def _build_muqarnas(out_dir: Path) -> list[dict[str, Any]]:
     spec = HALL_NICHE
     mesh = build_mesh(spec)
-    write_glb(mesh, out_dir / "muqarnas/niche.glb")
+    write_glb(_engine("muqarnas-niche", mesh), out_dir / "muqarnas/niche.glb")
     (out_dir / "muqarnas/niche-plan.svg").write_text(muqarnas_plan_svg(spec))
     params = asdict(spec)
     return [
@@ -396,7 +409,7 @@ def _dome_textures() -> dict[str, Image.Image]:
 def _build_iwan(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_iwan(IWAN)
     rel = f"iwan/{IWAN_ASSET}.glb"
-    write_glb(mesh, out_dir / rel, _iwan_textures())
+    write_glb(_engine(IWAN_ASSET, mesh), out_dir / rel, _iwan_textures())
     d = dims(IWAN)
     return [
         {
@@ -421,7 +434,7 @@ def _iwan_textures() -> dict[str, Image.Image]:
 def _build_dome(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_dome(DOME)
     rel = f"dome/{DOME_ASSET}.glb"
-    write_glb(mesh, out_dir / rel, _dome_textures())
+    write_glb(_engine(DOME_ASSET, mesh), out_dir / rel, _dome_textures())
     return [
         {
             "id": DOME_ASSET,
@@ -444,7 +457,9 @@ def _vault_textures() -> dict[str, Image.Image]:
 def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
     mesh = build_vaults(HALL_BAYS)
     rel = f"vaults/{HALL_VAULTS_ASSET}.glb"
-    write_glb(mesh, out_dir / rel, _vault_textures(), matte_parts(HALL_BAYS))
+    write_glb(
+        _engine(HALL_VAULTS_ASSET, mesh), out_dir / rel, _vault_textures(), matte_parts(HALL_BAYS)
+    )
     # The tile textures on their own too, for looking at; the .glb carries its own copies.
     for part, image in _vault_textures().items():
         image.save(out_dir / f"vaults/{HALL_VAULTS_ASSET}-{part}.png", optimize=True)
@@ -659,7 +674,7 @@ def _build_drafting(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "drafting").mkdir(parents=True, exist_ok=True)
     mesh = drafting.table_mesh()
     rel = f"drafting/{drafting.ASSET}.glb"
-    write_glb(mesh, out_dir / rel)
+    write_glb(_engine(drafting.ASSET, mesh), out_dir / rel)
     data_rel = "drafting/drafting.json"
     (out_dir / data_rel).write_text(json.dumps(drafting.to_json(), separators=(",", ":")) + "\n")
     return [
@@ -731,10 +746,10 @@ def _build_ambience(out_dir: Path) -> list[dict[str, Any]]:
 def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     """The connected spaces as one layout (vestibule, court, iwan, hall, dome, hammam), its
     acoustics, and the same as one glTF file for other engines and tools."""
-    layout = _layout()
+    layout = to_engine(_layout())  # the renderers' frame (pl-5xc)
     # The space's reverb is the hall's, where the voice is; each room also gets its own.
     data, entries = _write_layout(out_dir, layout, acoustics_rooms={"hall"})
-    meshes = {
+    authored_meshes = {
         "muqarnas-niche": build_mesh(HALL_NICHE),
         HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
         HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
@@ -747,6 +762,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         PLANTING_ASSET: planting_mesh(_court_planting()),
         drafting.ASSET: drafting.table_mesh(),
     }
+    meshes = {asset: _engine(asset, m) for asset, m in authored_meshes.items()}
     textures = {
         p.stem: Image.open(p)
         for folder in ("glass", "carpets", "courtyard")
@@ -774,7 +790,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
             "id": f"{layout.id}-space",
             "kind": "space",
             "path": space_rel,
-            "note": "the whole space as one glTF: metres, y up, north = +z; layout in extras",
+            "note": "the whole space as one glTF: metres, y up, x east, z south; layout in extras",
         },
         *entries,
     ]
@@ -863,12 +879,15 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
     glass_dir.mkdir(parents=True, exist_ok=True)
     panel = fp.broken_panel()
     target = render_glass(panel, fp.TARGET)
-    rect = {"x0": panel.x0, "x1": panel.x1, "y0": panel.y0, "y1": panel.y1}
+    # In the renderers' frame (pl-5xc) the hall's wall runs the other way: each panel's
+    # rectangle is mirrored along it (core.frame.engine_panel), and so is its glass, exactly.
+    engine = engine_panel(panel)
+    rect = {"x0": engine.x0, "x1": engine.x1, "y0": engine.y0, "y1": engine.y1}
     assets = []
 
     def add(asset_id: str, image: Image.Image, params: dict[str, Any], rect=rect) -> None:
         rel = f"glass/{asset_id}.png"
-        image.save(out_dir / rel, optimize=True)
+        ImageOps.mirror(image).save(out_dir / rel, optimize=True)
         assets.append(
             {"id": asset_id, "kind": "glass", "path": rel, "params": params, "panel": rect}
         )
@@ -877,13 +896,16 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
     for asset_id, design in fp.candidates().items():
         add(asset_id, fp.with_shards(render_glass(panel, design), target), asdict(design))
     main = fp.main_panel()
+    em = engine_panel(main)
     add(fp.MAIN_GLASS, render_glass(main, GLASS_PRESETS["hall-8fold-shiraz"]),
         asdict(GLASS_PRESETS["hall-8fold-shiraz"]),
-        rect={"x0": main.x0, "x1": main.x1, "y0": main.y0, "y1": main.y1})  # fmt: skip
+        rect={"x0": em.x0, "x1": em.x1, "y0": em.y0, "y1": em.y1})  # fmt: skip
     (out_dir / "textures").mkdir(parents=True, exist_ok=True)
     rel = f"textures/{fp.FLOOR_SHARDS}.png"
-    fp.render_floor_shards().save(out_dir / rel, optimize=True)
-    x0, x1, z0, z1 = fp.floor_rect()
+    # Reflected in z: the image turned top to bottom, its rectangle's z reflected.
+    ImageOps.flip(fp.render_floor_shards()).save(out_dir / rel, optimize=True)
+    x0, x1, authored_z0, authored_z1 = fp.floor_rect()
+    z0, z1 = -authored_z1, -authored_z0
     note = "the broken window's shards on the floor: image right is plan +x, down is plan +z"
     assets.append({"id": fp.FLOOR_SHARDS, "kind": "texture", "path": rel,
                    "rect": {"x0": x0, "x1": x1, "z0": z0, "z1": z1}, "note": note})  # fmt: skip
@@ -892,10 +914,11 @@ def _build_first_playable(out_dir: Path, connected: dict[str, Any]) -> list[dict
     note = "the first playable's hidden panel, shown by the restored window's light"
     assets.append({"id": fp.INSCRIPTION, "kind": "texture", "path": rel, "note": note})
 
-    layout = fp.first_playable(_layout())
+    authored = fp.first_playable(_layout())
+    layout = to_engine(authored)
     data = layout.to_json()
     data["acoustics"] = connected["acoustics"]
-    data["puzzle"] = fp.puzzle_json(layout)
+    data["puzzle"] = fp.engine_puzzle_json(authored)
     # Its rooms are the connected spaces', so their baked light is too (blender/bake_bounce.py
     # bakes the connected spaces; the viewer loads a space's own bake by default).
     data["bake"] = _layout().id

@@ -17,7 +17,8 @@ by the same sun: local sidereal time is the sun's right ascension plus its hour 
 star with the sun's right ascension stands exactly where the sun does. Positions are J2000;
 precession since then (about a third of a degree) is far below what the clock resolves.
 
-World axes as everywhere: metres, y up, north = +z, east = +x.
+World axes as the core's plans are authored: metres, y up, north = +z, east = +x. The
+renderers turn the sky in their own right-handed frame, z south (``core.frame``, pl-5xc).
 """
 
 from __future__ import annotations

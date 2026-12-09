@@ -20,10 +20,10 @@ SHIRAZ_LATITUDE = 29.6
 
 
 def AXES(x, y, z):
-    """glTF / world axes (metres, y up, north = +z, east = +x) → Unreal (cm, z up), as the
-    Interchange glTF import brought them in (Scripts/explore.py: the vestibule's floor at
-    world (19.1, 0, 21) lands at (1910, 2100, 0), the hammam's at (34.7, −3, 24) at
-    (3470, 2400, −300)). Swapping y and z also turns right-handed into Unreal's left-handed."""
+    """glTF / world axes (metres, y up, x east, z south: core/frame.py, pl-5xc) → Unreal (cm,
+    z up), as the Interchange glTF import brought them in (Scripts/explore.py, before
+    pl-5xc reflected z: the vestibule's floor at world (19.1, 0, 21) landed at
+    (1910, 2100, 0), the hammam's at (34.7, −3, 24) at (3470, 2400, −300)). Swapping y and z also turns right-handed into Unreal's left-handed."""
     return unreal.Vector(x * 100, z * 100, y * 100)
 
 
@@ -37,7 +37,7 @@ def sun_direction(hour, day, latitude=SHIRAZ_LATITUDE):
     az = math.pi + math.atan2(
         math.sin(ha), math.cos(ha) * math.sin(lat) - math.tan(decl) * math.cos(lat)
     )
-    return (math.cos(elev) * math.sin(az), s, math.cos(elev) * math.cos(az))
+    return (math.cos(elev) * math.sin(az), s, -math.cos(elev) * math.cos(az))  # z south
 
 
 def to_unreal(p):

@@ -40,7 +40,7 @@ export interface MoonState {
   sunLon: number;
   phaseAngle: number; // degrees, sun-moon-earth
   illuminated: number; // 0..1
-  dir: THREE.Vector3; // toward the moon, topocentric (y up, north +z, east +x)
+  dir: THREE.Vector3; // toward the moon, topocentric (y up, x east, z south)
   up: THREE.Vector3; // the celestial north across its disc
   light: number; // against a full moon at the mean distance
   radius: number; // apparent radius, radians
@@ -148,8 +148,9 @@ function toHorizon(day: number, hour: number, latitude: number, eq: THREE.Vector
   const y = s * eq.x + c * eq.y;
   const z = eq.z;
   const phi = latitude * DEG;
-  // columns: meridian (0, cos φ, −sin φ), east (1, 0, 0), pole (0, sin φ, cos φ)
-  return new THREE.Vector3(y, x * Math.cos(phi) + z * Math.sin(phi), -x * Math.sin(phi) + z * Math.cos(phi));
+  // columns, z south (core/frame.py, pl-5xc): meridian (0, cos φ, sin φ), east (1, 0, 0),
+  // pole (0, sin φ, −cos φ)
+  return new THREE.Vector3(y, x * Math.cos(phi) + z * Math.sin(phi), x * Math.sin(phi) - z * Math.cos(phi));
 }
 
 /** The moon over Shiraz at the project's day and solar hour (godot/moon.gd over_shiraz). */
@@ -221,7 +222,7 @@ export class Moon {
   }
 
   static async load(asset: MoonAsset, year: number): Promise<Moon> {
-    const tex = await new THREE.TextureLoader().loadAsync(`/assets/${asset.path}`);
+    const tex = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}assets/${asset.path}`);
     return new Moon(asset, tex, year);
   }
 

@@ -1,5 +1,5 @@
 // Where the sun is in the sky for a given place, date and time.
-// World axes: y up, north = +z, east = +x (as in the prototype).
+// World axes: y up, x east, z south (north = −z): right-handed (core/frame.py, pl-5xc).
 import { Vector3 } from 'three/webgpu';
 
 export const SHIRAZ_LATITUDE = 29.6;
@@ -31,7 +31,7 @@ export function sunDirection(
       Math.sin(hourAngle),
       Math.cos(hourAngle) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat),
     );
-  return out.set(Math.cos(elev) * Math.sin(az), sinElev, Math.cos(elev) * Math.cos(az));
+  return out.set(Math.cos(elev) * Math.sin(az), sinElev, -Math.cos(elev) * Math.cos(az));
 }
 
 /** Day of year (1–365) → "21 Dec". */

@@ -34,7 +34,7 @@ function inRing(ring: Array<[number, number]>, x: number, z: number): boolean {
 }
 
 export class Walker {
-  yaw = 0; // radians; 0 looks south (toward -z), increasing turns left
+  yaw = 0; // radians; 0 looks north (toward −z), increasing turns left
   pitch = 0;
   readonly position = new THREE.Vector3(0, EYE_HEIGHT, 0);
   walkable: Walkable[];

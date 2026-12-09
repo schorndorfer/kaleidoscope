@@ -2,7 +2,7 @@
 
 The core works in plan coordinates (metres, z up, niche opening toward +y). glTF is
 y up, so we rotate −90° about x: plan (x, y, z) → glTF (x, z, −y). A niche therefore opens
-toward glTF −z, which in the world convention (north = +z) means it faces south.
+toward glTF −z, which in the plan as authored (north = +z) means it faces south.
 """
 
 from __future__ import annotations

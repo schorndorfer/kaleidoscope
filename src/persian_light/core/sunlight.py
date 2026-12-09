@@ -6,7 +6,8 @@ the sun to the opening's wall plane, check it lands inside the opening, and chec
 stands in the way and, beyond the opening, no building (``Layout.massing``: a court's walls,
 a dome chamber across it). Puzzles use this to prove they can be solved.
 
-World axes: metres, y up, north = +z, east = +x.
+World axes: metres, y up, north = +z, east = +x: the plan as authored. The renderers' frame
+has z south (``core.frame``, pl-5xc); their own copies of ``sun_direction`` negate z.
 """
 
 from __future__ import annotations

@@ -1,7 +1,9 @@
 """Room layouts: where the walls, openings, objects and walkable floor of a space are.
 
-A layout is the plan of a space in world coordinates (metres, y up, north = +z). The
-renderers read it as JSON and build the space from it; the architecture lives here.
+A layout is the plan of a space in world coordinates (metres, y up), authored as a map: x
+east, z north. The renderers' right-handed frame has z south, so every export first carries
+it there (``core.frame.to_engine``, pl-5xc); the renderers read that as JSON and build the
+space from it. The architecture lives here.
 
 Plan points are (x, z). Each room's floor outline is stored counter-clockwise when
 plotted with x to the right and z up; walking along it, the room is on the left. Each
@@ -470,6 +472,9 @@ class Layout:
     sounds: tuple[SoundSource, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
     solids: tuple[Solid, ...] = ()  # building mass beyond the rooms' own (an iwan's pishtaq)
+    # "map": as authored (x east, z north); "engine": carried into the renderers' right-handed
+    # frame, z south, by core.frame.to_engine (pl-5xc), as every export is.
+    frame: Literal["map", "engine"] = "map"
 
     def room(self, room_id: str) -> Room:
         return next(r for r in self.rooms if r.id == room_id)
@@ -582,7 +587,11 @@ class Layout:
             "id": self.id,
             "name": self.name,
             "units": "m",
-            "axes": "y up, north = +z; plan points are [x, z]",
+            "axes": (
+                "y up, x east, z south (north = -z); plan points are [x, z]"
+                if self.frame == "engine"
+                else "a map: x east, z north; plan points are [x, z]"
+            ),
             "rooms": [
                 {**_room_json(r, self._sunlit_doors(r)), "footsteps": self.footsteps(r.id)}
                 for r in self.rooms

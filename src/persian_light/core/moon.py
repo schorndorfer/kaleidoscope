@@ -202,7 +202,8 @@ def moon_direction(
     year: int = DEFAULT_YEAR,
     latitude: float = SHIRAZ_LATITUDE,
 ) -> np.ndarray:
-    """Unit vector toward the moon as seen from Shiraz (y up, north +z, east +x): turned by
+    """Unit vector toward the moon as seen from Shiraz (y up, north +z, east +x, the plan as
+    authored; the renderers negate z, ``core.frame``): turned by
     the stars' sidereal clock, then lowered by its parallax (sec. 13: alt_topoc = alt_geoc
     - mpar cos(alt_geoc), up to a degree near the horizon)."""
     mo = moon(day_of_year, solar_hour, year)

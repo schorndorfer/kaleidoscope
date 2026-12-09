@@ -448,7 +448,8 @@ static func sun_direction(hour: float, day: int) -> Vector3:
 	var sin_elev := sin(lat) * sin(decl) + cos(lat) * cos(decl) * cos(ha)
 	var elev := asin(sin_elev)
 	var az := PI + atan2(sin(ha), cos(ha) * sin(lat) - tan(decl) * cos(lat))
-	return Vector3(cos(elev) * sin(az), sin_elev, cos(elev) * cos(az))
+	# The renderers' frame is right-handed with z south (core/frame.py, pl-5xc).
+	return Vector3(cos(elev) * sin(az), sin_elev, -cos(elev) * cos(az))
 
 
 # The pool under a water surface (pl-s92.5): its bounds, floor and tiles, for the shader to see

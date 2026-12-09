@@ -30,7 +30,7 @@ SHIRAZ_LATITUDE = 29.6
 def sun_direction(
     hour: float, day: int, latitude: float = SHIRAZ_LATITUDE
 ) -> tuple[float, float, float]:
-    """Unit vector toward the sun, world axes (y up, north = +z, east = +x)."""
+    """Unit vector toward the sun, world axes (y up, x east, z south: core/frame.py, pl-5xc)."""
     deg = math.pi / 180
     decl = -23.44 * deg * math.cos(2 * math.pi / 365 * (day + 10))
     ha = 15 * deg * (hour - 12)
@@ -40,7 +40,7 @@ def sun_direction(
     az = math.pi + math.atan2(
         math.sin(ha), math.cos(ha) * math.sin(lat) - math.tan(decl) * math.cos(lat)
     )
-    return (math.cos(elev) * math.sin(az), sin_elev, math.cos(elev) * math.cos(az))
+    return (math.cos(elev) * math.sin(az), sin_elev, -math.cos(elev) * math.cos(az))
 
 
 def to_blender(v) -> Vector:

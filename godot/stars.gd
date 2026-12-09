@@ -32,11 +32,13 @@ static func sidereal_angle(d: float, h: float) -> float:
 	return atan2(cos(eps) * sin(lam), cos(lam)) + deg_to_rad(15.0 * (h - 12.0))
 
 
-# Equatorial unit vector (x: RA 0, z: north pole) -> world direction (y up, north +z, east +x).
+# Equatorial unit vector (x: RA 0, z: north pole) -> world direction (y up, x east, z south).
 static func horizon_basis(d: float, h: float, lat: float) -> Basis:
 	var phi := deg_to_rad(lat)
-	var meridian := Vector3(0.0, cos(phi), -sin(phi))
-	var pole := Vector3(0.0, sin(phi), cos(phi))
+	# In the renderers' right-handed frame, z south (core/frame.py, pl-5xc): the meridian's
+	# point on the equator stands south, the pole north (−z).
+	var meridian := Vector3(0.0, cos(phi), sin(phi))
+	var pole := Vector3(0.0, sin(phi), -cos(phi))
 	return Basis(meridian, Vector3(1.0, 0.0, 0.0), pole) * Basis(Vector3(0.0, 0.0, 1.0), -sidereal_angle(d, h))
 
 
@@ -46,7 +48,7 @@ static func altitude_azimuth(ra: float, dec: float, d: float, h: float, lat: flo
 	var a := deg_to_rad(ra)
 	var e := deg_to_rad(dec)
 	var v := horizon_basis(d, h, lat) * Vector3(cos(e) * cos(a), cos(e) * sin(a), sin(e))
-	return Vector2(rad_to_deg(asin(v.y)), fposmod(rad_to_deg(atan2(v.x, v.z)), 360.0))
+	return Vector2(rad_to_deg(asin(v.y)), fposmod(rad_to_deg(atan2(v.x, -v.z)), 360.0))
 
 
 func build(assets: String) -> Sky:

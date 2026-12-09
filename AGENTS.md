@@ -57,7 +57,7 @@ The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/p
 
 ## Conventions
 - Python: type hints, numpy for vectors, shapely for polygon operations; pure functions in the core (no global state); every generator has a test that checks geometry invariants (e.g. Hankin star vertices lie inside their polygon; tilings have no gaps or overlaps within a test region).
-- 2D pattern space is unitless; scale is applied at export. 3D world units are metres, y up, north = +z (so south-facing windows face -z), matching the prototype.
+- 2D pattern space is unitless; scale is applied at export. 3D world units are metres, y up. Plans are authored as maps (x east, z north); every export goes through `core/frame.py` into the renderers' right-handed frame, x east, z south (north = -z), so the sky and the building are not mirrored (pl-5xc), matching the prototype.
 - Web: one reusable "lit by glass" material that ray-traces each fragment toward the sun through window planes (see the prototype's `through()` GLSL). Keep a 60 fps budget on Apple Silicon.
 - Assets: procedural or self-made only. Reference photos are for study, never shipped.
 - Commits: small and descriptive; don't commit generated assets.
