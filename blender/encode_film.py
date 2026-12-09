@@ -31,7 +31,11 @@ def main() -> None:
     assert frames, f"no frame*.png in {args.frames}"
     scene = bpy.context.scene
     scene.sequence_editor_create()
-    strips = scene.sequence_editor.strips if hasattr(scene.sequence_editor, "strips") else scene.sequence_editor.sequences
+    strips = (
+        scene.sequence_editor.strips
+        if hasattr(scene.sequence_editor, "strips")
+        else scene.sequence_editor.sequences
+    )
     image = strips.new_image("frames", str(frames[0]), channel=1, frame_start=1)
     for f in frames[1:]:
         image.elements.append(f.name)

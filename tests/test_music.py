@@ -75,10 +75,8 @@ def test_a_phrase_places_its_notes():
     assert cents(measured_pitch(second, near=246.9), 220.0) == pytest.approx(200, abs=3)
 
 
-def test_the_build_writes_the_modes_and_the_voices(tmp_path):
-    from persian_light.cli import build_assets
-
-    manifest = build_assets(tmp_path / "assets")
+def test_the_build_writes_the_modes_and_the_voices(built_manifest):
+    manifest = built_manifest
     music = [a for a in json.loads(manifest.read_text())["assets"] if a["kind"] == "music"]
     modes = json.loads(
         (manifest.parent / next(a for a in music if a["id"] == "dastgah-modes")["path"]).read_text()

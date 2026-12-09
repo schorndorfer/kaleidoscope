@@ -10,14 +10,15 @@ from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
-from persian_light.persia import drafting, girih_subdivision as gs
+from persian_light.persia import drafting
+from persian_light.persia import girih_subdivision as gs
 from persian_light.persia.girih import GirihTile, grow_patch, tile_template
 
 E = 1 / gs.RATIO  # the small edge, for a unit large edge
 
 
 def test_ratio_is_two_phi_cubed():
-    assert gs.RATIO == pytest.approx(2 * ((1 + math.sqrt(5)) / 2) ** 3)
+    assert pytest.approx(2 * ((1 + math.sqrt(5)) / 2) ** 3) == gs.RATIO
 
 
 @pytest.mark.parametrize("kind,count", [("decagon", 211), ("bowtie", 43)])
@@ -42,7 +43,9 @@ def test_rules_tile_their_large_tile(kind):
     large = Polygon(tile_template(kind))
     assert unary_union(tiles).intersection(large).area == pytest.approx(large.area, rel=1e-6)
     tree = STRtree(tiles)
-    overlap = sum(p.intersection(tiles[j]).area for i, p in enumerate(tiles) for j in tree.query(p) if j > i)
+    overlap = sum(
+        p.intersection(tiles[j]).area for i, p in enumerate(tiles) for j in tree.query(p) if j > i
+    )
     assert overlap < 1e-9
 
 
@@ -66,7 +69,9 @@ def test_subdivided_patches_are_seamless(half):
     small = gs.subdivide(big)
     polys = [Polygon(t.vertices) for t in small]
     tree = STRtree(polys)
-    overlap = sum(p.intersection(polys[j]).area for i, p in enumerate(polys) for j in tree.query(p) if j > i)
+    overlap = sum(
+        p.intersection(polys[j]).area for i, p in enumerate(polys) for j in tree.query(p) if j > i
+    )
     assert overlap < 1e-4 * E * E  # floating-point slivers where tiles meet, no more
     region = unary_union([t.polygon for t in big])
     assert unary_union(polys).intersection(region).area == pytest.approx(region.area, rel=1e-6)
@@ -94,4 +99,6 @@ def test_drafting_exports_the_darb_patch_compactly():
         t = np.array(d["templates"][kind]["vertices"])
         c, s = math.cos(ang), math.sin(ang)
         placed = t @ np.array([[c, -s], [s, c]]).T + [ax, ay]
-        assert np.allclose(np.linalg.norm(np.roll(placed, -1, axis=0) - placed, axis=1), 1.0, atol=1e-3)
+        assert np.allclose(
+            np.linalg.norm(np.roll(placed, -1, axis=0) - placed, axis=1), 1.0, atol=1e-3
+        )

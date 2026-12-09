@@ -18,15 +18,14 @@ import math
 from typing import Any
 
 import numpy as np
-
 from shapely.geometry import box
 
 from persian_light.core.geometry import regular_polygon
 from persian_light.core.layout import Plan, Vec3
 from persian_light.core.mesh import Mesh, rgba
 from persian_light.core.tilings import TILINGS, archimedean
-from persian_light.persia.girih import STRAP_ANGLE, grow_patch, straps, tile_regions
 from persian_light.persia import girih_subdivision, penrose
+from persian_light.persia.girih import STRAP_ANGLE, grow_patch, straps, tile_regions
 from persian_light.persia.hankin import hankin, hankin_segments
 from persian_light.persia.palettes import GIRIH_SLOTS, LEAD, PALETTES, jitter_factor
 from persian_light.persia.pattern import DEFAULT_ANGLE, ROSETTE_MIN_SIDES
@@ -54,7 +53,9 @@ DECAGON_CIRCUMRADIUS = 1 / (2 * np.sin(np.pi / 10))  # for unit edges
 
 
 def _pts(a) -> list[list[float]]:
-    return np.round(np.asarray(a, dtype=float), 3).tolist()  # a thousandth of an edge: under a pixel
+    return np.round(
+        np.asarray(a, dtype=float), 3
+    ).tolist()  # a thousandth of an edge: under a pixel
 
 
 def girih_json() -> dict[str, Any]:
@@ -193,7 +194,9 @@ def penrose_json() -> dict[str, Any]:
     and pieces (their areas, smallest first, and whether each is ground) at a few angles."""
     half = (4.0, 3.0)
     small = penrose.patch(*half)
-    picks = [t for t in small if t.kind == penrose.THICK][:2] + [t for t in small if t.kind == penrose.THIN][:2]
+    picks = [t for t in small if t.kind == penrose.THICK][:2] + [
+        t for t in small if t.kind == penrose.THIN
+    ][:2]
     straps = []
     for t in picks:
         for angle in PENROSE_REFERENCE_ANGLES:
@@ -204,7 +207,9 @@ def penrose_json() -> dict[str, Any]:
                 {
                     "vertices": t.vertices.tolist(),
                     "angle": angle,
-                    "segments": [[a.tolist(), b.tolist()] for a, b in hankin_segments(t.vertices, angle)],
+                    "segments": [
+                        [a.tolist(), b.tolist()] for a, b in hankin_segments(t.vertices, angle)
+                    ],
                     "regions": [[round(a, 9), g] for a, g in pieces],
                 }
             )
@@ -229,7 +234,9 @@ def darb_json() -> dict[str, Any]:
     the frame of its template (unit edge), and where each small tile lies (its template's
     first vertex and the angle of its first edge); with the large tiles and their straps, in
     small edges. Compact where girih's exports every piece."""
-    big, small = girih_subdivision.darb_i_imam((-DARB_HALF[0], -DARB_HALF[1], DARB_HALF[0], DARB_HALF[1]))
+    big, small = girih_subdivision.darb_i_imam(
+        (-DARB_HALF[0], -DARB_HALF[1], DARB_HALF[0], DARB_HALF[1])
+    )
     kinds = sorted({t.kind for t in small})
     templates = {}
     for kind in kinds:
@@ -246,13 +253,27 @@ def darb_json() -> dict[str, Any]:
     placed = []
     for t in small:
         m, a = girih_subdivision._frame(t)
-        placed.append([kinds.index(t.kind), round(float(a[0]), 4), round(float(a[1]), 4), round(math.atan2(m[1, 0], m[0, 0]), 6)])
+        placed.append(
+            [
+                kinds.index(t.kind),
+                round(float(a[0]), 4),
+                round(float(a[1]), 4),
+                round(math.atan2(m[1, 0], m[0, 0]), 6),
+            ]
+        )
     return {
         "ratio": girih_subdivision.RATIO,
         "kinds": kinds,
         "templates": templates,
         "small": placed,
-        "large": [{"kind": t.kind, "vertices": _pts(t.vertices), "straps": [_pts([a, b]) for a, b in straps(t.vertices, STRAP_ANGLE)]} for t in big],
+        "large": [
+            {
+                "kind": t.kind,
+                "vertices": _pts(t.vertices),
+                "straps": [_pts([a, b]) for a, b in straps(t.vertices, STRAP_ANGLE)],
+            }
+            for t in big
+        ],
     }
 
 

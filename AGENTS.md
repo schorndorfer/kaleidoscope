@@ -57,7 +57,8 @@ docs/                   plan.md, decisions.md, performance.md
 The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/persian_light/cli.py`. A new world is a package beside `persia/` that defines a `World` (`core/world.py`), registered in `cli.WORLDS`.
 
 ## Commands (keep this section current)
-- `uv run pytest`: tests
+- `uv run python tools/check.py`: every check GitHub runs on a push (lint, format, the web build, tests), and a list of the gates it doesn't cover. Run it before a commit
+- `uv run pytest`: tests. Those that read Persia's built assets share one build (`built_manifest`, `tests/conftest.py`)
 - `uv run ruff check . && uv run ruff format .`: lint and format
 - `uv run persian-light build-assets`: regenerate everything into `web/public/assets/`
 - `uv run persian-light baseline`: build afresh and check every asset is the same as recorded in `tests/baseline/assets.json` (about 90 s). When a change to the assets is intended, run it with `--update` and commit the file with the change

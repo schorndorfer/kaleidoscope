@@ -4,6 +4,7 @@ Smooth the brightness steps where render chunks join: each chunk is a fresh Godo
 temporal effects (fog reprojection, TAA history) start unsettled, so its first frames sit a few
 percent off the previous chunk's. Per channel, scale the new chunk to continue the old one, the
 correction easing out over RAMP frames. Writes a folder of links plus the corrected frames."""
+
 import os
 import sys
 
@@ -23,8 +24,12 @@ def load(i):
 
 
 for s in seams:
-    small = [np.asarray(Image.open(os.path.join(src, name % i)).reduce(8), dtype=np.float64).reshape(-1, 3).mean(0)
-             for i in (s - 3, s - 2, s - 1, s)]
+    small = [
+        np.asarray(Image.open(os.path.join(src, name % i)).reduce(8), dtype=np.float64)
+        .reshape(-1, 3)
+        .mean(0)
+        for i in (s - 3, s - 2, s - 1, s)
+    ]
     expect = small[2] + (small[2] - small[0]) / 2.0  # the old chunk's trend, one frame on
     g = expect / small[3]
     print(s, "gain", np.round(g, 4))
@@ -35,9 +40,11 @@ for s in seams:
         if i >= N:
             break
         w = 1.0 - k / RAMP
-        gain = g ** w
+        gain = g**w
         img = load(i) * gain
-        Image.fromarray(np.clip(np.round(img), 0, 255).astype(np.uint8)).save(os.path.join(out, name % i), compress_level=1)
+        Image.fromarray(np.clip(np.round(img), 0, 255).astype(np.uint8)).save(
+            os.path.join(out, name % i), compress_level=1
+        )
 
 for i in range(N):
     p = os.path.join(out, name % i)

@@ -163,20 +163,17 @@ def test_the_recess_mask_is_where_the_painted_shadows_are():
     assert np.abs(mask.astype(int) - mask[:, ::-1].astype(int)).mean() < 2
 
 
-def test_the_facade_asset_carries_its_recess_images(tmp_path):
+def test_the_facade_asset_carries_its_recess_images(built_manifest):
     import json
 
-    from persian_light.cli import build_assets
-
-    manifest = build_assets(tmp_path / "assets")
     facade = next(
-        a for a in json.loads(manifest.read_text())["assets"] if a["id"] == "courtyard-facade"
+        a for a in json.loads(built_manifest.read_text())["assets"] if a["id"] == "courtyard-facade"
     )
     r = facade["recess"]
     assert r["depth"] > 0
     for key in ("albedo", "mask"):
         assert r[key].startswith(f"{facade['world']}/")  # as the asset's own path is
-        assert (manifest.parent / r[key]).is_file()
+        assert (built_manifest.parent / r[key]).is_file()
 
 
 def test_the_courts_walls_carry_the_facade_in_the_space_file(court):

@@ -46,11 +46,15 @@ class Kaleidoscope:
         mx, mn = img.max(axis=2), img.min(axis=2)
         rich = (mx - mn) * mx / 255.0
         b = ((self.theta + math.pi) / (2 * math.pi) * bins).astype(int) % bins
-        score = np.bincount(b.ravel(), weights=(rich * (self.r > 0.15 * self.r.max())).ravel(), minlength=bins)
+        score = np.bincount(
+            b.ravel(), weights=(rich * (self.r > 0.15 * self.r.max())).ravel(), minlength=bins
+        )
         score = np.convolve(np.r_[score[-2:], score, score[:2]], np.ones(5) / 5, mode="valid")
         return (int(np.argmax(score)) + 0.5) / bins * 2 * math.pi - math.pi
 
-    def fold(self, img: np.ndarray, n: int, turn: float, zoom: float, aim: float = -math.pi / 2) -> np.ndarray:
+    def fold(
+        self, img: np.ndarray, n: int, turn: float, zoom: float, aim: float = -math.pi / 2
+    ) -> np.ndarray:
         wedge = math.pi / n
         phi = np.mod(self.theta - turn, 2 * wedge)
         phi = np.where(phi > wedge, 2 * wedge - phi, phi)  # the mirror
@@ -86,7 +90,7 @@ def main() -> None:
     ap.add_argument("--seconds", type=float, default=2.4)  # the whole transition
     ap.add_argument("--wedges", default="6,8")  # alternating cut to cut
     args = ap.parse_args()
-    shots = json.load(open(args.tour))["shots"]
+    shots = json.loads(args.tour.read_text())["shots"]
     frames = sorted(args.frames.glob("frame*.png"))
     args.out.mkdir(parents=True, exist_ok=True)
     cuts, t = [], 0.0
@@ -100,7 +104,9 @@ def main() -> None:
     k = Kaleidoscope(first.shape[1], first.shape[0])
 
     def load(i: int) -> np.ndarray:
-        return np.asarray(Image.open(frames[min(max(i, 0), len(frames) - 1)]).convert("RGB"), np.float32)
+        return np.asarray(
+            Image.open(frames[min(max(i, 0), len(frames) - 1)]).convert("RGB"), np.float32
+        )
 
     touched = set()  # frames written as they're made: 864 held at 4K would be ~86 GB
     for ci, cut in enumerate(cuts):
@@ -120,7 +126,11 @@ def main() -> None:
                 other = load(cut - 1 if f >= cut else cut)
                 w = 0.5 + 0.5 * (f - cut + 0.5) / blend  # 0 → 1 across the blend
                 other_fold = k.fold(other, n, turn, zoom, aim_out if f >= cut else aim_in)
-                folded = other_fold * (1 - w) + folded * w if f >= cut else folded * (1 - w) + other_fold * w
+                folded = (
+                    other_fold * (1 - w) + folded * w
+                    if f >= cut
+                    else folded * (1 - w) + other_fold * w
+                )
             out = own * (1 - depth) + folded * depth
             dest = args.out / frames[f].name
             if dest.is_symlink():
@@ -135,7 +145,10 @@ def main() -> None:
         if dest.exists() or dest.is_symlink():
             dest.unlink()
         dest.symlink_to(path.resolve())
-    print(f"{len(cuts)} kaleidoscope transitions over {len(touched)} frames; {len(frames)} frames in {args.out}")
+    print(
+        f"{len(cuts)} kaleidoscope transitions over {len(touched)} frames; "
+        f"{len(frames)} frames in {args.out}"
+    )
 
 
 if __name__ == "__main__":

@@ -107,7 +107,9 @@ def test_window_mask_and_frame_match_the_glass():
     from persian_light.persia.windows import GLASS_HALL_PANEL
 
     mask, frame = window_mask_and_frame(GLASS_HALL_PANEL)
-    glass = np.asarray(render_glass(GLASS_HALL_PANEL, GlassDesign("4.8.8", 62, "Shiraz"), supersample=1))
+    glass = np.asarray(
+        render_glass(GLASS_HALL_PANEL, GlassDesign("4.8.8", 62, "Shiraz"), supersample=1)
+    )
     m, f = np.asarray(mask)[..., 3], np.asarray(frame)[..., 3]
     assert mask.size == frame.size == GLASS_HALL_PANEL.size_px
     assert glass[..., 3][(m > 0) & (f == 0)].min() == 255

@@ -827,3 +827,9 @@ It needed these edits outside its own file, each a place where Persia was still 
 - Godot and the frames tool could only read `web/public/assets`; now `--assets` and `PUBLIC` name another folder.
 
 **A world needs its light baked** (`blender/bake_bounce.py`): without it Godot lights rooms as if they had no roof, flat and grey. Baked, Godot and the web viewer agree.
+
+## Checks on every push (pl-8xw.9)
+9 Dec 2026. `uv run python tools/check.py` runs the gates a machine can check (lint, format, the web build, the tests, which build every asset), and GitHub runs the same command on every push to main and every pull request (`.github/workflows/checks.yml`). It ends by listing the gates it doesn't cover, so nobody takes a pass for all of them.
+- **The tests take under 3 minutes, not 9:** seven of them each built all of Persia, and now share one build.
+- **Lint passes everywhere but `prototypes/`**, kept as they were tried, and notebooks, whose cells are published text.
+- **Not on GitHub:** `persian-light baseline` (its hashes were recorded on a Mac, and may differ on Linux) and anything that needs Godot, Chrome or Blender.

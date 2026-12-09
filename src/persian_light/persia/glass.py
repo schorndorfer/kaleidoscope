@@ -13,8 +13,8 @@ from PIL import Image, ImageChops, ImageDraw
 from shapely.geometry import box
 
 from persian_light.core.panels import GlassPanel
-from persian_light.persia.girih import grow_patch, straps, tile_regions
 from persian_light.persia import girih_subdivision, penrose
+from persian_light.persia.girih import grow_patch, straps, tile_regions
 from persian_light.persia.palettes import (
     LEAD,
     PALETTES,
@@ -203,7 +203,11 @@ def _draw_penrose(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k:
         j = jitter_factor(t.vertices.mean(axis=0) * 50)
         for r in penrose.regions(t, design.contact_angle):
             color = colors[penrose.SLOTS["ground" if r.ground else t.kind]]
-            _poly(d, px(np.asarray(r.polygon.exterior.coords)[:-1]), fill=shade(color, 1.0 if r.ground else j))
+            _poly(
+                d,
+                px(np.asarray(r.polygon.exterior.coords)[:-1]),
+                fill=shade(color, 1.0 if r.ground else j),
+            )
     lead = hex_to_rgb(LEAD)
     width = max(1, round(0.09 * edge))
     rr = width / 2
@@ -233,7 +237,11 @@ def _draw_darb_i_imam(d, design: GlassDesign, W: int, H: int, origin: np.ndarray
         j = jitter_factor(t.vertices.mean(axis=0) * 50 / girih_subdivision.RATIO)
         for r in tile_regions(t, design.contact_angle):
             color = girih_color(design.palette, r.tile_kind, r.ground)
-            _poly(d, px(np.asarray(r.polygon.exterior.coords)[:-1]), fill=shade(color, 1.0 if r.ground else j))
+            _poly(
+                d,
+                px(np.asarray(r.polygon.exterior.coords)[:-1]),
+                fill=shade(color, 1.0 if r.ground else j),
+            )
     lead = hex_to_rgb(LEAD)
     width = max(1, round(0.09 * edge))
     for t in small:

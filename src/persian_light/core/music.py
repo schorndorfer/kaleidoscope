@@ -125,7 +125,11 @@ def drum(
         f = rng.uniform(2500.0, 8500.0)
         start = int(rng.uniform(0.0, 0.018) * sample_rate)
         tt = t[: n - start]
-        rings[start:] += rng.uniform(0.3, 1.0) * np.exp(-tt * rng.uniform(9.0, 22.0)) * np.sin(2 * np.pi * f * tt)
+        rings[start:] += (
+            rng.uniform(0.3, 1.0)
+            * np.exp(-tt * rng.uniform(9.0, 22.0))
+            * np.sin(2 * np.pi * f * tt)
+        )
     rattle = rng.standard_normal(n) * np.exp(-t * 30.0)
     rattle -= np.convolve(rattle, np.ones(6) / 6, mode="same")  # keep the highs
     out += voice.jingles * (1.6 if rim else 1.0) * (rings / 14 + 0.6 * rattle)

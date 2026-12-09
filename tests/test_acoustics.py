@@ -125,16 +125,13 @@ def test_a_room_alone_loses_sound_through_its_doors():
         assert "wood" in room_acoustics(layout).surfaces
 
 
-def test_every_room_of_the_connected_spaces_has_its_own_reverb(tmp_path):
+def test_every_room_of_the_connected_spaces_has_its_own_reverb(built_manifest):
     """The build gives each room its acoustics and impulse response; the dome rings longer
     than the open court, and the hall (the space's own reverb) shares its file."""
     import json
 
-    from persian_light.cli import build_assets
-
-    manifest_path = build_assets(tmp_path / "assets")
-    root = manifest_path.parent
-    ids = {a["id"]: a for a in json.loads(manifest_path.read_text())["assets"]}
+    root = built_manifest.parent
+    ids = {a["id"]: a for a in json.loads(built_manifest.read_text())["assets"]}
     data = json.loads((root / ids["nasir-al-mulk"]["path"]).read_text())
     rooms = data["acoustics"]["rooms"]
     assert set(rooms) == {r["id"] for r in data["rooms"]}

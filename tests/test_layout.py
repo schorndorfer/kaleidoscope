@@ -5,7 +5,6 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, Polygon
 
-from persian_light.cli import build_assets
 from persian_light.core.bays import arch_rise
 from persian_light.core.frame import to_engine
 from persian_light.core.layout import (
@@ -178,10 +177,10 @@ def test_obstacles_cut_holes_in_the_walkable_area():
     assert not area.contains(Point(3, 3)) and area.contains(Point(1, 1))
 
 
-def test_layout_json_round_trips_through_the_manifest(tmp_path):
-    manifest = json.loads(build_assets(tmp_path).read_text())
+def test_layout_json_round_trips_through_the_manifest(built_manifest):
+    manifest = json.loads(built_manifest.read_text())
     entry = next(a for a in manifest["assets"] if a["kind"] == "layout")
-    data = json.loads((tmp_path / entry["path"]).read_text())
+    data = json.loads((built_manifest.parent / entry["path"]).read_text())
     assert data["format"] == "persian-light-layout/1"
     walls = next(r for r in data["rooms"] if r["id"] == "hall")["walls"]
     # The east wall: the glass, and the open orosi door onto the court.
@@ -198,7 +197,7 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
     # Every glass design is offered somewhere: the hall's orosi, the dome's drum, the hammam,
     # or the first playable (its own layout).
     play_entry = next(a for a in manifest["assets"] if a["id"] == "first-playable")
-    play = json.loads((tmp_path / play_entry["path"]).read_text())["puzzle"]
+    play = json.loads((built_manifest.parent / play_entry["path"]).read_text())["puzzle"]
     puzzle = {c["asset"] for s in play["symmetries"] for c in s["candidates"]}
     puzzle |= {"fp-open", "fp-hall-glass"}
     assert set(walls[1]["openings"][0]["glass"]) | set(drum) | set(oculi) | puzzle == glass_ids

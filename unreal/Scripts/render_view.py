@@ -21,7 +21,8 @@ def AXES(x, y, z):
     """glTF / world axes (metres, y up, x east, z south: core/frame.py, pl-5xc) → Unreal (cm,
     z up), as the Interchange glTF import brought them in (Scripts/explore.py, before
     pl-5xc reflected z: the vestibule's floor at world (19.1, 0, 21) landed at
-    (1910, 2100, 0), the hammam's at (34.7, −3, 24) at (3470, 2400, −300)). Swapping y and z also turns right-handed into Unreal's left-handed."""
+    (1910, 2100, 0), the hammam's at (34.7, −3, 24) at (3470, 2400, −300)).
+    Swapping y and z also turns right-handed into Unreal's left-handed."""
     return unreal.Vector(x * 100, z * 100, y * 100)
 
 

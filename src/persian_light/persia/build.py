@@ -102,8 +102,11 @@ GLASS_PRESETS: dict[str, GlassDesign] = {
     "hall-girih-isfahan": GlassDesign("girih", 54, "Isfahan", star_radius_px=36),
     "hall-girih-kashan": GlassDesign("girih", 54, "Kashan", star_radius_px=30),
     # Penrose rhombs (pl-rgs): never repeating, tenfold rosettes at 36°.
-    "hall-penrose-isfahan": GlassDesign("penrose", 36, "Isfahan", star_radius_px=19),  # edge: as the table draws it
-    # Girih within girih (pl-1gd): the Darb-i Imam's subdivision, large decagons about a metre round.
+    "hall-penrose-isfahan": GlassDesign(
+        "penrose", 36, "Isfahan", star_radius_px=19
+    ),  # edge: as the table draws it
+    # Girih within girih (pl-1gd): the Darb-i Imam's subdivision, large decagons about a metre
+    # round.
     "hall-darb-i-imam-isfahan": GlassDesign("darb-i-imam", 54, "Isfahan", star_radius_px=12),
 }
 

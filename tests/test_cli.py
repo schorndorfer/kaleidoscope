@@ -1,13 +1,14 @@
 import json
 
 import pytest
+from plain_world import PLAIN
 
-from persian_light import __version__
-from persian_light.cli import build_assets, main
+from persian_light import __version__, cli
+from persian_light.cli import main
 
 
-def test_build_assets_writes_manifest(tmp_path):
-    path = build_assets(tmp_path / "assets")
+def test_build_assets_writes_manifest(built_manifest):
+    path = built_manifest
     manifest = json.loads(path.read_text())
     assert manifest["generator"] == "persian-light"
     assert manifest["version"] == __version__
@@ -45,10 +46,11 @@ def test_build_assets_writes_manifest(tmp_path):
     for a in manifest["assets"]:
         if a["kind"] == "mesh" and a["path"].endswith(".glb"):
             lo, hi = a["bounds"]
-            assert all(l < h for l, h in zip(lo, hi, strict=True)), a["id"]
+            assert all(a < b for a, b in zip(lo, hi, strict=True)), a["id"]
 
 
-def test_main_build_assets(tmp_path, capsys):
+def test_main_build_assets(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "WORLDS", (PLAIN,))
     assert main(["build-assets", "--out", str(tmp_path)]) == 0
     assert (tmp_path / "manifest.json").exists()
     assert "manifest.json" in capsys.readouterr().out
@@ -59,8 +61,8 @@ def test_main_requires_a_command():
         main([])
 
 
-def test_assets_are_namespaced_by_world(tmp_path):
-    manifest = json.loads(build_assets(tmp_path / "assets").read_text())
+def test_assets_are_namespaced_by_world(built_manifest):
+    manifest = json.loads(built_manifest.read_text())
     worlds = [w["id"] for w in manifest["worlds"]]
     assert worlds == ["persia"]
     for a in manifest["assets"]:

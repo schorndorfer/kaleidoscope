@@ -54,7 +54,7 @@ How Persia did it; a world may break one.
 - **D8. Restraint:** one idea per space; colour from the light more than from paint.
 
 ## Gates
-All must pass before a milestone merges. Commands are in `AGENTS.md`.
+All must pass before a milestone merges. Commands are in `AGENTS.md`. `uv run python tools/check.py` runs G1, G2, G3 and G5's build, as GitHub does on every push, and lists the rest.
 
 | # | Gate | How |
 |---|---|---|

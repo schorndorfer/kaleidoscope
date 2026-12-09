@@ -79,7 +79,13 @@ def subdivide(tiles: list[GirihTile]) -> list[GirihTile]:
             q = 1e-3 * scale  # merge within a thousandth of the large edge
             key = (kind, round(c[0] / q), round(c[1] / q))
             near = next(
-                (k for k in ((kind, key[1] + dx, key[2] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)) if k in out),
+                (
+                    k
+                    for k in (
+                        (kind, key[1] + dx, key[2] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                    )
+                    if k in out
+                ),
                 None,
             )
             if near is None:
@@ -87,7 +93,9 @@ def subdivide(tiles: list[GirihTile]) -> list[GirihTile]:
     return list(out.values())
 
 
-def darb_i_imam(bounds: tuple[float, float, float, float]) -> tuple[list[GirihTile], list[GirihTile]]:
+def darb_i_imam(
+    bounds: tuple[float, float, float, float],
+) -> tuple[list[GirihTile], list[GirihTile]]:
     """A two-scale pattern covering ``bounds`` (x0, y0, x1, y1) in small edges, as the Darb-i
     Imam's: large decagons and bowties (grown from a large decagon at the origin) and the small
     tiles subdividing them. Returns (large, small), both at small-edge units."""
