@@ -34,6 +34,9 @@ class GlassPanel:
     windows: tuple[Window, ...]
     px_per_m: int = 100
     doors: tuple[int, ...] = ()  # indices of windows that are open doorways: no glass
+    # How its windows are framed: "arch" (a frame round each, and a transom at its spring),
+    # or a world's own carpentry (persia: "orosi", glass.py).
+    frame: str = "arch"
 
     @property
     def size_px(self) -> tuple[int, int]:

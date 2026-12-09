@@ -51,6 +51,7 @@ class ArchWindow:
 # The Glass Hall's east wall (28 m, wall x = world z): seven orosi doors, one per bay, as in
 # the winter hall of Nasir al-Mulk. Each is 2.8 m wide, from just above the floor, with a
 # pointed head; dimensions are estimates. The middle one stands open onto the courtyard.
+# Their glass is set in orosi carpentry (glass.py `_draw_orosi`).
 GLASS_HALL_PANEL = GlassPanel(
     x0=-14.0,
     x1=14.0,
@@ -59,4 +60,5 @@ GLASS_HALL_PANEL = GlassPanel(
     windows=tuple(ArchWindow(-12.0 + 4.0 * i, 0.15, 2.8, 3.3) for i in range(7)),
     px_per_m=200,  # the doors reach down to eye level and below, so the glass is seen close up
     doors=(3,),
+    frame="orosi",  # the carpentry of an orosi: sunburst head, transom, a band, sashes
 )

@@ -621,3 +621,27 @@ On the way, a bug in the core: a strap's end lies on its tile's edge in principl
 - a ring of fresh-cut frond stubs under the crown
 
 It has its own random stream, so the fronds are unchanged. Its foot is still where the lean sets it, and its top still on the crown's centre.
+
+## Orosi windows (pl-51j.1)
+
+9 Dec 2026. The Glass Hall's seven windows were arches of one continuous pattern. They are now orosi, set in carpentry as at Nasir al-Mulk's winter hall.
+
+**Sources.** The look comes from the owner's reference photo (8 Dec 2026). The parts and their names come from [Destination Iran, "Orosi-Sazi Art"](https://destinationiran.com/?p=29315), a general article, not a survey:
+- a fixed arched head
+- a horizontal transom beam
+- sashes below, in odd numbers of leaves (1, 3, 5, 7 or 9)
+- a sill of 10–15 cm
+- glass in azure, red, green, yellow and orange, seated in grooves in the wood
+
+No measured drawing was found, so the sizes are estimates.
+
+**The design.** `glass._draw_orosi` draws the carpentry over each glazed window's glass, cut to its arch:
+- **The head:** a sunburst about the transom's middle, five rings of coloured glass, each ring's pieces in two colours by turns, split by radiating bars, more bars in the outer rings.
+- **The transom and band:** a 9 cm transom; under it a band of ten small rectangular panes on a rail.
+- **The sashes:** three leaves between mullions, over the sill, each of two columns of five stacked panes with a medallion at each pane's heart. The design's own pattern (the viewer's glass choice) shows round the medallions.
+
+The open middle door has no carpentry: its sashes are raised out of sight.
+
+**What follows from it.** Renderers colour the sunlight by the glass picture, so the orosi's light needed no renderer change. The sunburst, the band and the leaves' bars fall on the carpets as bands of coloured light, in Godot and on the web. A panel says how it is framed (`GlassPanel.frame`, "arch" or a world's own, here "orosi"). The drafting table's frame layer gets the carpentry too.
+
+**Not yet updated.** The Blender bounce bakes predate the orosi, and more wood now stops some light (follow-up filed).

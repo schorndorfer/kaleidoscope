@@ -81,7 +81,7 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
         _draw_darb_i_imam(d, design, W, H, origin, k)
     else:
         _draw_hankin(d, design, W, H, origin, k)
-    _mask_and_frame(img, panel, ss, k)
+    _mask_and_frame(img, panel, ss, k, design.palette)
     return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
 
 
@@ -254,15 +254,24 @@ def _draw_darb_i_imam(d, design: GlassDesign, W: int, H: int, origin: np.ndarray
                 d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=band)
 
 
-def _mask_and_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:
+def _mask_and_frame(
+    img: Image.Image, panel: GlassPanel, ss: int, k: float, palette: str = "Shiraz"
+) -> None:
     # Transparent outside the arches.
     img.putalpha(ImageChops.multiply(img.getchannel("A"), _window_mask(panel, ss, img.size)))
-    _draw_frame(img, panel, ss, k)
+    _draw_frame(img, panel, ss, k, palette)
 
 
-def _draw_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:
-    """The wooden frame round each arch, and its transom at the springline."""
+def _draw_frame(
+    img: Image.Image, panel: GlassPanel, ss: int, k: float, palette: str = "Shiraz"
+) -> None:
+    """The wooden frame round each arch, and its transom at the springline; in an orosi
+    panel, the glazed windows' carpentry inside it (`_draw_orosi`)."""
     outlines = [panel.to_px(win.outline()) * ss for win in panel.windows]
+    if panel.frame == "orosi":
+        for i, win in enumerate(panel.windows):
+            if i not in panel.doors:  # an open doorway: its sashes are raised out of sight
+                _draw_orosi(img, panel, win, ss, palette)
     fd = ImageDraw.Draw(img)
     wood = (*hex_to_rgb(WOOD), 255)
     for win, o in zip(panel.windows, outlines, strict=True):
@@ -271,3 +280,107 @@ def _draw_frame(img: Image.Image, panel: GlassPanel, ss: int, k: float) -> None:
         xa = panel.to_px(np.array([[win.center_x - win.width / 2, 0.0]]))[0, 0] * ss
         xb = panel.to_px(np.array([[win.center_x + win.width / 2, 0.0]]))[0, 0] * ss
         fd.line([(xa, y), (xb, y)], fill=wood, width=round(9 * k))
+
+
+def _draw_orosi(img: Image.Image, panel: GlassPanel, win, ss: int, palette: str) -> None:
+    """An orosi's carpentry over a window's glass, as at Nasir al-Mulk's winter hall (the
+    owner's photo; the parts as Destination Iran's "Orosi-Sazi Art" names them): the fixed
+    arched head over the transom a sunburst of coloured rings split by radiating bars; under
+    the transom a band of small rectangular panes; below, down to the sill, three sash leaves
+    between mullions, each two columns of stacked panes with a medallion at each pane's heart.
+    The pattern (the design's glass) shows round the medallions. Drawn on its own layer and
+    cut to the window, so nothing spills past the arch; dark wood, as the frame is."""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    wood = (*hex_to_rgb(WOOD), 255)
+    colours = PALETTES[palette]
+    m = panel.px_per_m * ss  # canvas px per metre
+
+    def P(x: float, y: float) -> tuple[float, float]:
+        p = panel.to_px(np.array([[x, y]]))[0] * ss
+        return float(p[0]), float(p[1])
+
+    def rect(x0: float, y0: float, x1: float, y1: float, fill) -> None:
+        a, b = P(x0, y1), P(x1, y0)
+        d.rectangle([a, b], fill=fill)
+
+    def glass(c: str, x: float, y: float) -> tuple[int, int, int, int]:
+        return (*shade(c, jitter_factor((x * 7.3, y * 5.1))), 255)
+
+    cx, w, s, b = win.center_x, win.width, win.spring, win.bottom
+    left, right = cx - w / 2, cx + w / 2
+
+    # The head: a sunburst about the transom's middle, rings outward, each ring's pieces in
+    # two colours by turns, then the wood: the rings' arcs and the radiating bars.
+    C = P(cx, s)
+    radii = (0.24, 0.58, 0.95, 1.38, 2.2)
+    spokes = (6, 12, 16, 24, 32)
+    ring_colours = ((2, 5), (1, 0), (3, 2), (0, 4), (1, 3))
+    for i in reversed(range(len(radii))):
+        r = radii[i] * m
+        n = spokes[i]
+        for j in range(n):
+            a0, a1 = 180 + 180 * j / n, 180 + 180 * (j + 1) / n
+            c = colours[ring_colours[i][j % 2] % len(colours)]
+            d.pieslice([C[0] - r, C[1] - r, C[0] + r, C[1] + r], a0, a1, fill=glass(c, i, j))
+    bar = 0.022 * m
+    for i, rr in enumerate(radii):
+        r = rr * m
+        d.arc([C[0] - r, C[1] - r, C[0] + r, C[1] + r], 180, 360, fill=wood, width=round(bar))
+        inner = (radii[i - 1] if i else 0.0) * m
+        for j in range(spokes[i] + 1):
+            t = np.pi * j / spokes[i]
+            u = (-np.cos(t), -np.sin(t))
+            d.line([(C[0] + inner * u[0], C[1] + inner * u[1]), (C[0] + r * u[0], C[1] + r * u[1])],
+                   fill=wood, width=round(bar))  # fmt: skip
+
+    # The transom (kolah), and under it the band of small panes on its rail.
+    band_top, band_bottom = s - 0.045, s - 0.045 - 0.26
+    rect(left, s - 0.045, right, s + 0.045, wood)
+    n_band = 10
+    pw = w / n_band
+    for j in range(n_band):
+        x0 = left + j * pw
+        c = colours[(1, 2, 0, 3)[j % 4] % len(colours)]
+        rect(x0, band_bottom, x0 + pw, band_top, glass(c, x0, s))
+        rect(x0 - 0.012, band_bottom, x0 + 0.012, band_top, wood)
+    rail = band_bottom - 0.05
+    rect(left, rail, right, band_bottom, wood)
+
+    # The sashes: three leaves between mullions, over the sill.
+    sill = b + 0.12
+    rect(left, b - 0.05, right, sill, wood)
+    leaves, mullion, stile, rows = 3, 0.06, 0.035, 5
+    inner = (right - left - (leaves - 1) * mullion) / leaves
+    for L in range(leaves):
+        lx0 = left + L * (inner + mullion)
+        lx1 = lx0 + inner
+        if L:
+            rect(lx0 - mullion, sill, lx0, rail, wood)
+        cols = (lx0 + stile, (lx0 + lx1) / 2, lx1 - stile)
+        ph = (rail - sill - 2 * stile) / rows
+        # The leaf's own frame and middle bar, and the rails between its panes.
+        rect(lx0, sill, lx0 + stile, rail, wood)
+        rect(lx1 - stile, sill, lx1, rail, wood)
+        rect(cols[1] - 0.015, sill, cols[1] + 0.015, rail, wood)
+        for k_ in range(rows + 1):
+            y = sill + stile + k_ * ph
+            rect(lx0, y - 0.015, lx1, y + 0.015, wood)
+        # A medallion at each pane's heart: a wood ring round a coloured disc and its eye.
+        for half in range(2):
+            mx = (cols[half] + cols[half + 1]) / 2
+            for k_ in range(rows):
+                my = sill + stile + (k_ + 0.5) * ph
+                X, Y = P(mx, my)
+                for rad, c in ((0.115, None), (0.095, (1, 0)[k_ % 2]), (0.04, 2)):
+                    R = rad * m
+                    fill = wood if c is None else glass(colours[c % len(colours)], mx, my)
+                    d.ellipse([X - R, Y - R, X + R, Y + R], fill=fill)
+                R = 0.04 * m
+                d.ellipse([X - R, Y - R, X + R, Y + R], outline=wood, width=round(0.012 * m))
+
+    # Cut to this window, then lay over the glass.
+    cut = Image.new("L", img.size, 0)
+    ImageDraw.Draw(cut).polygon([tuple(p) for p in panel.to_px(win.outline()) * ss], fill=255)
+    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), cut))
+    img.alpha_composite(layer)
