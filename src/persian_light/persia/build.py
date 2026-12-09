@@ -4,6 +4,7 @@ the Glass Hall layout. Paths in the returned entries are relative to this world'
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import asdict
 from functools import cache
 from pathlib import Path
@@ -14,7 +15,7 @@ import trimesh
 from PIL import Image
 from shapely.geometry import box
 
-from persian_light.core import music, weather
+from persian_light.core import moon, music, weather
 from persian_light.core.acoustics import Acoustics, impulse_response, room_acoustics, write_wav
 from persian_light.core.ambience import SR as AMBIENCE_SR
 from persian_light.core.ambience import STEP_SECONDS, STEP_VARIANTS, sounds, with_ambience
@@ -165,6 +166,21 @@ def _build_clouds(out_dir: Path) -> list[dict[str, Any]]:
         "cover": weather.DEFAULT_COVER,
     }
     return [{"id": "clouds", "kind": "clouds", "path": rel, "params": params}]
+
+
+def _build_moon(out_dir: Path) -> list[dict[str, Any]]:
+    """The moon's face (pl-2rl.3): the grey map the sky shaders light by the phase, and its
+    mean, so the markings ride on the light the core computes (``core.moon``)."""
+    (out_dir / "sky").mkdir(parents=True, exist_ok=True)
+    rel = "sky/moon.png"
+    shutil.copyfile(moon.ALBEDO_PATH, out_dir / rel)
+    params = {
+        "mean": moon.albedo_mean(),
+        "default_year": moon.DEFAULT_YEAR,
+        "longitude": moon.SHIRAZ_LONGITUDE,
+        "source": moon.ALBEDO_SOURCE,
+    }
+    return [{"id": "moon", "kind": "moon", "path": rel, "params": params}]
 
 
 def _build_shades(out_dir: Path) -> list[dict[str, Any]]:
@@ -921,6 +937,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_shades(out_dir)
         + _build_sky(out_dir)
         + _build_clouds(out_dir)
+        + _build_moon(out_dir)
         + _build_svgs(out_dir)
         + _build_girih_svgs(out_dir)
         + _build_muqarnas(out_dir)

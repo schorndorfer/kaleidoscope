@@ -29,6 +29,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Clouds, type CloudAsset } from './clouds';
+import { DEFAULT_YEAR, Moon, MOON_TINT, phaseName, type MoonAsset } from './moon';
 import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
 import { ReflectiveSurface } from './floor';
 import {
@@ -282,6 +283,13 @@ const CLOUD_BRIGHTNESS = 4;
 const cloudLight = uniform(1);
 const cloudSun = uniform(0);
 let cloudShareLit = 1; // the sun's share under the clouds when the bounce was last lit
+// The moon (pl-2rl.3): ?year= (1876 by default: the mosque begun, a major lunar standstill).
+// Once the sun is down and the moon up, it is the key light: its direction and strength go
+// where the sun's do, so it comes through the glass and casts the same exact shadows.
+const moonAsset = manifest.assets.find((a) => a.kind === 'moon') as MoonAsset | undefined;
+const moon = moonAsset ? await Moon.load(moonAsset, Number(query.get('year') ?? DEFAULT_YEAR)) : null;
+const keyDir = new THREE.Vector3(0, 1, 0); // toward the key light: the sun, or the moon by night
+let sunStrengthNow = 0; // the sun's own, for the kaleidoscope
 
 // The roofed rooms' indirect light, path-traced in Blender at several moments
 // (assets/persia/bakes/<name>.json) and blended for the sun, in place of the flat terms: the
@@ -491,6 +499,7 @@ sky.turbidity.value = 3;
 scene.add(sky);
 const cloudDome = clouds ? clouds.dome(glassLight.sun, cloudLight, cloudSun) : null;
 if (cloudDome) scene.add(cloudDome);
+if (moon) scene.add(moon.mesh);
 
 let puzzle: Puzzle | null = null; // set up below, once the glass is known (puzzle.ts)
 
@@ -501,10 +510,17 @@ function updateSun(): void {
   const elev = Math.asin(sunDir.y) / (Math.PI / 180);
   const strength = THREE.MathUtils.smoothstep(elev, 0, 8);
   const daylight = THREE.MathUtils.smoothstep(elev, -6, 20);
-  const cloud = clouds?.share ?? 1; // the sun's share where you stand (clouds.update, each frame)
+  const cloud = clouds?.share ?? 1; // the key's share where you stand (clouds.update, each frame)
   cloudShareLit = cloud;
-  glassLight.update(sunDir, strength, daylight, cloud);
-  baked?.update(sunDir, strength * cloud, daylight);
+  sunStrengthNow = strength;
+  moon?.update(clock.day, clock.hour, sunDir, 0.45 * daylight);
+  const byMoon = moon !== null && moon.strength > 0;
+  keyDir.copy(byMoon ? moon.toward : sunDir);
+  const key = byMoon ? moon.strength : strength;
+  glassLight.tint.value.set(byMoon ? MOON_TINT.r : 1, byMoon ? MOON_TINT.g : 1, byMoon ? MOON_TINT.b : 1);
+  glassLight.update(keyDir, key, daylight, cloud);
+  // The bakes are linear in the light: the moon's bounce is the sun's bake for its direction.
+  baked?.update(keyDir, key * cloud, daylight);
   cloudLight.value = CLOUD_BRIGHTNESS * daylight;
   cloudSun.value = strength;
   puzzle?.update(sunDir, strength);
@@ -512,7 +528,7 @@ function updateSun(): void {
 
   timeInput.value = String(clock.hour);
   timeOut.textContent = formatHour(clock.hour);
-  dayOut.textContent = formatDay(clock.day);
+  dayOut.textContent = formatDay(clock.day) + (moon ? ` ${moon.year} · ${phaseName(moon.state!)}` : '');
 }
 
 // Each window's design as shown, and the window the picker is choosing for.
@@ -1124,7 +1140,7 @@ renderer.setAnimationLoop((now) => {
   walker.update(dt);
   if (clouds) {
     // The clouds drift on; when the sun's share where you stand moves, relight the bounce.
-    clouds.update(clock.day, clock.hour, dt, sunDir, camera.position);
+    clouds.update(clock.day, clock.hour, dt, keyDir, camera.position);
     cloudDome?.position.copy(camera.position);
     if (Math.abs(clouds.share - cloudShareLit) > 0.02) updateSun();
   }
@@ -1132,7 +1148,8 @@ renderer.setAnimationLoop((now) => {
   ripples.update(timer.getElapsed());
   pebbles.update(timer.getElapsed(), dt);
   glassLight.eyeZone.value = glassLight.zoneAt(camera.position.x, camera.position.z);
-  puzzle?.frame(camera, sunDir, glassLight.strength.value);
+  puzzle?.frame(camera, sunDir, sunStrengthNow);
+  moon?.follow(camera.position);
   drafting?.frame(camera);
   baked?.step(); // one grid of a pending blend a frame
   if (adapt) adaptExposure(dt);

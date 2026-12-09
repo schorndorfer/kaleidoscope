@@ -462,6 +462,8 @@ export class GlassLight {
   readonly sun = uniform(new THREE.Vector3(0, 1, 0));
   /** 0 at night, 1 in full sun. */
   readonly strength = uniform(1);
+  /** The key light's colour: white for the sun, cool for the moon (moon.ts, pl-2rl.3). */
+  readonly tint = uniform(new THREE.Vector3(1, 1, 1));
   /** Flat indirect light: sky plus bounce, before the per-normal weighting. */
   readonly sky = uniform(new THREE.Vector3(0.2, 0.2, 0.2)); // linear RGB
   /** Bounce and the direction light enters, outside every zone (a single-room space). */
@@ -603,7 +605,7 @@ export class GlassLight {
   direct(): Node<'vec3'> {
     const sum = this.throughAll();
     const nDotL = max(dot(normalWorld, this.sun), 0);
-    return sum.mul(nDotL).mul(this.strength).mul(DIRECT).mul(this.cloudShare(positionWorld));
+    return sum.mul(nDotL).mul(this.strength).mul(DIRECT).mul(this.cloudShare(positionWorld)).mul(this.tint);
   }
 
   /** The clouds over the courts (clouds.ts): call before any material is built. */
@@ -677,7 +679,7 @@ export class GlassLight {
   /** Light on a surface out in the open, facing `N`: the sun, unobstructed, and the sky and
    * the open court's bounce. For the outside of a shell that closes a room (the dome). */
   outdoors(N: Node<'vec3'>): Node<'vec3'> {
-    const sun = max(dot(N, this.sun), 0).mul(this.strength).mul(DIRECT).mul(this.cloudShare(positionWorld));
+    const sun = max(dot(N, this.sun), 0).mul(this.strength).mul(DIRECT).mul(this.cloudShare(positionWorld)).mul(this.tint);
     const open = this.zones.reduce<(typeof this.zones)[number] | null>((a, z) => (!a || z.daylight > a.daylight ? z : a), null);
     const bounce = open ? open.bounce : this.bounce;
     const fromBelow = N.y.mul(-0.25).add(0.75);

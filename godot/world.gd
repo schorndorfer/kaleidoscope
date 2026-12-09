@@ -1,12 +1,13 @@
 # The walkable scene (milestone 2.2): a core-exported space lit through its stained glass and
 # by its baked probes, walked in first person. Options after `--`:
 #
-#   Godot --path godot -- [--space nasir-al-mulk] [--view glass] [--hour 9] [--day 172]
+#   Godot --path godot -- [--space nasir-al-mulk] [--view glass] [--hour 9] [--day 172] [--year 1876]
 #       [--bake nasir-al-mulk] [--exposure 0]
 #
 # The day: [ and ] move the hour (15 minutes a press; hold to sweep), , and . the date (a
 # day a press, Shift for a week), P plays the day. The sun, the glass and the baked light
-# follow (Space.set_sun). V rises to a bird's-eye view of the whole complex with its roofs
+# follow (Space.set_sun); the hour runs on through the night, under the moon of --year
+# (1876 by default: moon.gd). V rises to a bird's-eye view of the whole complex with its roofs
 # cut away (aerial.gd), and back down to where you were walking; --view aerial starts there.
 #
 # The drafting table in the Glass Hall (drafting.gd): E near it opens it, to draw star patterns
@@ -34,6 +35,7 @@ const Walker = preload("res://walker.gd")
 const Sound = preload("res://sound.gd")
 const Aerial = preload("res://aerial.gd")
 const Drafting = preload("res://drafting.gd")
+const Moon = preload("res://moon.gd")
 
 const HOURS_PER_SECOND := 1.0  # holding [ or ]
 const DAYS_PER_SECOND := 10.0  # holding , or .
@@ -71,6 +73,9 @@ var zones := []  # each room's box on the ground and its daylight factor: [x0, x
 var adapt := false
 var eye := 1.0  # the eyes' exposure, before 2^--exposure
 var clouds: Node  # the cloud field's driver (clouds.gd, pl-2rl.1)
+var year := 1876  # --year: the moon's (pl-2rl.3); the sun's clock has none
+var moon_light: DirectionalLight3D
+var moon_phase := ""  # for the caption
 # The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
 # winter morning in the Glass Hall (light ~0.3% of white) read black at 1.
 const KEY := 2.0
@@ -102,6 +107,10 @@ func _ready() -> void:
 	clouds = (load("res://clouds.gd") as GDScript).new()
 	add_child(clouds)
 	clouds.build(assets, float(args.get("clouds", "-1")))
+	# The moon (pl-2rl.3): --year, 1876 by default (the mosque begun; a major lunar standstill).
+	year = int(args.get("year", str(Moon.DEFAULT_YEAR)))
+	Moon.build(assets, Space.sky_material)
+	moon_light = Moon.add_light(self)
 	zones = daylight_zones(layout)
 	adapt = not (args.has("linear") or args.has("tour"))
 	if adapt:
@@ -120,7 +129,7 @@ func _ready() -> void:
 	_update_sun()
 
 	walker = Walker.new()
-	walker.fov = 60.0
+	walker.fov = float(args.get("fov", "60"))  # --fov: degrees, narrow for a close look at the sky
 	walker.near = 0.1
 	add_child(walker)
 	walker.setup(layout)
@@ -262,7 +271,13 @@ func _process(delta: float) -> void:
 		played += delta
 		if args.has("play") and played >= float(args["play"]):
 			playing = false
-	hour = clampf(hour, 4.0, 20.0)
+	# Round the clock (the moon's nights, pl-2rl.3): past midnight into the next day.
+	if hour >= 24.0:
+		hour -= 24.0
+		day += 1.0
+	elif hour < 0.0:
+		hour += 24.0
+		day -= 1.0
 	day = wrapf(day, 1.0, 366.0)
 	_update_sun()
 	if args.has("walk") and not aloft and frames * delta < float(args["walk"]):
@@ -293,10 +308,16 @@ func _update_sun() -> void:
 	if key == shown:
 		return
 	shown = key
-	Space.set_sun(sun, lit["materials"], lit["bakes"], Space.sun_direction(hour, int(day)))
+	var toward_sun := Space.sun_direction(hour, int(day))
+	Space.set_sun(sun, lit["materials"], lit["bakes"], toward_sun)
+	var mo := Moon.show(moon_light, Space.sky_material, lit["materials"], lit["bakes"], year, day, hour, toward_sun, Space.SHIRAZ_LATITUDE)
+	moon_phase = Moon.phase_name(mo)
+	if args.has("check_moon"):
+		var d: Vector3 = mo["dir"]
+		print("PL moon %d day %.1f hour %.2f dir %.5f %.5f %.5f lit %.4f light %.4f %s" % [year, day, hour, d.x, d.y, d.z, mo["illuminated"], mo["light"], moon_phase])
 	var h := int(floor(hour))
 	var m := int(round((hour - h) * 60.0)) % 60
-	label.text = caption + "%d:%02d · %s" % [h, m, _date(int(day))]
+	label.text = caption + "%d:%02d · %s %d · %s" % [h, m, _date(int(day)), year, moon_phase]
 	label.visible = not args.has("bare")  # --bare: no caption at all (the film, pl-yd9)
 	if not args.has("clean"):
 		if aloft:

@@ -2,6 +2,7 @@
 // paler toward the horizon, with the sun's disc and the glow round it. space.gd's set_sun
 // gives it the same sun_dir and sky_radiance as every surface, so the disc stands where the
 // sun lights from and the sky dims with the daylight ramp (night: black, for the stars).
+// moon.gd adds the moon (moon.gdshaderinc) and its light on the clouds.
 //
 // Zenith radiance is sky_radiance (SKY_COLOR x 0.8 x daylight, Cycles' uniform sky), so a
 // look straight up matches the reference; toward the horizon the clear sky lightens and
@@ -9,6 +10,7 @@
 shader_type sky;
 
 #include "res://clouds.gdshaderinc"
+#include "res://moon.gdshaderinc"
 
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 sky_radiance = vec3(0.36, 0.5, 0.8);
@@ -46,6 +48,8 @@ void sky() {
 	float mu = sqrt(max(1.0 - r * r, 0.0));
 	float edge = 1.0 - smoothstep(0.85, 1.15, r);
 	sky += tint * lum * disc_radiance * (1.0 - limb_darkening * (1.0 - mu)) * edge * strength;
+	// The moon (pl-2rl.3), behind the clouds.
+	sky += moon_sky(d);
 	// The clouds (pl-2rl.1): the layer where the eye's ray crosses it, fading into the haze
 	// toward the horizon. Bright where the sun lights their tops and edges, greyer where thick,
 	// brightest near the sun (light scattered forward through them); dark at night.
@@ -63,6 +67,9 @@ void sky() {
 		vec3 lit = mix(vec3(0.95, 0.96, 1.0), tint, 0.5) * lum * (1.8 + 1.5 * forward) * mix(0.55, 1.0, strength);
 		vec3 shade = vec3(0.66, 0.7, 0.8) * lum * 1.15;
 		vec3 cloud = mix(lit, shade, self_shade);
+		// By night, the moon's light on them (moonlit tops, and brighter toward the moon).
+		float toward_moon = pow(max(dot(d, moon_dir), 0.0), 6.0);
+		cloud += MOON_TINT * moon_sky_light * (1.0 + 1.5 * toward_moon) * mix(1.0, 0.45, self_shade);
 		sky = mix(sky, cloud, c);
 	}
 	COLOR = sky;

@@ -35,6 +35,7 @@ def test_build_assets_writes_manifest(tmp_path):
         "drafting",  # the drafting table's tilings and palettes (persia/drafting.py)
         "stars",  # the Bright Star Catalogue for the hub's night sky (core/stars.py)
         "clouds",  # the cloud field over the courts (core/weather.py)
+        "moon",  # the moon's face, lit by its phase (core/moon.py)
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
     assert layouts == ["nasir-al-mulk", "first-playable"]  # the default space comes first
