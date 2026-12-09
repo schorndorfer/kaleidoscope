@@ -15,6 +15,7 @@
 - 7 Dec 2026: The glass film: solemn and contemplative; kaleidoscopic transitions; music synced to the cuts; the stained glass and its projections foremost.
 - 9 Dec 2026: The hub's sky is the real night sky, with nothing drawn on it, seen from the world you just left.
 - 9 Dec 2026: Character in the palm trunks; the Glass Hall's walls, vaults and windows after his own reference photo of the winter hall.
+- 9 Dec 2026: Persia opens in the vestibule, not straight into the Glass Hall.
 
 ## Rejected
 —

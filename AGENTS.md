@@ -24,6 +24,7 @@ src/persian_light/
     bays.py             BayGrid: bays, pointed arch profiles, vault surface heights
     layout.py           spaces: rooms, wall planes/outlines, openings, columns, carpets, sounds, views, walkable area → JSON
     acoustics.py        room acoustics from a layout: RT60 per band (Sabine/Eyring), impulse response WAV
+    world.py            World: what a world is, as data (place, year, start, the hub's shade, build function)
     space_gltf.py       a whole space as one validated GLB (named nodes, shared meshes, layout in extras)
   persia/               the first world's grammar
     hankin.py           Hankin stars (polygons in contact), rosettes
@@ -38,6 +39,7 @@ src/persian_light/
     glass.py            stained-glass PNG masked to arches (Hankin or girih designs)
     svg.py              layered SVG: Hankin patterns, girih (with hidden tiles), muqarnas plans
     glass_hall.py       the Glass Hall layout (after Nasir al-Mulk's winter hall)
+    world.py            PERSIA, the World
     build.py            build_assets(): every Persian asset, paths relative to the world folder
   baseline.py           hashes of everything build-assets makes, to prove a refactor changed nothing
   cli.py                build-assets: runs each world in WORLDS into assets/<world>/, writes one manifest
@@ -48,7 +50,7 @@ tools/                  frames.py: reference frames from both renderers, capture
 prototypes/             single-file experiments
 docs/                   plan.md, decisions.md, performance.md
 ```
-The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/persian_light/cli.py`. A new world is a package beside `persia/` with a `build_assets(out_dir)`, registered in `cli.WORLDS`.
+The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/persian_light/cli.py`. A new world is a package beside `persia/` that defines a `World` (`core/world.py`), registered in `cli.WORLDS`.
 
 ## Commands (keep this section current)
 - `uv run pytest`: tests

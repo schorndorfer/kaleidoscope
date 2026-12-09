@@ -5,21 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 import tempfile
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 from persian_light import __version__, baseline
-from persian_light.persia import build as persia
+from persian_light.core.world import World
+from persian_light.persia.world import PERSIA
 
 DEFAULT_OUT = Path("web/public/assets")
 DEFAULT_BASELINE = Path("tests/baseline/assets.json")
 
-# Every world, in order: its id (also its asset folder) and the function that builds it.
-WORLDS: dict[str, Callable[[Path], list[dict[str, Any]]]] = {
-    "persia": persia.build_assets,
-}
+# Every world, in order: the first is the one the web viewer opens by default.
+WORLDS: tuple[World, ...] = (PERSIA,)
 
 
 def build_assets(out_dir: Path) -> Path:
@@ -29,26 +26,31 @@ def build_assets(out_dir: Path) -> Path:
     ``out_dir`` (e.g. ``persia/glass/hall-8fold-shiraz.png``), as do the paths in a
     façade's ``recess`` and a window frame's ``mask``.
     """
+    for i, world in enumerate(WORLDS):
+        if world.id in [w.id for w in WORLDS[:i]]:
+            raise ValueError(f"two worlds are called {world.id}")
     out_dir.mkdir(parents=True, exist_ok=True)
     assets = []
-    for world, build in WORLDS.items():
-        for entry in build(out_dir / world):
-            entry = {**entry, "world": world, "path": f"{world}/{entry['path']}"}
+    for world in WORLDS:
+        entries = world.build(out_dir / world.id)
+        world.check_built(out_dir / world.id, entries)
+        for entry in entries:
+            entry = {**entry, "world": world.id, "path": f"{world.id}/{entry['path']}"}
             if "recess" in entry:  # a façade's second and third images (pl-psu.19)
                 r = entry["recess"]
                 entry["recess"] = {
                     **r,
-                    "albedo": f"{world}/{r['albedo']}",
-                    "mask": f"{world}/{r['mask']}",
+                    "albedo": f"{world.id}/{r['albedo']}",
+                    "mask": f"{world.id}/{r['mask']}",
                 }
             if "mask" in entry:  # a window's glass area, beside its frame (pl-aul.3)
-                entry["mask"] = f"{world}/{entry['mask']}"
+                entry["mask"] = f"{world.id}/{entry['mask']}"
             assets.append(entry)
     manifest = {
         "generator": "persian-light",
         "version": __version__,
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "worlds": list(WORLDS),
+        "worlds": [world.to_json() for world in WORLDS],
         "assets": assets,
     }
     path = out_dir / "manifest.json"

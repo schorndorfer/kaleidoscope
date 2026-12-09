@@ -102,11 +102,21 @@ interface BedAsset {
   kind: 'bed';
   path: string;
 }
+/** What a world is (core/world.py). */
+interface WorldJSON {
+  id: string; // its assets' paths start with it, e.g. "persia/glass/…"
+  title: string;
+  place: { name: string; latitude: number; longitude: number };
+  year: number;
+  start: { space: string; view: string; day: number; hour: number };
+  shade: string;
+  license: string;
+}
 interface Manifest {
   generator: string;
   version: string;
   built_at: string;
-  worlds: string[]; // asset paths start with the world, e.g. "persia/glass/…"
+  worlds: WorldJSON[];
   assets: Array<
     (GlassAsset | MeshAsset | CarpetAsset | LayoutAsset | WallTextureAsset | BedAsset | { kind: string; id: string }) & {
       world: string;
@@ -182,7 +192,7 @@ walker.onFirstInput = () => hint.classList.add('gone');
 // ?world=… picks a world (default: the first one), ?space=… one of its layouts (default:
 // the first). The space picker switches between the world's layouts.
 const manifest = await loading.track(fetchJSON<Manifest>(`${import.meta.env.BASE_URL}assets/manifest.json`)).catch(() => null);
-const world = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0];
+const world = new URLSearchParams(location.search).get('world') ?? manifest?.worlds[0]?.id;
 const layoutAssets = (manifest?.assets ?? []).filter(
   (a): a is LayoutAsset & { world: string } => a.kind === 'layout' && a.world === world,
 );
@@ -198,7 +208,7 @@ spacePicker.addEventListener('change', () => {
 });
 if (!manifest || !layoutAsset) {
   status.textContent = manifest
-    ? `No layout for world "${world}". Worlds: ${manifest.worlds.join(', ')}`
+    ? `No layout for world "${world}". Worlds: ${manifest.worlds.map((w) => w.id).join(', ')}`
     : 'No assets yet. Run: uv run persian-light build-assets';
   loading.lift();
   throw new Error('missing manifest or layout');

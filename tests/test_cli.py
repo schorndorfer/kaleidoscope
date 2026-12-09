@@ -61,9 +61,10 @@ def test_main_requires_a_command():
 
 def test_assets_are_namespaced_by_world(tmp_path):
     manifest = json.loads(build_assets(tmp_path / "assets").read_text())
-    assert manifest["worlds"] == ["persia"]
+    worlds = [w["id"] for w in manifest["worlds"]]
+    assert worlds == ["persia"]
     for a in manifest["assets"]:
-        assert a["world"] in manifest["worlds"]
+        assert a["world"] in worlds
         assert a["path"].startswith(f"{a['world']}/")
 
 

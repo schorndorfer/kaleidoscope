@@ -781,3 +781,9 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 9 Dec 2026. Two checks that Persia comes out of a refactor unchanged.
 - **Assets:** `persian-light baseline` builds afresh and compares a hash of every file, and of every manifest entry, with `tests/baseline/assets.json`. The build proved deterministic (two builds differed only in `built_at`), so no tolerances are needed. Changing a column's flute depth by 0.0001 was reported in exactly the four entries it reaches. Hashes may differ on another machine or with other library versions.
 - **Frames:** `tools/frames.py` captures ten Godot views and eight web ones, with time controlled in both (Godot's `--fixed-fps`; the web page's clock replaced from headless Chrome), and compares them in 8 × 8 pixel blocks and as whole-frame means. Identical runs match; a latitude one degree wrong is caught in 16 of the 18. The frames aren't committed: they can be captured again from any commit, with that machine's bakes.
+
+## What a world is, as data (pl-8xw.2)
+9 Dec 2026. A world was a build function, and everything else about it was assumed in `core/` and each renderer. `core/world.py` defines a `World`: id, title, place (latitude and longitude), year, start (space, view, day, hour), its shade for the hub's lamp, its assets' licence and its build function. `persia/world.py` holds the first. The manifest's `worlds` carries all of it but the function.
+- **No defaults.** A world that forgot its place would silently get another's sky.
+- **Checked against the build:** the start's layout and view and the shade must be among what was built, or the build fails.
+- **Persia opens in the vestibule** (the owner's choice), at 9:30 on 21 December, as the web viewer already does. Godot doesn't read it yet: it opens in the Glass Hall at 9:00 on 21 June, and the hub's gate leads to the Glass Hall too. pl-8xw.5 brings both to the vestibule.
