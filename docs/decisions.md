@@ -661,3 +661,14 @@ The ground stays pale, so the glass's coloured light still shows on the vaults. 
 **Under the arches.** Square brick faces, eight to the arch's width (about 6 cm), set in recessed joints, cream with a little variation, each with a lit and a shaded arris. Blue-glazed bricks pick out two interlaced lattices of diamonds, with a turquoise brick at each diamond's heart.
 
 **Not done.** The square-Kufic panels in the spandrels are lettering, so they need a sourced inscription rather than invented script (follow-up filed).
+
+## Carved capitals (pl-51j.3)
+
+9 Dec 2026. The hall's spiral columns had plain flared bells under their square blocks. Their other model, the Vakil Mosque in Shiraz, has monolithic spiral columns "each with a capital of acanthus leaves" ([Wikipedia, "Vakil Mosque"](https://wikipedia.com/wiki/Vakil_Mosque); [Iranian Tours](https://iraniantours.com/?p=5217)). No description of Nasir al-Mulk's own capitals was found beyond "carved pillars" ([Lonely Planet](https://www.lonelyplanet.com/iran/shiraz/attractions/masjed-e-nasir-al-molk/a/poi-sig/451431/361016)), so the capital follows Vakil's.
+
+`columns._acanthus` builds the capital:
+- **The collar:** two rounded rings, an astragal and a smaller fillet, over the shaft.
+- **The bell:** it flares toward the block and is clad in two tiers of eight upright leaves, the upper set between the lower. Each leaf swells from the bell, broad, with lobed edges and a groove down its midrib, and its tip curls out and over.
+- **The shading:** hollows are darker and the curled tips lighter, in vertex colour.
+
+It is one lathed skin with its radius carved, so it stays closed and outward-facing. The capital is a little taller (0.62 m from 0.5), so the leaves have room; the shaft is correspondingly shorter. The square block where the arches land is unchanged.

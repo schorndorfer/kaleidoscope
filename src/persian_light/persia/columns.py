@@ -37,7 +37,7 @@ class ColumnSpec:
     turns_per_metre: float = 0.35  # how fast the flutes spiral
     base_height: float = 0.45
     base_width: float = 0.78  # square plinth
-    capital_height: float = 0.5  # flared bell plus the square block on top
+    capital_height: float = 0.62  # collar, carved bell and the square block on top
     abacus_width: float = 0.66  # wider than the arches (0.5 m) so they land on it
     abacus_height: float = 0.16
 
@@ -79,6 +79,14 @@ class _Builder:
                 tris = ((a, b, c), (a, c, d)) if outward else ((a, c, b), (a, d, c))
                 self.f.extend(tris)
                 self.parts.extend([part, part])
+
+    def shade(self, start: int, factors: np.ndarray, part: str) -> None:
+        """Darken or lighten the vertices from ``start`` on by ``factors`` (one each): carved
+        hollows in shadow, raised work catching light."""
+        base = np.array(rgba(self.colors[part])[:3], float)
+        for i, f in enumerate(np.ravel(factors)):
+            c = np.clip(base * f, 0, 255).round().astype(int)
+            self.c[start + i] = "#{:02x}{:02x}{:02x}".format(*c)
 
     def box(self, half: float, z0: float, z1: float, part: str) -> None:
         """A square block centred on the axis, sides and top (the bottom is never seen)."""
@@ -142,21 +150,61 @@ def build_column(
     rr = shaft_radius(s, tt, zz)
     b.grid(np.stack([rr * np.cos(tt), rr * np.sin(tt), zz], axis=-1), "shaft")
 
-    # Capital: a ring, then a bell flaring out toward the square block.
+    # Capital: a moulded collar, then a bell carved with acanthus leaves (``_acanthus``),
+    # under the square block the arches land on.
     abacus_bottom = s.height - s.abacus_height
-    bell = [
-        (s.radius * (1.0 + 0.1 * math.sin(math.pi * t)), s.shaft_top + 0.08 * t)
-        for t in np.linspace(0, 1, 5)
-    ]
-    flare_top = s.abacus_width / 2 * 0.98
-    bell += [
-        (
-            s.radius + (flare_top - s.radius) * t**1.6,
-            s.shaft_top + 0.08 + t * (abacus_bottom - s.shaft_top - 0.08),
-        )
-        for t in np.linspace(0, 1, 9)[1:]
-    ]
-    b.grid(_lathe(bell, segments), "capital")  # bell[0] is the shaft-top ring
+    _acanthus(b, s, abacus_bottom)
     b.box(s.abacus_width / 2, abacus_bottom, s.height, "abacus")
 
     return b.build()
+
+
+def _acanthus(b: _Builder, s: ColumnSpec, top: float) -> None:
+    """The capital, after the acanthus capitals of the Vakil Mosque's spiral columns in Shiraz
+    (each "a capital of acanthus leaves"; Wikipedia, "Vakil Mosque"): over the shaft a collar
+    of two rounded rings (an astragal and a smaller fillet); then a bell flaring toward the
+    block, clad in two tiers of upright leaves, the upper set between the lower. Each leaf
+    swells from the bell, broad and lobed along its edges, a groove down its midrib, and
+    its tip curls outward and droops. One lathed skin, its radius carved: so it stays closed
+    and seen from outside. Hollows are shaded darker, leaf tips lighter."""
+    segs, rows = 128, 72
+    z0 = s.shaft_top
+    collar = 0.07
+    flare_top = s.abacus_width / 2 * 0.9
+    theta = np.linspace(0, 2 * math.pi, segs, endpoint=False)
+    z = z0 + np.linspace(0, top - z0, rows + 1)
+    tt, zz = np.meshgrid(theta, z)
+    h = zz - z0
+    # The bell under the leaves: the shaft's radius, flaring to under the block's edge.
+    u = np.clip((h - collar) / (top - z0 - collar), 0, 1)
+    r = s.radius * 0.97 + (flare_top - s.radius * 0.97) * u**1.8
+    # The collar: two rings.
+    r = r + s.radius * (
+        0.1 * np.exp(-(((h - 0.025) / 0.014) ** 2)) + 0.06 * np.exp(-(((h - 0.056) / 0.008) ** 2))
+    )
+    relief = np.zeros_like(r)
+    groove = np.zeros_like(r)
+    tip = np.zeros_like(r)
+    leaves = 8
+    for tier, (lo, hi, offset) in enumerate(((0.0, 0.62, 0.0), (0.25, 1.0, 0.5))):
+        v = (u - lo) / (hi - lo)  # up the leaf: 0 at its foot, 1 at its tip
+        inside = (v > 0) & (v < 1)
+        # Angle from the leaf's midrib, as a fraction of its half-width.
+        a = ((tt / (2 * math.pi) * leaves - offset + 0.5) % 1) - 0.5
+        width = 0.46 * np.sin(np.pi * np.clip(v, 0, 1) ** 0.8) ** 0.6 + 0.04
+        width = width * (1 + 0.12 * np.sin(np.clip(v, 0, 1) * 5 * 2 * np.pi))  # lobed edges
+        w = np.clip(1 - (a / np.maximum(width, 1e-3)) ** 2, 0, 1)
+        swell = w**0.5 * np.sin(np.pi * np.clip(v, 0, 1)) ** 0.7
+        curl = np.clip((v - 0.7) / 0.3, 0, 1) ** 2 * w  # the tip turns out and over
+        amount = (0.2 if tier == 0 else 0.26) * s.radius
+        lifted = np.where(inside, swell * amount + curl * 1.3 * amount, 0)
+        relief = np.maximum(relief, lifted)
+        rib = np.exp(-((a / 0.035) ** 2)) * inside * np.clip(v * 2, 0, 1) * (1 - curl)
+        groove = np.maximum(groove, rib * (relief == lifted))
+        tip = np.maximum(tip, np.where(inside, curl, 0))
+    r = r + relief - 0.04 * s.radius * groove
+    pts = np.stack([r * np.cos(tt), r * np.sin(tt), zz], axis=-1)
+    start = len(b.v)
+    b.grid(pts, "capital")
+    hollow = np.clip(1 - relief / (0.2 * s.radius), 0, 1) * (u > 0.02)
+    b.shade(start, 1.0 - 0.28 * hollow - 0.25 * groove + 0.12 * tip, "capital")
