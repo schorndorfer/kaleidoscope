@@ -88,7 +88,7 @@ Only if one of these becomes true: near-photoreal light is the selling point, VR
 - **Scope creep**: the world is endlessly expandable. Each phase has an exit gate; add spaces only after the previous one is finished. Multiple worlds multiply this: no second world starts before Persia passes its Phase 1 exit gate.
 - **Borrowing from Narnia**: the in-between place is an idea we take, not scenery we copy. Keep the hub's look and the way passages work our own.
 - **Muqarnas complexity**: the spike worked and no fallback is needed (see decisions). What remains is generalising the cell plan to historical shapes for the iwan.
-- **Cultural care**: draw from real precedent with respect; keep a reference log (`docs/references.md`); consider review by someone with expertise in Persian architecture, and in Persian music, before anything public.
+- **Cultural care**: draw from real precedent with respect; keep a reference log (`docs/references.md`); consider review by someone with expertise in Persian architecture, and in Persian music, before the game is actively promoted.
 - **Assets and licensing**: procedural or self-made assets only; reference photos are for study, never shipped. The same for sound: synthesized or self-recorded by default; any real recording or performance needs a licence or a collaborating musician. Poetry: the original Persian texts are public domain; use public-domain translations or our own.
 - **Audio performance**: convolution reverb and many spatial sources cost CPU; budget audio alongside the frame budget.
 - **Web performance**: volumetric light and dense geometry are expensive; keep a frame budget from 1.3 onward.

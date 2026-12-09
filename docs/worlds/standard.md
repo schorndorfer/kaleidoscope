@@ -25,7 +25,7 @@ Then a **rubric** for what a machine can't check, scored by the critic.
 - Only public-domain or properly licensed sources are drawn on, and only procedural or self-made assets are shipped. Reference images are for study, never shipped.
 - No copyrighted design is reproduced, including a film's or later adaptation's look of a public-domain book.
 - **No invented "authentic" text**: no made-up script, inscriptions, scripture or poetry presented as real. Real texts are quoted from public-domain editions or our own translations, and named. Nothing is stated from memory where a source can be read.
-- A world drawn from a living culture gets an expert-review brief, like `docs/expert-review.md`, before anything is shared beyond the owner.
+- A world drawn from a living culture gets an expert-review brief, like `docs/expert-review.md`, before it is actively promoted.
 
 **I6. The game's rules.**
 - The only things carried are knowledge and instruments; never keys.

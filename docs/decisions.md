@@ -768,3 +768,4 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 - **Beads stays private.** Its Dolt database records every change's author email, so `refs/dolt/data` was not pushed here and `.beads/config.yaml` syncs to the private `persian-light` repository.
 - **The notebook and viewer are on GitHub Pages** (https://schorndorfer.github.io/kaleidoscope/), published by hand from Actions (`.github/workflows/pages.yml`).
 - **Acknowledged openly:** the README says the project is built with AI coding agents and invites corrections from people who know Persian architecture, music and poetry.
+- **Expert review waits for promotion.** The review (pl-pqa) was to come "before anything public". The owner's reading: that means before actively promoting the game; an open repository and site don't need it first.

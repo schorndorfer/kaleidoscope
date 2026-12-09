@@ -4,7 +4,7 @@ What each part of the world is drawn from, how sure we are, and where we departe
 
 **Confidence**, for each claim we build on:
 - **Sourced**: read in a source listed here.
-- **General**: widely stated, but not yet checked against a source we list. Check before anything public.
+- **General**: widely stated, but not yet checked against a source we list. Check before the game is actively promoted.
 - **Ours**: our design or estimate, not a historical claim.
 
 Reference photos are for study only and are never shipped (see the plan's licensing risk). Add an entry whenever a space, pattern or sound draws on a new precedent, and record departures as we make them.
@@ -83,4 +83,4 @@ Reference photos are for study only and are never shipped (see the plan's licens
 Sheikh Lotfollah and Darb-i Imam (Isfahan); Kashan merchant houses; Yazd windcatchers; Fin Garden (Kashan) for water in channels; the Vakil Mosque (Shiraz) for its columns.
 
 ## Review
-The questions for the reviewer are gathered in `docs/expert-review.md`. Before anything public, someone with expertise in Persian architecture (and in Persian music, once there is music) should review this log and the world against it (pl-pqa).
+The questions for the reviewer are gathered in `docs/expert-review.md`. Before the game is actively promoted, someone with expertise in Persian architecture (and in Persian music, once there is music) should review this log and the world against it (pl-pqa).

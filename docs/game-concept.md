@@ -150,4 +150,4 @@ Built 29 Nov 2026 (the default in `?space=first-playable`; `&buttons` keeps the 
 - How much must players read or hear Persian, and how is that made welcoming to people with no background? (Partly answered by the audience decision: layering, with hints in the notebook.)
 - How hard should the geometry be: recognise and choose, or actually construct? The contact angle is continuous, so "solved" needs a tolerance (the right tiling and an angle within a few degrees) or a choice among a few shown options.
 - Accessibility: colour-blind players and light puzzles; deaf players and sound puzzles (always give a visual counterpart).
-- Cultural review of inscriptions, poems and music before anything public (see Risks in the plan).
+- Cultural review of inscriptions, poems and music before the game is actively promoted (see Risks in the plan).
