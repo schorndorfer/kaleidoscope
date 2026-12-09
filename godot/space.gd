@@ -18,6 +18,11 @@ const CARPET_SHEEN := 0.2  # how much lighter a carpet is seen with its pile (pl
 
 # The sun, a uniform sky and a fixed, untoned exposure (2^exposure), added under `parent`.
 # Returns the sun, so it can be turned as the hour changes.
+# The open sky's material (day_sky.gdshader), shared by the water's mirrors (their
+# Environment copies share its Sky), turned by set_sun.
+static var sky_material: ShaderMaterial
+
+
 static func add_sky(parent: Node, toward_sun: Vector3, exposure: float = 0.0) -> DirectionalLight3D:
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = 5.0 / PI  # a 5 W/m² sun on a white surface, as Cycles' pixels read it
@@ -32,20 +37,14 @@ static func add_sky(parent: Node, toward_sun: Vector3, exposure: float = 0.0) ->
 	parent.add_child(sun)
 	point_sun(sun, toward_sun)
 	var env := Environment.new()
-	# A uniform sky (a Sky resource, not a flat background colour: with volumetric fog on, a
-	# flat colour came out squared, the sky far too dark).
-	var sky_material := ProceduralSkyMaterial.new()
-	# SKY_COLOR * 0.8 is the sky's radiance in linear light (as in the shader's sky term and
-	# Cycles' sky); a Color here is read as sRGB, so give it the sRGB encoding of that radiance
-	# (passing it as it was made the sky 0.44 as bright as Cycles').
-	var sky_color := (SKY_COLOR * 0.8).linear_to_srgb()
-	sky_material.sky_top_color = sky_color
-	sky_material.sky_horizon_color = sky_color
-	sky_material.ground_horizon_color = sky_color
-	sky_material.ground_bottom_color = sky_color
-	sky_material.sun_angle_max = 0.0  # no sun disc drawn
-	sky_material.sky_curve = 1.0
-	sky_material.ground_curve = 1.0
+	# The sky (a Sky resource, not a flat background colour: with volumetric fog on, a flat
+	# colour came out squared, the sky far too dark): day_sky.gdshader, whose zenith is the
+	# uniform sky the light model and Cycles use (SKY_COLOR * 0.8 * daylight, linear), brighter
+	# toward the horizon, with the sun's disc (pl-2rl.2). set_sun keeps it with the sun.
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = load("res://day_sky.gdshader")
+	sky_material.set_shader_parameter("sun_dir", toward_sun)
+	sky_material.set_shader_parameter("sky_radiance", sky_radiance(toward_sun))
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	env.background_mode = Environment.BG_SKY
@@ -420,6 +419,9 @@ static func set_sun(
 	for m in materials:
 		for k in params:
 			m.set_shader_parameter(k, params[k])
+	if sky_material:
+		sky_material.set_shader_parameter("sun_dir", toward_sun)
+		sky_material.set_shader_parameter("sky_radiance", params["sky_radiance"])
 
 
 # The open sky's radiance (the background's colour: a uniform sky), times daylight.
