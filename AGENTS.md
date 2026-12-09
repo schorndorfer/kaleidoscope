@@ -4,6 +4,7 @@ An explorable world of Persian-inspired architecture where light is the main cha
 
 - Plan: `docs/plan.md` (phases, milestones, exit gates, risks)
 - Decisions log: `docs/decisions.md`. Append an entry whenever we settle something non-trivial.
+- New worlds: `docs/worlds/process.md` (how one is made) and `docs/worlds/standard.md` (what it must meet). Unfinished worlds, sealed files and the beads data live in the private `kaleidoscope-studio` repository, never in this public one.
 - Performance budget: `docs/performance.md` (frame-time overlay with `?stats`; record each space's numbers).
 - Starting point: `prototypes/glass-hall/index.html`, a single-file Three.js (r128) prototype. Treat it as a reference implementation; don't build on it in place.
 

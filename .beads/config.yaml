@@ -73,4 +73,4 @@
 
 sync:
     # The private repo: beads records each change's author email, so it never syncs to the public one.
-    remote: "git+https://github.com/schorndorfer/persian-light.git"
+    remote: "git+https://github.com/schorndorfer/kaleidoscope-studio.git"

@@ -129,9 +129,44 @@ Each is an agent session with its own instructions; one person, or one agent at 
 | Keeper | Ledger, `taste.md`, the owner's checkpoint messages; proposes skills for `core/` | Everything; speaks to the owner |
 
 ## Running it
-- Briefs live in `docs/worlds/briefs/<world>.md`; each world's working files in `docs/worlds/<world>/`. Sealed files go in `docs/worlds/<world>/sealed/`, which the owner agrees not to open until after the walk. It's a promise, not a lock.
-- Work is tracked in beads, one epic per world. Each milestone is a branch, merged after its gates and critic pass. The owner merges, or delegates merging explicitly.
+- Briefs live in `docs/worlds/briefs/<world>.md`; each world's working files in `docs/worlds/<world>/`. Sealed files go in `docs/worlds/<world>/sealed/`, in the studio repository only (below), which the owner agrees not to open until after the walk. For him it's a promise, not a lock; for players, the private repository is the lock.
+- Work is tracked in beads, one epic per world. Titles and descriptions are spoiler-free, because the owner reads `bd ready`: the detail goes in the sealed files, and the issue points there. Each milestone is a branch off the world's own branch, merged into it after its gates and critic pass. The owner merges, or delegates merging explicitly.
 - Long runs happen in Claude Code sessions, started by hand or on a schedule. The keeper's checkpoint messages reach the owner wherever he reads them (Slack or email).
+
+## Two repositories
+One repository for the engine and every finished world, not one per world: `core/`, the worlds and the renderers still change together, a merge into `core/` must rebuild every world (G15), and the hub and viewers load all the worlds from one manifest. A second, private one is where unfinished worlds are made.
+
+| | `kaleidoscope` (public) | `kaleidoscope-studio` (private) |
+|---|---|---|
+| Holds | `core/`, the renderers, the hub, Persia, every finished world | A full copy of the public repository, plus unfinished worlds, their sealed files and the beads data |
+| Work done there | The engine and Persia | Each new world, on its branch `world/<world>` |
+
+- **Engine changes land in public first**, described generically, with nothing about the world that needed them. The studio takes them in often: `git fetch public`, then merge `public/main` into its `main` and into each world's branch.
+- **A new world stays in the studio until the owner has walked it.** Its code, tests, commit messages and branch names give it away as much as its ledger does.
+- **Releasing a world is one fresh commit, never a merge.** A merge would carry the branch's whole history, sealed files included. From the public checkout, with the world's branch up to date with public `main`:
+
+  ```sh
+  git fetch ../kaleidoscope-studio world/<world>
+  git merge --squash FETCH_HEAD
+  git rm -rf --ignore-unmatch 'docs/worlds/*/sealed/**'
+  git diff --cached --name-only | grep sealed    # must print nothing
+  ```
+
+  Then read the staged diff for spoilers, run the gates and commit. The sealed files stay in the studio for good: the owner has walked the world, but players haven't.
+- **The studio checkout can't push to public.** Set it up beside the public one:
+
+  ```sh
+  git clone -o public https://github.com/schorndorfer/kaleidoscope.git kaleidoscope-studio
+  cd kaleidoscope-studio
+  git remote set-url --push public DISABLED-release-from-the-public-checkout
+  git remote add origin https://github.com/schorndorfer/kaleidoscope-studio.git
+  git config remote.pushDefault origin
+  printf '../kaleidoscope/.beads' > .beads/redirect    # one beads database for both
+  ```
+
+  In the public checkout, add `docs/worlds/*/sealed/` to `.git/info/exclude`. It isn't in `.gitignore`, because the studio shares that file and does commit them.
+
+Revisit this if other people start building worlds, or once `core/` is steady enough to publish as a versioned package.
 
 ## Before trusting it with a world: a dry run
 The plan's scope rule (no second world before Persia passed Phase 1) is met, but Persia is far from finished, and a whole world built by an untested process would be expensive to throw away. The first test is therefore **a single room**, not a world. Take the Emerald City brief through stages 1–4 only:

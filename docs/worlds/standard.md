@@ -68,7 +68,7 @@ All must pass before a milestone merges. Commands are in `AGENTS.md`.
 | G8 | Audio ≤ 10 % of one core per space | `?audiocost` |
 | G9 | Light agrees: each reference view's sunlit patch, a wall and a vault measured untoned in Cycles, the web and Godot, within 1.5× of Cycles | `blender/reference_render.py --standard`, `?tonemap=none&noadapt` |
 | G10 | Every space has a moment it performs, proved in the core with the light test, as `tests/test_first_playable.py` proves the playable's hours | pytest |
-| G11 | Sources: every precedent in the reference log, every source's licence noted, no claim marked General in anything shared beyond the owner | review by the critic |
+| G11 | Sources: every precedent in the reference log, every source's licence noted, no claim marked General once the world is actively promoted | review by the critic |
 | G12 | The tour films render: a one-minute tour of the world in Godot, and the hero shots in Cycles | `godot/tours/<world>.json`, `blender/render_tour.py` |
 | G13 | Every space has a spec ladder (S0 site to S5 shapes, [`process.md`](process.md)), each level checked before the next was built | the spec file in the world's working folder |
 | G14 | Every defect the critic filed is closed by the judge, not by the builder | the defect's bead: closed with the judge's old and new frames |

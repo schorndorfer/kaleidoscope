@@ -769,3 +769,10 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 - **The notebook and viewer are on GitHub Pages** (https://schorndorfer.github.io/kaleidoscope/), published by hand from Actions (`.github/workflows/pages.yml`).
 - **Acknowledged openly:** the README says the project is built with AI coding agents and invites corrections from people who know Persian architecture, music and poetry.
 - **Expert review waits for promotion.** The review (pl-pqa) was to come "before anything public". The owner's reading: that means before actively promoting the game; an open repository and site don't need it first.
+
+## Two repositories: the public one and a studio
+9 Dec 2026, the owner's decision. One public repository for the engine and every finished world, rather than one per world, and a private one, **kaleidoscope-studio**, where unfinished worlds are made. Since 1 December, 17 of the 18 commits that touched `core/` also changed Persia, and 14 of those a renderer too, so separate repositories would turn most engine work into several coordinated changes.
+- **Why a studio at all:** the process seals a world's secrets until the owner has walked it, in a folder that would have been committed here, in public. The world's code and commit messages would give it away too.
+- **How worlds cross over:** as one squashed commit without the sealed files (`docs/worlds/process.md`, "Two repositories").
+- **Beads moved** from the private `persian-light` repository to the studio (`.beads/config.yaml`). The old repository keeps its copy as of that day, no longer updated, along with the original history.
+- **Next:** making the world-building apparatus explicit in the code, separate from Persia, before a second world starts. A survey found Persia built into the shared parts: Shiraz as the default sky in `core/`, `assets/persia/` paths and roof names in the renderers, and the sky's assets built by Persia's package.
