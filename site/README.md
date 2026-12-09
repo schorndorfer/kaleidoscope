@@ -40,7 +40,8 @@ One-time setup:
 - GitHub Pages from a **private** repository needs a paid plan, and the published site is **public** to anyone with the URL either way. Hold posts as `draft: true` until they're ready, and keep `docs/` (especially `docs/worlds/*/sealed/`) out of `site/`.
 - **Baked light** (optional): the bakes come from Blender, which CI doesn't run. To publish them, pack them and attach them to a release tagged `bakes`:
   ```sh
-  (cd web/public/assets && tar czf /tmp/bakes.tar.gz */bakes)
+  # On a Mac; without your user name or the Mac's own metadata in the archive
+  (cd web/public/assets && tar --no-mac-metadata --uid 0 --gid 0 --uname '' --gname '' -czf /tmp/bakes.tar.gz */bakes)
   gh release create bakes /tmp/bakes.tar.gz --title "Baked light" --notes "For the Pages build" \
     || gh release upload bakes /tmp/bakes.tar.gz --clobber
   ```
