@@ -15,9 +15,7 @@ extends Camera3D
 const ORBIT_SPEED := 0.005  # radians per pixel dragged
 const PAN_SPEED := 0.6  # the distance's share, per second
 const ZOOM_STEP := 1.12
-const ROOFS := ["dome-chamber", "dome-chamber_dome", "hammam-sarbineh-dome",
-	"hammam-vaults", "muqarnas-iwan", "muqarnas-iwan_vault"]
-const ROOF_GLASS := ["hammam-oculi", "hammam-sarbineh-oculus"]
+const Worlds := preload("res://worlds.gd")
 
 var center := Vector3.ZERO  # what the camera turns round, on the ground
 var yaw := 0.7  # round the centre; 0 looks toward -z
@@ -42,13 +40,15 @@ func setup(layout: Dictionary, scene: Node3D) -> void:
 	distance = span * 1.1
 	near = 0.5
 	fov = 50.0
+	roofs = Worlds.roofs(scene, layout, true)
+	var skylights := {}
+	for room in layout["rooms"]:
+		if room.has("skylight"):
+			skylights[String(room["skylight"]["id"]).validate_node_name()] = true
 	for m in scene.find_children("*", "MeshInstance3D", true, false):
-		var name := String(m.name)
-		if name in ROOF_GLASS:
+		if skylights.has(String(m.name)):
 			roof_glass.append(m)
-		elif name.ends_with("_ceiling") or name.begins_with("glass-hall-vaults") or name in ROOFS:
-			roofs.append(m)
-	print("PL aerial: %d roofs cut away, centre %s, span %.0f m" % [roofs.size(), center, span])
+	print("PL aerial: %d roofs and %d skylights cut away, centre %s, span %.0f m" % [roofs.size(), roof_glass.size(), center, span])
 	_place()
 
 

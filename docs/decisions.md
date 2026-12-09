@@ -796,6 +796,14 @@ The web viewer already had both, from three.js's `SkyMesh` (Preetham's analytic 
 
 ## The web viewer reads its world (pl-8xw.4)
 9 Dec 2026. The viewer takes its place, year, opening space, view, day and hour, and the folder of its baked light, from the manifest's world (`web/src/world.ts`), and names no world in its code (a test checks). Persia looks the same: the eight reference frames, the opening view and the first playable all match.
-- **The sky is compared as numbers.** The viewer ports the core's sun and moon by hand, and a frame doesn't show a moon a degree out, so `tests/test_web_sky.py` runs the viewer's own code and checks it against the core at Shiraz, Dunedin and Tromsø: they agree to six decimals.
+- **The sky is compared as numbers.** The viewer ports the core's sun and moon by hand, and a frame doesn't show a moon a degree out, so `tests/test_renderer_skies.py` runs the viewer's own code and checks it against the core at Shiraz, Dunedin and Tromsø: they agree to six decimals.
 - **Bakes for the published site** are now packed as `<world>/bakes/` (`site/README.md`), so one release can hold every world's.
 - **Left alone:** the page's title, "Persian Light". It names the project, not the world, so it goes with the package's name (pl-8xw.10). Saved photos are now named for the world.
+
+## Godot and Blender read their world (pl-8xw.5, pl-8xw.12)
+9 Dec 2026. Godot takes `--world` (the manifest's first by default) and finds the world's place, year, start and files through `godot/worlds.gd`. No script in `godot/` or `blender/` names a world's place, paths or roofs (a test checks).
+- **Godot opens where the world starts**, as the owner chose: Persia in the vestibule at 9:30 on 21 December, not the Glass Hall in June. The hub's gate leads there too. With the view, hour and day given, all the reference frames match, the aerial view among them.
+- **Roofs are data.** `space.gd` and `aerial.gd` each kept a list of Persian mesh names. Now a placed mesh says which of its pieces roof a room (`PlacedMesh.roof`), and whether the bird's-eye view takes them off (`cutaway`; the hammam stair's soffit stays, as its steps are in the same mesh). The layout exports them with the flat ceilings as `roofs`, by glTF node name, and the build fails if the space has no such node. Skylights come off by the ids the layout already had.
+- **Blender** takes the latitude of the layout's world from the manifest, or `--latitude`. Its sun is now one module, `blender/sunlight.py`, compared with the core's like the web's and Godot's.
+- **The hub** shows the sky over the world beyond its gate, still on a midsummer night. The Book is the hub's own.
+- **Unreal** (a spike) reads its latitude the same way; that script was not run.

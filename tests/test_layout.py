@@ -7,7 +7,16 @@ from shapely.geometry import Point, Polygon
 
 from persian_light.cli import build_assets
 from persian_light.core.bays import arch_rise
-from persian_light.core.layout import VAULT_LAP, WALK_MARGIN, Layout, Opening, Room, WallPlane
+from persian_light.core.frame import to_engine
+from persian_light.core.layout import (
+    VAULT_LAP,
+    WALK_MARGIN,
+    Layout,
+    Opening,
+    PlacedMesh,
+    Room,
+    WallPlane,
+)
 from persian_light.persia.glass_hall import glass_hall
 from persian_light.persia.muqarnas import MuqarnasSpec, build_mesh, opening_outline
 from persian_light.persia.windows import GLASS_HALL_PANEL
@@ -214,3 +223,19 @@ def test_layout_json_round_trips_through_the_manifest(tmp_path):
         "asset",
         "base",
     }
+
+
+def test_a_mesh_placed_twice_names_each_roof():
+    """As space_gltf names the nodes: "<asset>#2" for the second, counting every placement."""
+    layout = Layout(
+        "two",
+        "Two",
+        rooms=(),
+        objects=(
+            PlacedMesh("shell", (0.0, 0.0, 0.0)),
+            PlacedMesh("shell", (9.0, 0.0, 0.0), roof=("", "vault"), cutaway=False),
+        ),
+    )
+    expected = [{"node": "shell#2", "cutaway": False}, {"node": "shell#2/vault", "cutaway": False}]
+    assert layout.to_json()["roofs"] == expected
+    assert to_engine(layout).to_json()["roofs"] == expected

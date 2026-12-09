@@ -42,7 +42,8 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from reference_render import SKY_STRENGTH, load_space, sun_direction, to_blender  # noqa: E402
+from reference_render import SKY_STRENGTH, load_space, to_blender  # noqa: E402
+from sunlight import add_latitude, chosen_latitude, sun_direction  # noqa: E402
 
 # World directions (y up), in the order the viewer reads them.
 DIRECTIONS = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
@@ -111,17 +112,17 @@ def bake(obj, scene, passes: set[str], samples: int) -> np.ndarray:
     return colours.reshape(-1, 4, 4)[:, :, :3].mean(axis=1)  # the face's four corners
 
 
-def light(scene, hour: float, day: int, sun: float, sky: float) -> None:
+def light(scene, hour: float, day: int, latitude: float, sun: float, sky: float) -> None:
     """Turn the sun to ``hour`` on ``day`` at strength ``sun``, and the sky to ``sky``."""
     lamp = bpy.data.objects["sun"]
     lamp.rotation_euler = (
-        (-to_blender(sun_direction(hour, day))).to_track_quat("-Z", "Y").to_euler()
+        (-to_blender(sun_direction(hour, day, latitude))).to_track_quat("-Z", "Y").to_euler()
     )
     lamp.data.energy = sun
     scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = sky
 
 
-def moments(spec: str) -> list[tuple[int, float]]:
+def moments(spec: str, latitude: float) -> list[tuple[int, float]]:
     """``"172:8,355:9.5"`` → [(172, 8.0), (355, 9.5)]; ``"80,172,355@6-18/2"`` → those days at
     6, 8, … 18. Moments with the sun below about 3° are dropped (no sun to bounce)."""
     out = []
@@ -133,7 +134,7 @@ def moments(spec: str) -> list[tuple[int, float]]:
         out = [(int(d), h) for d in days.split(",") for h in hs]
     else:
         out = [(int(d), float(h)) for d, h in (m.split(":") for m in spec.split(","))]
-    return [(d, h) for d, h in out if sun_direction(h, d)[1] > 0.05]
+    return [(d, h) for d, h in out if sun_direction(h, d, latitude)[1] > 0.05]
 
 
 def packing(grids):
@@ -229,6 +230,7 @@ def main(argv: list[str]) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--glb", required=True)
     ap.add_argument("--layout", required=True)
+    add_latitude(ap)
     ap.add_argument("--rooms", default="", help="comma-separated; default every roofed room")
     ap.add_argument(
         "--moments",
@@ -247,8 +249,9 @@ def main(argv: list[str]) -> None:
     with open(args.layout) as f:
         layout = json.load(f)
     rooms = args.rooms.split(",") if args.rooms else roofed_rooms(layout)
-    todo = moments(args.moments)
-    scene = load_space(args.glb, todo[0][1], todo[0][0], args.sun)
+    latitude = chosen_latitude(args)
+    todo = moments(args.moments, latitude)
+    scene = load_space(args.glb, todo[0][1], todo[0][0], latitude, args.sun)
     grids = [probe_grid(layout, r, args.spacing) for r in rooms]
     size, offsets = packing(grids)
     count = sum(int(np.prod(s)) for _, s in grids)
@@ -283,7 +286,7 @@ def main(argv: list[str]) -> None:
         return name
 
     # The sky alone (no sun), once.
-    light(scene, 12, 80, 0.0, SKY_STRENGTH)
+    light(scene, 12, 80, latitude, 0.0, SKY_STRENGTH)
     sky = bake(obj, scene, {"DIRECT", "INDIRECT"}, args.samples)
     sky_file = write(sky, f"{stem}-sky.bin")
     print("PL baked sky, mean", sky.mean(axis=0).round(3).tolist())
@@ -292,14 +295,19 @@ def main(argv: list[str]) -> None:
     for day, hour in todo:
         # All light, then the sun's direct light alone: the rest, less the sky, is the sun's
         # bounce.
-        light(scene, hour, day, args.sun, SKY_STRENGTH)
+        light(scene, hour, day, latitude, args.sun, SKY_STRENGTH)
         everything = bake(obj, scene, {"DIRECT", "INDIRECT"}, args.samples)
-        light(scene, hour, day, args.sun, 0.0)
+        light(scene, hour, day, latitude, args.sun, 0.0)
         sun_direct = bake(obj, scene, {"DIRECT"}, max(args.samples // 4, 8))
         bounce = np.maximum(everything - sun_direct - sky, 0.0)
         name = write(bounce, f"{stem}-d{day:03d}-h{hour:05.2f}.bin")
         bakes.append(
-            {"day": day, "hour": hour, "toward_sun": list(sun_direction(hour, day)), "file": name}
+            {
+                "day": day,
+                "hour": hour,
+                "toward_sun": list(sun_direction(hour, day, latitude)),
+                "file": name,
+            }
         )
         print("PL baked", day, hour, "mean", bounce.mean(axis=0).round(3).tolist())
 

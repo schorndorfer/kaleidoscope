@@ -179,9 +179,9 @@ def nasir_al_mulk(
         rooms=(vestibule, *baths.rooms, court, iwan, hall, dome),
         objects=(
             *hall_layout.objects,
-            PlacedMesh(DOME_ASSET, (0.0, 0.0, 0.0)),
+            PlacedMesh(DOME_ASSET, (0.0, 0.0, 0.0), roof=("", "dome")),
             PlacedMesh(HOOD_ASSET, IWAN_AT, IWAN_TURN),
-            PlacedMesh(IWAN_ASSET, IWAN_AT, IWAN_TURN),
+            PlacedMesh(IWAN_ASSET, IWAN_AT, IWAN_TURN, roof=("", "vault")),
             *baths.objects,
         ),
         obstacles=(*_pishtaq_wings(), *hall_layout.obstacles),

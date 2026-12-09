@@ -26,14 +26,15 @@ import sys
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from reference_render import SKY_STRENGTH, load_space, sun_direction, to_blender  # noqa: E402
+from reference_render import SKY_STRENGTH, load_space, to_blender  # noqa: E402
+from sunlight import add_latitude, chosen_latitude, sun_direction  # noqa: E402
 
 WALK_SPEED = 1.6  # m/s, as godot/walker.gd
 
 
-def aim(sun_obj, hour: float, day: int, watts: float) -> None:
+def aim(sun_obj, hour: float, day: int, latitude: float, watts: float) -> None:
     """The sun toward ``hour`` on ``day``, dimmed near the horizon as the viewers dim it."""
-    toward = sun_direction(hour, day)
+    toward = sun_direction(hour, day, latitude)
     sun_obj.rotation_euler = (-to_blender(toward)).to_track_quat("-Z", "Y").to_euler()
     elev = math.degrees(math.asin(toward[1]))
     strength = min(1.0, max(0.0, elev / 8.0)) ** 2 * (3 - 2 * min(1.0, max(0.0, elev / 8.0)))
@@ -72,6 +73,7 @@ def main(argv: list[str]) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--glb", required=True)
     ap.add_argument("--layout", required=True)
+    add_latitude(ap)
     ap.add_argument("--tour", required=True)
     ap.add_argument("--shots", required=True, help="comma-separated indices into the tour")
     ap.add_argument("--out", required=True)
@@ -90,7 +92,8 @@ def main(argv: list[str]) -> None:
         shots = json.load(f)["shots"]
     views = {v["id"]: v for v in layout["views"]}
     first = shots[int(args.shots.split(",")[0])]
-    scene = load_space(args.glb, first["hour"], first["day"], args.sun)
+    latitude = chosen_latitude(args)
+    scene = load_space(args.glb, first["hour"], first["day"], latitude, args.sun)
     scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = SKY_STRENGTH
     if args.haze > 0:
         add_haze(scene, layout, args.haze)
@@ -147,6 +150,7 @@ def main(argv: list[str]) -> None:
                 sun_obj,
                 shot["hour"] + shot.get("hours", 0.0) * t / shot["seconds"],
                 shot["day"],
+                latitude,
                 args.sun,
             )
             scene.render.filepath = path

@@ -19,28 +19,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 
 import bpy
 from mathutils import Vector
 
-SHIRAZ_LATITUDE = 29.6
-
-
-def sun_direction(
-    hour: float, day: int, latitude: float = SHIRAZ_LATITUDE
-) -> tuple[float, float, float]:
-    """Unit vector toward the sun, world axes (y up, x east, z south: core/frame.py, pl-5xc)."""
-    deg = math.pi / 180
-    decl = -23.44 * deg * math.cos(2 * math.pi / 365 * (day + 10))
-    ha = 15 * deg * (hour - 12)
-    lat = latitude * deg
-    sin_elev = math.sin(lat) * math.sin(decl) + math.cos(lat) * math.cos(decl) * math.cos(ha)
-    elev = math.asin(sin_elev)
-    az = math.pi + math.atan2(
-        math.sin(ha), math.cos(ha) * math.sin(lat) - math.tan(decl) * math.cos(lat)
-    )
-    return (math.cos(elev) * math.sin(az), sin_elev, -math.cos(elev) * math.cos(az))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sunlight import add_latitude, chosen_latitude, sun_direction  # noqa: E402
 
 
 def to_blender(v) -> Vector:
@@ -72,7 +58,7 @@ def stained_glass() -> None:
 SKY_STRENGTH = 0.8
 
 
-def load_space(glb: str, hour: float, day: int, sun_strength: float):
+def load_space(glb: str, hour: float, day: int, latitude: float, sun_strength: float):
     """A fresh scene: the space glTF with stained glass, the sun at ``hour`` on ``day`` and
     a plain blue sky, rendered by Cycles on the GPU when there is one."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -81,7 +67,7 @@ def load_space(glb: str, hour: float, day: int, sun_strength: float):
     scene = bpy.context.scene
 
     # The sun: a distant light along −(toward the sun), the sun's own half-degree disc.
-    toward = to_blender(sun_direction(hour, day))
+    toward = to_blender(sun_direction(hour, day, latitude))
     lamp = bpy.data.lights.new("sun", "SUN")
     lamp.energy = sun_strength
     lamp.angle = math.radians(0.53)
@@ -115,6 +101,7 @@ def main(argv: list[str]) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--glb", required=True)
     ap.add_argument("--layout", required=True)
+    add_latitude(ap)
     ap.add_argument("--view", default="glass")
     ap.add_argument("--hour", type=float, default=9.5)
     ap.add_argument("--day", type=int, default=355)
@@ -137,7 +124,8 @@ def main(argv: list[str]) -> None:
     )
     args = ap.parse_args(argv)
 
-    scene = load_space(args.glb, args.hour, args.day, args.sun)
+    latitude = chosen_latitude(args)
+    scene = load_space(args.glb, args.hour, args.day, latitude, args.sun)
     if args.diffuse_only:
         for mat in bpy.data.materials:
             if mat.use_nodes and not mat.name.startswith("glass"):
@@ -171,7 +159,8 @@ def main(argv: list[str]) -> None:
         scene.view_settings.view_transform = "Standard"
     scene.render.filepath = args.out
     bpy.ops.render.render(write_still=True)
-    print("WROTE", args.out, "sun", tuple(round(c, 3) for c in sun_direction(args.hour, args.day)))
+    toward = sun_direction(args.hour, args.day, latitude)
+    print("WROTE", args.out, "sun", tuple(round(c, 3) for c in toward))
 
 
 if __name__ == "__main__":

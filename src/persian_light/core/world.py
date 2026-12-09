@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -92,3 +93,18 @@ class World:
             raise ValueError(f"{self.id}: no view {self.start.view!r} in {self.start.space}")
         if ("shade", self.shade) not in paths:
             raise ValueError(f"{self.id}: no shade {self.shade!r} for the hub's lamp")
+        for (kind, name), path in paths.items():
+            space = paths.get(("space", f"{name}-space"))
+            if kind != "layout" or space is None:
+                continue
+            nodes = _glb_nodes(folder / space)
+            for roof in json.loads((folder / path).read_text()).get("roofs", []):
+                if roof["node"] not in nodes:
+                    raise ValueError(f"{self.id}: no roof {roof['node']!r} in {name}-space")
+
+
+def _glb_nodes(path: Path) -> set[str]:
+    """The names of a binary glTF's nodes (its first chunk is the JSON)."""
+    with path.open("rb") as f:
+        (length,) = struct.unpack_from("<I", f.read(20), 12)
+        return {n.get("name", "") for n in json.loads(f.read(length))["nodes"]}

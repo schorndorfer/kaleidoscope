@@ -256,9 +256,10 @@ def hammam(entry_x: float, axis_z: float, door_to: str) -> Layout:
         name="Hammam",
         rooms=(stair, cold, passage, hall),
         objects=(
-            PlacedMesh(STAIR_ASSET, (0.0, 0.0, 0.0)),
-            PlacedMesh(COLD_DOME_ASSET, (0.0, LEVEL, 0.0)),
-            PlacedMesh(HAMMAM_VAULTS_ASSET, (0.0, LEVEL, 0.0)),
+            # Its soffit stays on from above: the steps are in the same mesh.
+            PlacedMesh(STAIR_ASSET, (0.0, 0.0, 0.0), roof=("",), cutaway=False),
+            PlacedMesh(COLD_DOME_ASSET, (0.0, LEVEL, 0.0), roof=("",)),
+            PlacedMesh(HAMMAM_VAULTS_ASSET, (0.0, LEVEL, 0.0), roof=("",)),
         ),
         pools=(cold_pool, pool, channel),
         sounds=(SoundSource("qanat-water", (cx, LEVEL + 0.3, hz1 - 0.3), "water"),),

@@ -1,4 +1,4 @@
-// Where the web viewer puts the sun and the moon, for tests/test_web_sky.py:
+// Where the web viewer puts the sun and the moon, for tests/test_renderer_skies.py:
 //   node tools/web_sky.mjs '[{"year": 1876, "day": 172, "hour": 9, "place": {...}}, ...]'
 // Runs the viewer's own sun.ts and moon.ts (through Vite, which reads the TypeScript) and
 // prints a JSON list of {sun, moon}, unit vectors in the renderers' axes.

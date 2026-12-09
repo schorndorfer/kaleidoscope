@@ -4,7 +4,7 @@
 # (still images) and world.gd (the walkable scene); load it with preload("res://space.gd").
 extends RefCounted
 
-const SHIRAZ_LATITUDE := 29.6
+const Worlds := preload("res://worlds.gd")
 const SKY_COLOR := Color(0.45, 0.62, 1.0)
 # The light-shaft haze's density (per metre) when set (>= 0): render.gd's --fog, so stills can
 # be compared with Cycles, which renders without haze. Below 0: the shader's own (0.03).
@@ -110,15 +110,14 @@ static func load_space(path: String) -> Node3D:
 
 # Give every opaque surface the space shader (space.gdshader), with the glass it's lit
 # through: the layout's windows and skylights as flat panes, and the dome's drum; and the
-# probes baked as `bake` (a manifest in persia/bakes/), if given. Returns the materials and
+# probes baked as `bake` (a manifest in the world's bakes/), if given. Returns the materials and
 # the bakes ({materials, bakes}), for set_sun.
 static func light_through_glass(
-	scene: Node3D, layout: Dictionary, toward_sun: Vector3, assets_dir: String, bake: String = ""
+	scene: Node3D, layout: Dictionary, toward_sun: Vector3, assets_dir: String, world_id: String, bake: String = ""
 ) -> Dictionary:
-	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets_dir + "manifest.json"))
 	var paths := {}
 	var recesses := {}  # wall textures whose arches are set back, by asset id (pl-psu.20)
-	for a in manifest["assets"]:
+	for a in Worlds.entries(assets_dir, world_id):
 		paths[a["id"]] = assets_dir + a["path"]
 		if a.has("recess"):
 			recesses[a["id"]] = a["recess"].merged({"period": a["params"]["period"]})
@@ -158,7 +157,7 @@ static func light_through_glass(
 	print("PL panes ", panes.size(), " drum ", params.get("has_drum", false))
 	var bakes := {}
 	if bake != "":
-		bakes = load_bakes(assets_dir + "persia/bakes/" + bake, layout)
+		bakes = load_bakes(assets_dir + world_id + "/bakes/" + bake, layout)
 		params.merge(bakes["params"])
 		params.merge(probe_weights(bakes, toward_sun))
 	var materials: Array[ShaderMaterial] = []
@@ -205,7 +204,7 @@ static func light_through_glass(
 			if mat.resource_name == "water":
 				sm.set_shader_parameter("roughness", WATER_ROUGHNESS)
 				sm.set_shader_parameter("is_water", true)
-				_set_pool(sm, m, layout, assets_dir)
+				_set_pool(sm, m, layout, paths.get("pool-tiles", ""))
 			elif polished.has(String(m.name)) or polished.has(String(m.get_parent().name)):
 				sm.set_shader_parameter("roughness", POLISHED_ROUGHNESS)
 			elif mat.albedo_texture and absf(mat.roughness - 0.6) < 0.01:
@@ -239,7 +238,7 @@ static func light_through_glass(
 		scene.add_child(fog)
 		materials.append(fm)
 	_add_wall_bands(scene, layout)
-	_thicken_roofs(scene)
+	_thicken_roofs(scene, layout)
 	return {"materials": materials, "bakes": bakes}
 
 
@@ -258,13 +257,8 @@ const WALL_BAND := 1.0  # metres behind the wall, and above its top
 # through the eyes in the vaults by its height × tan of the sun's zenith angle: at 2.5 cm the
 # hot hall's floor keeps 95% of its sun at 9:00 in June (5 cm kept 91%), and the lines go.
 const ROOF_TWIN := 0.025
-const ROOFS := ["dome-chamber", "dome-chamber_dome", "hammam-stair", "hammam-sarbineh-dome",
-	"hammam-vaults", "muqarnas-iwan", "muqarnas-iwan_vault"]
-static func _thicken_roofs(scene: Node3D) -> void:
-	for m in scene.find_children("*", "MeshInstance3D", true, false):
-		var name := String(m.name)
-		if not (name.ends_with("_ceiling") or name.begins_with("glass-hall-vaults") or name in ROOFS):
-			continue
+static func _thicken_roofs(scene: Node3D, layout: Dictionary) -> void:
+	for m in Worlds.roofs(scene, layout):
 		var twin := MeshInstance3D.new()
 		twin.mesh = m.mesh
 		twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -440,11 +434,11 @@ static func _texture(path: String) -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 
-static func sun_direction(hour: float, day: int) -> Vector3:
+static func sun_direction(hour: float, day: int, latitude: float) -> Vector3:
 	var deg := PI / 180.0
 	var decl := -23.44 * deg * cos(2.0 * PI / 365.0 * (day + 10))
 	var ha := 15.0 * deg * (hour - 12.0)
-	var lat := SHIRAZ_LATITUDE * deg
+	var lat := latitude * deg
 	var sin_elev := sin(lat) * sin(decl) + cos(lat) * cos(decl) * cos(ha)
 	var elev := asin(sin_elev)
 	var az := PI + atan2(sin(ha), cos(ha) * sin(lat) - tan(decl) * cos(lat))
@@ -454,7 +448,7 @@ static func sun_direction(hour: float, day: int) -> Vector3:
 
 # The pool under a water surface (pl-s92.5): its bounds, floor and tiles, for the shader to see
 # into it. The pool is the layout's whose water holds the surface's middle.
-static func _set_pool(sm: ShaderMaterial, m: MeshInstance3D, layout: Dictionary, assets_dir: String) -> void:
+static func _set_pool(sm: ShaderMaterial, m: MeshInstance3D, layout: Dictionary, tiles: String) -> void:
 	# Before the scene is in the tree there's no global_transform: compose it from the parents.
 	var xf := m.transform
 	var n := m.get_parent()
@@ -473,5 +467,6 @@ static func _set_pool(sm: ShaderMaterial, m: MeshInstance3D, layout: Dictionary,
 		sm.set_shader_parameter("has_pool", true)
 		sm.set_shader_parameter("pool_box", Vector4(x - w, z - l, x + w, z + l))
 		sm.set_shader_parameter("pool_floor", surface - float(p.get("depth", 0.6)))
-		sm.set_shader_parameter("pool_tiles", _texture(assets_dir + "persia/courtyard/pool-tiles.png"))
+		if tiles != "":
+			sm.set_shader_parameter("pool_tiles", _texture(tiles))
 		return

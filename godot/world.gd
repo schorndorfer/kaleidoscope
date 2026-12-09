@@ -1,13 +1,16 @@
 # The walkable scene (milestone 2.2): a core-exported space lit through its stained glass and
 # by its baked probes, walked in first person. Options after `--`:
 #
-#   Godot --path godot -- [--space nasir-al-mulk] [--view glass] [--hour 9] [--day 172] [--year 1876]
-#       [--bake nasir-al-mulk] [--exposure 0]
+#   Godot --path godot -- [--world <id>] [--space <layout>] [--view <id>] [--hour 9] [--day 172]
+#       [--year 1876] [--bake <name>] [--exposure 0]
+#
+# The world is the first in the manifest unless asked for, and opens where and when it says it
+# starts (core/world.py Start); its place and year set the sun and moon.
 #
 # The day: [ and ] move the hour (15 minutes a press; hold to sweep), , and . the date (a
 # day a press, Shift for a week), P plays the day. The sun, the glass and the baked light
 # follow (Space.set_sun); the hour runs on through the night, under the moon of --year
-# (1876 by default: moon.gd). V rises to a bird's-eye view of the whole complex with its roofs
+# (the world's own by default). V rises to a bird's-eye view of the whole complex with its roofs
 # cut away (aerial.gd), and back down to where you were walking; --view aerial starts there.
 #
 # The drafting table in the Glass Hall (drafting.gd): E near it opens it, to draw star patterns
@@ -36,6 +39,7 @@ const Sound = preload("res://sound.gd")
 const Aerial = preload("res://aerial.gd")
 const Drafting = preload("res://drafting.gd")
 const Moon = preload("res://moon.gd")
+const Worlds = preload("res://worlds.gd")
 
 const HOURS_PER_SECOND := 1.0  # holding [ or ]
 const DAYS_PER_SECOND := 10.0  # holding , or .
@@ -52,8 +56,9 @@ var film: SubViewport  # --film_size: the frames drawn offscreen at the film's s
 var film_camera: Camera3D
 var drafting: Node3D  # the drafting table in the Glass Hall (E near it)
 var frames := 0
-var hour := 9.0
-var day := 172.0
+var world := {}  # the manifest's: its place, year and start
+var hour := 12.0
+var day := 1.0
 var playing := false
 var played := 0.0  # seconds of --play so far
 var sun: DirectionalLight3D
@@ -73,7 +78,7 @@ var zones := []  # each room's box on the ground and its daylight factor: [x0, x
 var adapt := false
 var eye := 1.0  # the eyes' exposure, before 2^--exposure
 var clouds: Node  # the cloud field's driver (clouds.gd, pl-2rl.1)
-var year := 1876  # --year: the moon's (pl-2rl.3); the sun's clock has none
+var year := 0  # the world's, or --year: the moon's (pl-2rl.3); the sun's clock has none
 var moon_light: DirectionalLight3D
 var moon_phase := ""  # for the caption
 # The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
@@ -87,16 +92,28 @@ func _ready() -> void:
 		if argv[i].begins_with("--"):
 			var has_value := i + 1 < argv.size() and not argv[i + 1].begins_with("--")
 			args[argv[i].substr(2)] = argv[i + 1] if has_value else "1"
-	var assets := ProjectSettings.globalize_path("res://").path_join("../web/public/assets").simplify_path() + "/"
-	var space: String = args.get("space", "nasir-al-mulk")
-	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + "persia/layouts/%s.json" % space))
-	hour = float(args.get("hour", "9"))
-	day = float(args.get("day", "172"))
-	var toward_sun := Space.sun_direction(hour, int(day))
+	var assets := Worlds.assets_dir()
+	# The world asked for, or the one the hub's gate leads to, or the first.
+	world = Worlds.find(assets, args.get("world", Engine.get_meta("world", "")))
+	if world.is_empty():
+		_give_up()
+		return
+	var id: String = world["id"]
+	var space: String = args.get("space", world["start"]["space"])
+	var layout_path := Worlds.path(assets, id, "layout", space)
+	var space_path := Worlds.path(assets, id, "space", space + "-space")
+	if layout_path == "" or space_path == "":
+		push_error("no space \"%s\" in %s" % [space, id])
+		_give_up()
+		return
+	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(layout_path))
+	hour = float(args.get("hour", world["start"]["hour"]))
+	day = float(args.get("day", world["start"]["day"]))
+	var toward_sun := _toward_sun()
 
-	var scene := Space.load_space(assets + "persia/spaces/%s.glb" % space)
-	var bake: String = args.get("bake", space if FileAccess.file_exists(assets + "persia/bakes/%s.json" % space) else "")
-	lit = Space.light_through_glass(scene, layout, toward_sun, assets, bake)
+	var scene := Space.load_space(space_path)
+	var bake: String = args.get("bake", space if FileAccess.file_exists(assets + "%s/bakes/%s.json" % [id, space]) else "")
+	lit = Space.light_through_glass(scene, layout, toward_sun, assets, id, bake)
 	add_child(scene)
 	sun = Space.add_sky(self, toward_sun, float(args.get("exposure", "0")))
 	for child in get_children():
@@ -107,8 +124,8 @@ func _ready() -> void:
 	clouds = (load("res://clouds.gd") as GDScript).new()
 	add_child(clouds)
 	clouds.build(assets, float(args.get("clouds", "-1")))
-	# The moon (pl-2rl.3): --year, 1876 by default (the mosque begun; a major lunar standstill).
-	year = int(args.get("year", str(Moon.DEFAULT_YEAR)))
+	# The moon (pl-2rl.3): --year, or the world's.
+	year = int(args.get("year", world["year"]))
 	Moon.build(assets, Space.sky_material)
 	moon_light = Moon.add_light(self)
 	zones = daylight_zones(layout)
@@ -135,8 +152,9 @@ func _ready() -> void:
 	walker.setup(layout)
 	for v in layout["views"]:
 		views[v["id"]] = v
-	# The view to start at: asked for, or the one the hub's gate leads to.
-	var start: String = args.get("view", Engine.get_meta("start_view", "glass"))
+	# The view to start at: asked for, or where the world starts, or (in another of its spaces)
+	# the first.
+	var start: String = args.get("view", world["start"]["view"] if space == world["start"]["space"] else "")
 	var view: Dictionary = views.get(start, layout["views"][0])
 	# Or any camera: --eye x,y,z --target x,y,z (metres), for close-up checks.
 	if args.has("eye") and args.has("target"):
@@ -149,7 +167,7 @@ func _ready() -> void:
 	aerial.roof_shadows = args.has("roof_shadows")
 	drafting = Drafting.new()
 	add_child(drafting)
-	if drafting.build(layout, assets, lit, scene, walker):
+	if drafting.build(layout, assets, id, lit, scene, walker):
 		if args.has("drafting"):  # --drafting tiling[,angle[,palette]]: open at the table
 			var parts: PackedStringArray = String(args["drafting"]).split(",")
 			var tiling: String = parts[0] if parts[0] != "1" else "4.8.8"
@@ -174,7 +192,7 @@ func _ready() -> void:
 	# Sound: on for play; --mute (and recordings, shots) start it off. M toggles it.
 	sound = Sound.new()
 	add_child(sound)
-	sound.setup(layout, assets, args.has("mute") or args.has("shot") or args.has("frames_dir"))
+	sound.setup(layout, assets, id, args.has("mute") or args.has("shot") or args.has("frames_dir"))
 	# --film_size WxH (with --frames_dir): frames drawn offscreen at that size (4K, say),
 	# beyond what a window on this screen can be; the same world, its camera following the
 	# shot's; supersampled as --quality high asks.
@@ -204,6 +222,16 @@ func _ready() -> void:
 	if args.has("tour"):
 		tour = JSON.parse_string(FileAccess.get_file_as_string(args["tour"]))["shots"]
 		_start_shot(0)
+
+
+func _toward_sun() -> Vector3:
+	return Space.sun_direction(hour, int(day), float(world["place"]["latitude"]))
+
+
+# Nothing to show: quit, without running a scene that was never built.
+func _give_up() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
+	get_tree().quit(1)
 
 
 func _throw() -> void:
@@ -299,7 +327,7 @@ func _process(delta: float) -> void:
 func _update_clouds(delta: float) -> void:
 	var cam := film_camera if film else get_viewport().get_camera_3d()
 	var at := cam.global_position if cam else Vector3.ZERO
-	var share: float = clouds.update(day, hour, delta, Space.sun_direction(hour, int(day)), at)
+	var share: float = clouds.update(day, hour, delta, _toward_sun(), at)
 	sun.light_volumetric_fog_energy = share
 
 
@@ -308,9 +336,9 @@ func _update_sun() -> void:
 	if key == shown:
 		return
 	shown = key
-	var toward_sun := Space.sun_direction(hour, int(day))
+	var toward_sun := _toward_sun()
 	Space.set_sun(sun, lit["materials"], lit["bakes"], toward_sun)
-	var mo := Moon.show(moon_light, Space.sky_material, lit["materials"], lit["bakes"], year, day, hour, toward_sun, Space.SHIRAZ_LATITUDE)
+	var mo := Moon.show(moon_light, Space.sky_material, lit["materials"], lit["bakes"], year, day, hour, toward_sun, world["place"])
 	moon_phase = Moon.phase_name(mo)
 	if args.has("check_moon"):
 		var d: Vector3 = mo["dir"]

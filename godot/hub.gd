@@ -8,7 +8,8 @@
 #
 # Click and drag to look round; Q and E turn the shade. The far wall carries the pattern's lead
 # lines as an inlay: turn the shade until its thrown lines fall on them and the mosaic
-# completes; the wall opens, and the way leads into Persia (main.tscn, the Glass Hall).
+# completes; the wall opens, and the way leads into the world whose shade it is (main.tscn), where
+# that world starts. --world <id> picks it; the first in the manifest otherwise.
 extends Node3D
 
 const LAMP := Vector3(0.0, 0.95, 0.0)
@@ -36,6 +37,11 @@ var english: PanelContainer  # Bell's English for the open spread, toggled with 
 var english_columns: VBoxContainer
 const LECTERN := Vector3(1.35, 0.0, -0.85)
 const Stars := preload("res://stars.gd")
+const Worlds := preload("res://worlds.gd")
+# The sky's clock when the hub opens: a midsummer night, until a world can send the player back
+# at its own day and hour (pl-gdo.1).
+const NIGHT := {"day": 172.0, "hour": 22.0}
+var beyond := {}  # the world the gate leads to, whose sky stands overhead
 # The night (pl-gdo.4): the sky's radiance as it fills the open room (lamp_light.gdshaderinc's
 # night_fill), cool against the lamp's warmth. --starlight scales it and the sky together.
 const SKY_FILL := Color(0.08, 0.104, 0.18)
@@ -49,8 +55,13 @@ func _ready() -> void:
 			var has_value := i + 1 < argv.size() and not argv[i + 1].begins_with("--")
 			args[argv[i].substr(2)] = argv[i + 1] if has_value else "1"
 	turn = deg_to_rad(float(args.get("turn", "0")))
-	var assets := ProjectSettings.globalize_path("res://").path_join("../web/public/assets").simplify_path() + "/"
-	var image := Image.load_from_file(assets + "persia/glass/shade-8fold-isfahan.png")
+	var assets := Worlds.assets_dir()
+	beyond = Worlds.find(assets, args.get("world", ""))
+	if beyond.is_empty():
+		process_mode = Node.PROCESS_MODE_DISABLED
+		get_tree().quit(1)
+		return
+	var image := Image.load_from_file(Worlds.path(assets, beyond["id"], "shade", beyond["shade"]))
 	image.generate_mipmaps()
 	var glass := ImageTexture.create_from_image(image)
 
@@ -150,7 +161,10 @@ func _ready() -> void:
 		"lamp_position": LAMP, "shade_radius": SHADE_RADIUS, "shade_height": SHADE_HEIGHT,
 		"shade_glass": glass, "shade_turn": turn,
 	}
-	await book.build(assets, lamp_params)
+	# The Book is the hub's own, whichever world its pages were built with.
+	for a in Worlds.manifest(assets)["assets"]:
+		if a["kind"] == "book-layout":
+			await book.build(assets + String(a["path"]).get_base_dir() + "/", lamp_params)
 	materials.append_array(book.materials)
 	if args.has("book_spread"):
 		book.spread = int(args["book_spread"])
@@ -169,12 +183,12 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = pow(2.0, float(args.get("exposure", "0")))
 	env.glow_enabled = true
-	# Overhead, the real sky over the world last visited, at its day and hour (pl-gdo): the hub
+	# Overhead, the real sky over the world beyond the gate (pl-gdo): the hub
 	# is always night, so its stars are the ones above that world now, sun or no sun.
 	sky = Stars.new()
-	sky.latitude = float(Stars.last_world["latitude"])
-	sky.day = float(args.get("day", str(Stars.last_world["day"])))
-	sky.hour = float(args.get("hour", str(Stars.last_world["hour"])))
+	sky.latitude = float(beyond["place"]["latitude"])
+	sky.day = float(args.get("day", NIGHT["day"]))
+	sky.hour = float(args.get("hour", NIGHT["hour"]))
 	sky.speed = float(args.get("sky_speed", "1"))
 	add_child(sky)
 	env.background_mode = Environment.BG_SKY
@@ -266,14 +280,15 @@ func _process(delta: float) -> void:
 		turn = GATE_TURN
 		_set_turn()
 		opening = 0.001
-		hint.text = ""
+		if hint:  # still null while the Book is drawn (--turn can start at the gate)
+			hint.text = ""
 		print("PL the mosaic completes")
 	if opening > 0.0:
 		opening += delta
 		gate_material.set_shader_parameter("gate_open", clampf(opening / OPEN_SECONDS, 0.0, 1.0))
-		# (--shot stays to photograph the hub, unless --through asks to follow into Persia.)
+		# (--shot stays to photograph the hub, unless --through asks to follow.)
 		if opening > OPEN_SECONDS + 0.5 and (not args.has("shot") or args.has("through")):
-			Engine.set_meta("start_view", "glass")  # through into Persia, the Glass Hall
+			Engine.set_meta("world", beyond["id"])
 			get_tree().change_scene_to_file("res://main.tscn")
 	if args.has("shot") and not args.has("through") and frames == int(args.get("frames", "60")):
 		await RenderingServer.frame_post_draw

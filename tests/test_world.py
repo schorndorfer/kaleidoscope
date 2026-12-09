@@ -4,6 +4,7 @@ import json
 from dataclasses import replace
 
 import pytest
+import trimesh
 
 from persian_light import cli
 from persian_light.core.world import Place, Start, World
@@ -72,6 +73,28 @@ def test_a_worlds_assets_go_in_its_own_folder(tmp_path, monkeypatch):
 def test_a_world_naming_something_it_did_not_build_fails(tmp_path, monkeypatch, change, message):
     with pytest.raises(ValueError, match=f"test-hut: {message}"):
         build(replace(HUT, **change), tmp_path, monkeypatch)
+
+
+def test_a_roof_the_space_does_not_have_fails(tmp_path, monkeypatch):
+    """A misspelt roof would otherwise just never come off."""
+
+    def build_roofed(nodes):
+        def write(out_dir):
+            entries = build_hut(out_dir)
+            roofs = [{"node": "hut/ceiling", "cutaway": True}]
+            hut = {"id": "hut", "views": [{"id": "door"}], "roofs": roofs}
+            (out_dir / "hut.json").write_text(json.dumps(hut))
+            scene = trimesh.Scene()
+            for name in nodes:
+                scene.add_geometry(trimesh.creation.box(), node_name=name, geom_name=name)
+            (out_dir / "hut.glb").write_bytes(scene.export(file_type="glb"))
+            return [*entries, {"id": "hut-space", "kind": "space", "path": "hut.glb"}]
+
+        return write
+
+    build(replace(HUT, build=build_roofed(["hut/ceiling"])), tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="test-hut: no roof 'hut/ceiling' in hut-space"):
+        build(replace(HUT, build=build_roofed(["hut/floor"])), tmp_path, monkeypatch)
 
 
 def test_two_worlds_cannot_share_an_id(tmp_path, monkeypatch):

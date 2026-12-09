@@ -1,5 +1,5 @@
 # The real night sky (pl-gdo.3): the Bright Star Catalogue (Hoffleit & Warren 1991, built by
-# core/stars.py into sky/stars.bin) over the world last visited, at its day and solar hour, and
+# core/stars.py into sky/stars.bin) over the world beyond the hub's gate, at a day and solar hour, and
 # the Milky Way along the galactic plane (night_sky.gdshader). The sky turns with sidereal time
 # taken from the project's own sun, as core/stars.py does, so a star where the sun is stands
 # exactly where the sun does (tests/test_stars.py checks the core; --check_sky checks this).
@@ -11,13 +11,9 @@ extends Node3D
 const RADIUS := 800.0  # within the camera's far plane, beyond anything in a room
 const OBLIQUITY := 23.44
 
-# The world the player last came from, whose sky the hub shows (pl-gdo.1): its latitude, day
-# of the year and solar hour. Persia, over Shiraz, until a world can send the player back.
-static var last_world := {"name": "Persia", "latitude": 29.6, "day": 172.0, "hour": 22.0}
-
 var day := 172.0
 var hour := 22.0
-var latitude := 29.6
+var latitude := 0.0  # the world's, set before build()
 var speed := 1.0  # sky seconds per real second
 var star_material: ShaderMaterial
 var sky_material: ShaderMaterial

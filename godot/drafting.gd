@@ -16,6 +16,7 @@
 # the windows.
 extends Node3D
 
+const Worlds := preload("res://worlds.gd")
 const REACH := 1.7  # metres: near enough to the table to draw at it
 const DRAW_SECONDS := 9.0
 const PENCIL := Color("#f6edd5")
@@ -76,12 +77,11 @@ var skipping := false  # a tour fast-forwarding to its first frame: keep time, d
 
 
 ## Set up from the layout and the assets; `lit` is space.gd's light_through_glass result.
-func build(layout: Dictionary, assets: String, lit: Dictionary, scene: Node3D, walker_node: Node) -> bool:
+func build(layout: Dictionary, assets: String, world_id: String, lit: Dictionary, scene: Node3D, walker_node: Node) -> bool:
 	walker = walker_node
 	_materials = lit["materials"]
-	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + "manifest.json"))
 	var by_id := {}
-	for a in manifest["assets"]:
+	for a in Worlds.entries(assets, world_id):
 		by_id[a["id"]] = a
 	_assets_by_id = by_id
 	_assets_dir = assets

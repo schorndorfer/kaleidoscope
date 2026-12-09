@@ -199,3 +199,23 @@ def test_you_can_walk_under_the_iwan_but_not_through_its_pishtaq(complex_):
     assert walkable.contains(under_hood)
     wing = Point(COURT_X1 - 0.25, IWAN.half + IWAN.frame / 2)
     assert not walkable.contains(wing)
+
+
+def test_the_layout_names_its_roofs():
+    """Renderers take these nodes off for the bird's-eye view, and seal their edges from the sun
+    (pl-8xw.5). The stair's soffit stays on from above: its steps are in the same mesh."""
+    roofs = {r["node"]: r["cutaway"] for r in nasir_al_mulk(("g",), ()).to_json()["roofs"]}
+    assert roofs == {
+        "vestibule/ceiling": True,
+        "dalan/ceiling": True,
+        "glass-hall-vaults/vault": True,
+        "glass-hall-vaults/arch": True,
+        "glass-hall-vaults/soffit": True,
+        "dome-chamber": True,
+        "dome-chamber/dome": True,
+        "muqarnas-iwan": True,
+        "muqarnas-iwan/vault": True,
+        "hammam-sarbineh-dome": True,
+        "hammam-vaults": True,
+        "hammam-stair": False,
+    }

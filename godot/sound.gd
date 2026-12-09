@@ -17,6 +17,7 @@
 # run time. M switches the sound off and on.
 extends Node
 
+const Worlds := preload("res://worlds.gd")
 const KIND := {  # gain, reference distance (m), and share sent to the reverb, as the web's
 	"voice": {"gain": 0.9, "ref": 2.0, "wet": 0.5 / 0.9},
 	"fountain": {"gain": 0.7, "ref": 3.0, "wet": 0.15},
@@ -59,15 +60,14 @@ var heard_room := ""
 
 # Build the sources and footsteps for `layout`, its assets read from `assets` (the folder
 # holding manifest.json). Plays at once unless `muted`.
-func setup(space_layout: Dictionary, assets: String, muted: bool = false) -> void:
+func setup(space_layout: Dictionary, assets: String, world_id: String, muted: bool = false) -> void:
 	layout = space_layout
 	rng.seed = 4242
 	_room_bus()
 	reverb_goal = _reverb_for(layout.get("acoustics", {}))
 	_set_reverb(reverb_goal)
 	var loops := {}
-	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + "manifest.json"))
-	for a in manifest["assets"]:
+	for a in Worlds.entries(assets, world_id):
 		if a.get("kind", "") != "sound":
 			continue
 		var id: String = a["id"].trim_prefix("sound-")

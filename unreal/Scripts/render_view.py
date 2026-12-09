@@ -16,8 +16,6 @@ import os
 
 import unreal
 
-SHIRAZ_LATITUDE = 29.6
-
 
 def AXES(x, y, z):
     """glTF / world axes (metres, y up, x east, z south: core/frame.py, pl-5xc) → Unreal (cm,
@@ -27,7 +25,15 @@ def AXES(x, y, z):
     return unreal.Vector(x * 100, z * 100, y * 100)
 
 
-def sun_direction(hour, day, latitude=SHIRAZ_LATITUDE):
+def latitude_of(layout):
+    """The latitude of the world whose built layout this is (as blender/sunlight.py)."""
+    world = os.path.dirname(os.path.dirname(os.path.abspath(layout)))
+    with open(os.path.join(os.path.dirname(world), "manifest.json")) as f:
+        worlds = json.load(f)["worlds"]
+    return next(w for w in worlds if w["id"] == os.path.basename(world))["place"]["latitude"]
+
+
+def sun_direction(hour, day, latitude):
     deg = math.pi / 180
     decl = -23.44 * deg * math.cos(2 * math.pi / 365 * (day + 10))
     ha = 15 * deg * (hour - 12)
@@ -86,7 +92,7 @@ def setup_scene():
         actor.set_actor_label("PL_" + cls.__name__)
         return actor
 
-    toward = sun_direction(hour, day)
+    toward = sun_direction(hour, day, latitude_of(os.environ["PL_LAYOUT"]))
     sun = spawn(unreal.DirectionalLight)
     origin = to_unreal((0, 0, 0))
     forward = to_unreal((-toward[0], -toward[1], -toward[2])) - origin

@@ -1,15 +1,13 @@
 # The moon over the courts (pl-2rl.3), as core/moon.py computes it: Paul Schlyter's method
 # (https://stjarnhimlen.se/comp/ppcomp.html: mean elements, Kepler's equation, the twelve
-# longitude, five latitude and two distance perturbations, parallax, phase), for a year (1876
-# by default: the mosque begun, a major lunar standstill), a day of the year and a local solar
-# hour at Shiraz. Placed among the stars by their own sidereal clock (stars.gd), from the
-# project's sun. --check_moon in world.gd prints it to compare with the core.
+# longitude, five latitude and two distance perturbations, parallax, phase), for a year (the
+# world's, or --year), a day of the year and a local solar hour at the world's place. Placed among the stars by their own sidereal clock (stars.gd), from the
+# project's sun. --check_moon in world.gd prints it; tests/test_renderer_skies.py compares it with
+# the core.
 extends RefCounted
 
 const Stars := preload("res://stars.gd")
 const Space := preload("res://space.gd")
-const DEFAULT_YEAR := 1876
-const SHIRAZ_LONGITUDE := 52.5425  # degrees east
 const MEAN_DISTANCE := 60.2666  # Earth radii
 
 
@@ -93,15 +91,15 @@ static func at(d: float) -> Dictionary:
 		"phase_angle": fv, "illuminated": (1.0 + _cosd(fv)) / 2.0}
 
 
-# The moon at a day and local solar hour at Shiraz: its direction (topocentric: lowered by
+# The moon at a day and local solar hour from a world's place (the manifest's): its direction (topocentric: lowered by
 # parallax), its light against a full moon's, its apparent radius (radians), and which way
 # the celestial north lies across its disc (lunar north, near enough).
-static func over_shiraz(year: int, day: float, hour: float, latitude: float) -> Dictionary:
+static func seen_from(place: Dictionary, year: int, day: float, hour: float) -> Dictionary:
 	# The project's 365-day count (day 60 is 1 March) into the year's own (core/moon.calendar_day).
 	var leap := year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
 	var own := day + 1.0 if leap and day >= 60.0 else day
-	var mo := at(day_number(year, own, hour - SHIRAZ_LONGITUDE / 15.0))
-	var horizon := Stars.horizon_basis(day, hour, latitude)
+	var mo := at(day_number(year, own, hour - float(place["longitude"]) / 15.0))
+	var horizon := Stars.horizon_basis(day, hour, float(place["latitude"]))
 	var ra := deg_to_rad(mo["ra"])
 	var de := deg_to_rad(mo["dec"])
 	var v := horizon * Vector3(cos(de) * cos(ra), cos(de) * sin(ra), sin(de))
@@ -154,12 +152,12 @@ static func add_light(parent: Node) -> DirectionalLight3D:
 
 # Place the moon for the hour: its disc, its light, and (once the sun is down and the moon
 # up) the surfaces' key direction, so moonlight comes through the glass, the recesses and
-# the clouds just as the sun's does. Returns the moon (over_shiraz) for the caption.
+# the clouds just as the sun's does. Returns the moon (seen_from) for the caption.
 static func show(
 	light: DirectionalLight3D, sky: ShaderMaterial, materials: Array, bakes: Dictionary,
-	year: int, day: float, hour: float, toward_sun: Vector3, latitude: float
+	year: int, day: float, hour: float, toward_sun: Vector3, place: Dictionary
 ) -> Dictionary:
-	var mo := over_shiraz(year, day, hour, latitude)
+	var mo := seen_from(place, year, day, hour)
 	var dir: Vector3 = mo["dir"]
 	var alt := rad_to_deg(asin(clampf(dir.y, -1.0, 1.0)))
 	var sun_elev := rad_to_deg(asin(clampf(toward_sun.y, -1.0, 1.0)))

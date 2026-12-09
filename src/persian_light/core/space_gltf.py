@@ -40,7 +40,7 @@ from persian_light.core.gltf import (
     with_vertex_color_material,
     with_webp_textures,
 )
-from persian_light.core.layout import Layout, Room, WallPlane
+from persian_light.core.layout import Layout, Room, WallPlane, placed_node
 from persian_light.core.materials import Tile, paving, plaster
 from persian_light.core.mesh import Mesh
 
@@ -104,13 +104,12 @@ def space_scene(
             (matte_parts or {}).get(obj.asset, ()),
         )
         for part, geom in pieces:
-            name = obj.asset if part is None else f"{obj.asset}/{part}"
+            name = placed_node(obj.asset, 1, part)
             if count == 1:
                 scene.add_geometry(geom, node_name=name, geom_name=name, transform=transform)
             else:
-                node = f"{obj.asset}#{count}" + ("" if part is None else f"/{part}")
                 scene.graph.update(
-                    frame_to=node,
+                    frame_to=placed_node(obj.asset, count, part),
                     frame_from=scene.graph.base_frame,
                     geometry=name,
                     matrix=transform,

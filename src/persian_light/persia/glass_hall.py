@@ -140,7 +140,7 @@ def glass_hall(
         sounds=(SoundSource("niche-voice", (niche_at[0] + 1.0, 1.5, niche_at[2]), "voice"),),
         objects=(
             PlacedMesh("muqarnas-niche", niche_at, niche_turn),
-            PlacedMesh(HALL_VAULTS_ASSET, (0.0, 0.0, 0.0)),
+            PlacedMesh(HALL_VAULTS_ASSET, (0.0, 0.0, 0.0), roof=("vault", "arch", "soffit")),
             PlacedMesh(drafting.ASSET, drafting.POSITION),
         ),
         obstacles=(drafting.footprint(),),

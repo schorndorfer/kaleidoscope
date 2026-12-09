@@ -305,6 +305,14 @@ class PlacedMesh:
     asset: str
     position: Vec3
     rotation_y: float = 0.0
+    # Its pieces in the space glTF that roof a room: textured parts by name, "" for the rest.
+    roof: tuple[str, ...] = ()
+    cutaway: bool = True  # whether the bird's-eye view takes that roof off
+
+
+def placed_node(asset: str, count: int, part: str | None) -> str:
+    """The space glTF's node for a piece of an asset's ``count``-th placement."""
+    return asset + (f"#{count}" if count > 1 else "") + (f"/{part}" if part else "")
 
 
 @dataclass(frozen=True)
@@ -581,6 +589,20 @@ class Layout:
             if o.kind == "door" and o.to in open_rooms
         }
 
+    def roofs(self) -> list[dict[str, Any]]:
+        """The space glTF's nodes that roof a room: renderers take them off for the bird's-eye
+        view (``cutaway``) and seal their edges from the sun."""
+        out = [
+            {"node": f"{r.id}/ceiling", "cutaway": True} for r in self.rooms if r.ceiling == "flat"
+        ]
+        placed: dict[str, int] = {}
+        for o in self.objects:
+            count = placed[o.asset] = placed.get(o.asset, 0) + 1
+            for part in o.roof:
+                node = placed_node(o.asset, count, part)
+                out.append({"node": node, "cutaway": o.cutaway})
+        return out
+
     def to_json(self) -> dict[str, Any]:
         return {
             "format": "persian-light-layout/1",
@@ -605,6 +627,7 @@ class Layout:
                 }
                 for o in self.objects
             ],
+            "roofs": self.roofs(),
             "columns": [
                 {
                     "center": list(c.center),

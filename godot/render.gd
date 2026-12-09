@@ -11,6 +11,7 @@
 extends SceneTree
 
 const Space = preload("res://space.gd")
+const Worlds = preload("res://worlds.gd")
 
 var args := {}
 var frames_left := 120
@@ -28,12 +29,19 @@ func _initialize() -> void:
 	frames_left = int(args.get("frames", "120"))
 
 	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args["layout"]))
-	var toward_sun := Space.sun_direction(float(args.get("hour", "8")), int(args.get("day", "172")))
+	# The space lies in <assets>/<world>/spaces/.
+	var world_dir: String = args["glb"].get_base_dir().get_base_dir()
+	var assets_dir := world_dir.get_base_dir() + "/"
+	var world := Worlds.find(assets_dir, world_dir.get_file())
+	if world.is_empty():
+		quit(1)
+		return
+	var toward_sun := Space.sun_direction(
+		float(args.get("hour", "8")), int(args.get("day", "172")), float(world["place"]["latitude"]))
 	var scene := Space.load_space(args["glb"])
 	if not args.has("native"):
-		var assets_dir: String = args["glb"].get_base_dir().get_base_dir().get_base_dir() + "/"
 		Space.fog_density = float(args.get("fog", "-1"))
-		Space.light_through_glass(scene, layout, toward_sun, assets_dir, args.get("bake", ""))
+		Space.light_through_glass(scene, layout, toward_sun, assets_dir, world["id"], args.get("bake", ""))
 	root.add_child(scene)
 	# For finding light leaks: --hide <names> hides the meshes whose names contain any of
 	# them (comma-separated), --nocast <names> keeps them from casting shadows, --meshes lists them.

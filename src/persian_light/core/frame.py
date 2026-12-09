@@ -26,7 +26,7 @@ import numpy as np
 
 from persian_light.core.bays import BayGrid
 from persian_light.core.dome import Dome
-from persian_light.core.layout import Layout, Opening, PlacedMesh, Room, View
+from persian_light.core.layout import Layout, Opening, Room, View
 from persian_light.core.mesh import Mesh
 from persian_light.core.panels import GlassPanel
 
@@ -115,7 +115,8 @@ def to_engine(layout: Layout) -> Layout:
         frame="engine",
         rooms=tuple(_room(r) for r in layout.rooms),
         objects=tuple(
-            PlacedMesh(o.asset, engine_vector(o.position), -o.rotation_y) for o in layout.objects
+            replace(o, position=engine_vector(o.position), rotation_y=-o.rotation_y)
+            for o in layout.objects
         ),
         views=tuple(
             View(v.id, v.name, engine_vector(v.eye), engine_vector(v.target)) for v in layout.views

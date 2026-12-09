@@ -35,10 +35,10 @@ var _lamp := {}
 var _reader: Node3D
 
 
-## Build the lectern and the book; `lamp` holds the hub lamp's shader parameters.
-func build(assets: String, lamp: Dictionary) -> void:
+## Build the lectern and the book; `book_dir` holds its pages and
+## text, `lamp` the hub lamp's shader parameters.
+func build(book_dir: String, lamp: Dictionary) -> void:
 	_lamp = lamp
-	var book_dir := assets + "persia/book/"
 	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(book_dir + "pages.json"))
 	var divan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(book_dir + "divan.json"))
 	var font := FontFile.new()
