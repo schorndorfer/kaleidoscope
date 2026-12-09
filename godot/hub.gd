@@ -3,7 +3,8 @@
 # core) is thrown across the walls. Grey-box: the room, a low table, the lamp.
 #
 #   Godot --path godot res://hub.tscn -- [--turn <degrees>] [--yaw <deg>] [--pitch <deg>]
-#         [--shot <png> --frames 60] [--english]
+#         [--shot <png> --frames 60] [--english] [--day <1-365> --hour <0-24>]
+#         [--sky_speed <sky seconds per second>] [--check_sky]
 #
 # Click and drag to look round; Q and E turn the shade. The far wall carries the pattern's lead
 # lines as an inlay: turn the shade until its thrown lines fall on them and the mosaic
@@ -34,6 +35,8 @@ var book: Node3D  # the Divan on its lectern (book.gd)
 var english: PanelContainer  # Bell's English for the open spread, toggled with T
 var english_columns: VBoxContainer
 const LECTERN := Vector3(1.35, 0.0, -0.85)
+const Stars := preload("res://stars.gd")
+var sky: Node3D  # the night overhead (stars.gd)
 
 
 func _ready() -> void:
@@ -163,6 +166,24 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = pow(2.0, float(args.get("exposure", "0")))
 	env.glow_enabled = true
+	# Overhead, the real sky over the world last visited, at its day and hour (pl-gdo): the hub
+	# is always night, so its stars are the ones above that world now, sun or no sun.
+	sky = Stars.new()
+	sky.latitude = float(Stars.last_world["latitude"])
+	sky.day = float(args.get("day", str(Stars.last_world["day"])))
+	sky.hour = float(args.get("hour", str(Stars.last_world["hour"])))
+	sky.speed = float(args.get("sky_speed", "1"))
+	add_child(sky)
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky.build(assets)
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	if args.has("check_sky"):  # where Polaris, Vega, Betelgeuse and Sirius stand, then quit
+		for s in [["Polaris", 37.9529, 89.2642], ["Vega", 279.2346, 38.7836],
+				["Betelgeuse", 88.7929, 7.4069], ["Sirius", 101.2871, -16.7161]]:
+			var aa := Stars.altitude_azimuth(s[1], s[2], sky.day, sky.hour, sky.latitude)
+			print("PL sky %s alt %.1f az %.1f (day %.3f hour %.4f)" % [s[0], aa.x, aa.y, sky.day, sky.hour])
+		get_tree().quit()
+		return
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)

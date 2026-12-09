@@ -33,6 +33,7 @@ def test_build_assets_writes_manifest(tmp_path):
         "music",  # the dastgāh modes and the instruments' voices (persia/dastgah.py)
         "glass-frame",  # the hall's windows without glass, for drafted patterns
         "drafting",  # the drafting table's tilings and palettes (persia/drafting.py)
+        "stars",  # the Bright Star Catalogue for the hub's night sky (core/stars.py)
     }
     layouts = [a["id"] for a in manifest["assets"] if a["kind"] == "layout"]
     assert layouts == ["nasir-al-mulk", "first-playable"]  # the default space comes first
