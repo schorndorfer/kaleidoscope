@@ -833,3 +833,6 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **The tests take under 3 minutes, not 9:** seven of them each built all of Persia, and now share one build.
 - **Lint passes everywhere but `prototypes/`**, kept as they were tried, and notebooks, whose cells are published text.
 - **Not on GitHub:** `persian-light baseline` (its hashes were recorded on a Mac, and may differ on Linux) and anything that needs Godot, Chrome or Blender.
+
+## Players see Kaleidoscope (pl-8xw.10)
+9 Dec 2026, decided by the owner. The web viewer's title and loading screen and the Godot window say Kaleidoscope, as the repository does. The Python package and command stay `persian_light` and `persian-light`: renaming them would touch nearly every file for nothing a player sees.

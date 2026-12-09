@@ -41,7 +41,7 @@ export class LoadingScreen {
   private static make(): HTMLElement {
     const el = document.createElement('div');
     el.id = 'loading';
-    el.innerHTML = '<p class="title">Persian Light</p><div class="track"><div class="bar"></div></div><p class="text"></p>';
+    el.innerHTML = '<p class="title">Kaleidoscope</p><div class="track"><div class="bar"></div></div><p class="text"></p>';
     document.body.append(el);
     return el;
   }

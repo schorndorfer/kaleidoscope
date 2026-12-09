@@ -1,4 +1,4 @@
-# Persian Light in Godot (Phase 2)
+# Kaleidoscope in Godot (Phase 2)
 
 Godot 4.7 renders the spaces the Python core exports: the glTF and layout are read at
 runtime from `web/public/assets/` (build them with `uv run persian-light build-assets`), so

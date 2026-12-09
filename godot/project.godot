@@ -1,9 +1,9 @@
-; Persian Light in Godot (Phase 2): main.tscn walks a core-exported space (world.gd);
+; Kaleidoscope in Godot (Phase 2): main.tscn walks a core-exported space (world.gd);
 ; render.gd renders still views for comparisons. Both build the space with space.gd.
 config_version=5
 
 [application]
-config/name="Persian Light"
+config/name="Kaleidoscope"
 run/main_scene="res://main.tscn"
 
 [display]
