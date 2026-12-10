@@ -38,6 +38,7 @@ import {
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { BakedLight, BakedRoom } from './bakedLight';
+import type { Night } from './moon';
 import type { Clouds } from './clouds';
 
 /** A wall plane from the manifest: wall point (x, y) is at origin + x·u + y·v. */
@@ -326,13 +327,13 @@ class Pane {
     this.sky = true;
   }
 
-  setGlow(sunDir: THREE.Vector3, strength: number): void {
+  setGlow(sunDir: THREE.Vector3, strength: number, eyes: number): void {
     // The sky through it by day, faintly visible at night; much brighter where the sun is
     // in front of the glass and reaches it.
     const facing = THREE.MathUtils.clamp(-sunDir.dot(this.n.value) * 2.5, 0, 1);
     // What's behind the glass dominates, as in the path tracer; real glass also scatters a
     // little of the sun on it.
-    this.skyGlow.value = 0.25 + 1.1 * strength;
+    this.skyGlow.value = 0.25 / eyes + 1.1 * strength;
     this.sunGlow.value = 0.35 * strength * facing;
     this.faceSun.value = 1.0 * strength;
   }
@@ -407,8 +408,8 @@ class Drum {
     return select(hit, g.rgb.mul(g.a), vec3(0));
   }
 
-  setGlow(strength: number): void {
-    this.glow.value = 0.3 + 1.3 * strength; // some window always faces the sun
+  setGlow(strength: number, eyes: number): void {
+    this.glow.value = 0.3 / eyes + 1.3 * strength; // some window always faces the sun
   }
 }
 
@@ -719,13 +720,16 @@ export class GlassLight {
 
   /** Call when the sun moves. `daylight` (0–1) is how bright the sky is; `cloud` (0–1) the
    * sun's share where you stand under the clouds, which dims the bounce and the glass's glow
-   * (the direct sun is shaded by the clouds per point). */
-  update(sunDir: THREE.Vector3, sunStrength: number, daylight: number, cloud = 1): void {
+   * (the direct sun is shaded by the clouds per point); `tonight` the night's own light
+   * (moon.ts), seen by wider eyes, so the glass's faint glow is dimmed to look the same. */
+  update(sunDir: THREE.Vector3, sunStrength: number, daylight: number, cloud = 1, tonight: Night | null = null): void {
     this.sun.value.copy(sunDir);
     this.strength.value = sunStrength;
     const strength = sunStrength * cloud;
-    const s = 0.03 + 0.15 * daylight;
-    this.sky.value.set(s * 0.9, s * 0.95, s * 1.1);
+    const eyes = tonight?.eyes ?? 1;
+    const s = 0.03 * (1 - (tonight?.stars ?? 0)) + 0.15 * daylight;
+    const [r, g, b] = tonight?.sky ?? [0, 0, 0];
+    this.sky.value.set(s * 0.9 + r, s * 0.95 + g, s * 1.1 + b);
     // Bounce grows with how much sun the glass lets in, tinted by the glass colour. It goes
     // to the room the pane opens into: the zone just inside it.
     const targets = [{ bounce: this.bounce.value, inward: this.inward.value }, ...this.zones.map((z) => ({ bounce: z.bounce.value, inward: z.inward.value }))];
@@ -735,7 +739,7 @@ export class GlassLight {
     }
     const inside = new THREE.Vector3();
     for (const p of this.panes) {
-      p.setGlow(sunDir, strength);
+      p.setGlow(sunDir, strength, eyes);
       if (p.opened.value < 0.5) continue; // a shut door lets nothing through
       inside.copy(p.origin.value).addScaledVector(p.n.value, 0.5);
       const t = targets[this.zoneAt(inside.x, inside.z) + 1];
@@ -761,7 +765,7 @@ export class GlassLight {
     // A drum's light comes in from high all round: its bounce is a share of the sun the
     // windows let in, entering downward.
     for (const d of this.drums) {
-      d.setGlow(strength);
+      d.setGlow(strength, eyes);
       const t = targets[this.zoneAt(d.spec.center[0], d.spec.center[1]) + 1];
       t.inward.y -= 1;
       const k = 0.035 * strength * Math.max(sunDir.y, 0) * 0.5 * d.coverage * d.area;

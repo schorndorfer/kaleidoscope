@@ -17,11 +17,20 @@ const DEG = Math.PI / 180;
 
 /** A full moon's light against the sun's (godot/moon.gd FULL_MOON_ENERGY / (5/π)): far above
  * the true ~1/400 000, standing for eyes long adapted to the dark. */
-const FULL_MOON_STRENGTH = 0.044;
+const FULL_MOON_STRENGTH = 0.07 / (5 / Math.PI);
 const NIGHT_GLOW = 0.6; // the lit face's radiance at night
 const DAY_GLOW = 0.35; // by day, against the sky's luminance
 const DISTANCE = 97; // m: behind the cloud dome (95), inside the far plane (100)
-export const MOON_TINT = new THREE.Color(0.78, 0.86, 1.0);
+export const MOON_TINT = new THREE.Color(0.62, 0.78, 1.0);
+// The night's grade, as godot/moon.gd (which says why): the sky's light in the shade against
+// its share by day, the sky as seen, a moonless night's, how far the eyes open.
+const SHADE = 0.4;
+const SKY_SEEN = [0.03, 0.045, 0.065];
+const STARLIGHT = 0.01;
+const COOL = [0.8, 1.0, 1.25];
+export const NIGHT_EYES = 6;
+/** The day's sky at the zenith (godot/space.gd sky_radiance), against the sun's light. */
+export const DAY_SKY = [0.45, 0.62, 1.0].map((c) => (c * 0.8) / (5 / Math.PI));
 
 export interface MoonAsset {
   kind: 'moon';
@@ -136,7 +145,7 @@ export function moonAt(d: number) {
 }
 
 /** The stars' turning (core/stars.horizon_matrix) applied to an equatorial unit vector. */
-function toHorizon(day: number, hour: number, latitude: number, eq: THREE.Vector3): THREE.Vector3 {
+export function toHorizon(day: number, hour: number, latitude: number, eq: THREE.Vector3): THREE.Vector3 {
   const lam = ((2 * Math.PI) / 365) * (day + 10) - Math.PI / 2;
   const eps = OBLIQUITY * DEG;
   const lst = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)) + 15 * DEG * (hour - 12);
@@ -173,6 +182,35 @@ export function moonSeenFrom(place: Place, year: number, day: number, hour: numb
   };
 }
 
+export interface Night {
+  moonlight: number; // against the sun's
+  sky: number[]; // the sky's radiance, which lights the shade, against the sun's light
+  skySeen: number[]; // and as it's drawn
+  eyes: number; // how much further the eyes open than by day
+  stars: number; // how far they're out, 0 to 1
+  faintest: number; // the faintest magnitude seen
+}
+
+/** The night for a moon and a sun (godot/moon.gd night): all as by day until the sun is down. */
+export function night(mo: MoonState, sunDir: THREE.Vector3): Night {
+  const { smoothstep, clamp } = THREE.MathUtils;
+  const alt = Math.asin(clamp(mo.dir.y, -1, 1)) / DEG;
+  const sunElev = Math.asin(clamp(sunDir.y, -1, 1)) / DEG;
+  const dark = 1 - smoothstep(sunElev, -12, -2);
+  const dusk = 1 - smoothstep(sunElev, -7, 3);
+  const full = FULL_MOON_STRENGTH * mo.light * (1 - smoothstep(sunElev, -6, 0));
+  const moonlit = full * smoothstep(alt, -6, 20);
+  const starlit = STARLIGHT * dusk;
+  return {
+    moonlight: full * smoothstep(alt, 0, 8),
+    sky: DAY_SKY.map((c, i) => c * (moonlit * SHADE + starlit) * COOL[i]),
+    skySeen: DAY_SKY.map((c, i) => c * (moonlit + starlit) * SKY_SEEN[i]),
+    eyes: NIGHT_EYES ** dusk,
+    stars: dark,
+    faintest: 6.5 - clamp(mo.light, 0, 1) * smoothstep(alt, 0, 20),
+  };
+}
+
 export function phaseName(mo: MoonState): string {
   const waxing = rev(mo.lon - mo.sunLon) < 180;
   const lit = mo.illuminated;
@@ -192,6 +230,9 @@ export class Moon {
   /** Its light's direction and strength on the courts (0 while the sun is up). */
   readonly toward = new THREE.Vector3(0, -1, 0);
   strength = 0;
+  tonight: Night | null = null;
+  /** Moonlight on the clouds (godot/moon.gd moon_sky_light). */
+  onClouds = 0;
   private readonly toSun = uniform(new THREE.Vector3(0, 1, 0));
   private readonly glow = uniform(0);
   private readonly earthshine = uniform(0);
@@ -233,7 +274,9 @@ export class Moon {
     const dir = mo.dir;
     const alt = Math.asin(dir.y) / DEG;
     const sunElev = Math.asin(sunDir.y) / DEG;
-    const night = 1 - THREE.MathUtils.smoothstep(sunElev, -6, 20);
+    const tonight = night(mo, sunDir);
+    this.tonight = tonight;
+    const dusk = 1 - THREE.MathUtils.smoothstep(sunElev, -6, 20);
     // From the moon toward the sun: the ephemeris's phase angle, turned toward this sky's sun.
     const fv = mo.phaseAngle * DEG;
     const across = sunDir.clone().addScaledVector(dir, -sunDir.dot(dir));
@@ -241,8 +284,9 @@ export class Moon {
     across.normalize();
     this.toSun.value.copy(dir).multiplyScalar(-Math.cos(fv)).addScaledVector(across, Math.sin(fv));
     const above = THREE.MathUtils.smoothstep(alt, -0.5, 0.5);
-    this.glow.value = (DAY_GLOW * skyLum + NIGHT_GLOW * night * night) * above;
-    this.earthshine.value = 0.012 * (1 - mo.illuminated) * night;
+    this.glow.value = (DAY_GLOW * skyLum + (NIGHT_GLOW * dusk * dusk) / tonight.eyes) * above;
+    this.onClouds = (0.03 * mo.light * dusk * above) / tonight.eyes;
+    this.earthshine.value = 0.012 * (1 - mo.illuminated) * dusk;
     // The sphere: −dir from it is the earth; the frame right-handed (x earth, y north,
     // z = x × y), so the face reads as it does from the earth (pl-5xc).
     const x = dir.clone().negate();
@@ -253,10 +297,7 @@ export class Moon {
     this.mesh.visible = this.glow.value > 0;
     // Its light, once the sun is down: rising from the horizon as the sun's does.
     this.toward.copy(dir);
-    this.strength =
-      sunElev <= 0
-        ? FULL_MOON_STRENGTH * mo.light * THREE.MathUtils.smoothstep(alt, 0, 8) * (1 - THREE.MathUtils.smoothstep(sunElev, -6, 0))
-        : 0;
+    this.strength = sunElev <= 0 ? tonight.moonlight : 0;
   }
 
   /** Keep it on the camera (each frame): it sits DISTANCE away along its direction. */

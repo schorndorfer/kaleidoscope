@@ -12,24 +12,28 @@ import {
   fract,
   instanceIndex,
   mix,
+  normalize,
   positionLocal,
   positionWorld,
+  pow,
   sin,
   step,
   texture,
   time,
+  uniform,
   uv,
   vec2,
   vec3,
+  vec4,
   vertexColor,
-  uniform,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Clouds, type CloudAsset } from './clouds';
-import { Moon, MOON_TINT, phaseName, type MoonAsset } from './moon';
+import { DAY_SKY, Moon, MOON_TINT, NIGHT_EYES, phaseName, type MoonAsset } from './moon';
+import { Stars, type StarsAsset } from './stars';
 import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
 import { ReflectiveSurface } from './floor';
 import {
@@ -289,6 +293,13 @@ let cloudShareLit = 1; // the sun's share under the clouds when the bounce was l
 // where the sun's do, so it comes through the glass and casts the same exact shadows.
 const moonAsset = manifest.assets.find((a) => a.kind === 'moon') as MoonAsset | undefined;
 const moon = moonAsset ? await Moon.load(moonAsset, world.place, Number(query.get('year') ?? world.year)) : null;
+// The stars over the courts by night (pl-8sx), and the night sky's own colour behind them.
+const starsAsset = manifest.assets.find((a) => a.kind === 'stars') as StarsAsset | undefined;
+const stars = starsAsset && moon ? await Stars.load(starsAsset) : null;
+const STARS = 7; // their brightness: over Godot's 3, as this tone curve shows faint light darker
+const DUSK_SKY = new THREE.Vector3(...DAY_SKY);
+const nightSky = uniform(new THREE.Vector3());
+const daySky = uniform(1); // the day sky's own faint night, dimmed as the eyes open
 const keyDir = new THREE.Vector3(0, 1, 0); // toward the key light: the sun, or the moon by night
 let sunStrengthNow = 0; // the sun's own, for the kaleidoscope
 
@@ -497,7 +508,15 @@ const sky = new SkyMesh();
 sky.scale.setScalar(1000);
 sky.cloudCoverage.value = 0; // its own clouds off: ours (clouds.ts) are the field the shadows use
 sky.turbidity.value = 3;
+{
+  const d = normalize(positionWorld.sub(cameraPosition));
+  const low = pow(d.y.abs().clamp(0, 1).oneMinus(), 4); // toward the horizon
+  const night = nightSky.mul(low.mul(1.5).add(1));
+  const day = vec4(sky.material.colorNode as Node<'vec4'>);
+  sky.material.colorNode = vec4(day.rgb.mul(daySky).add(stars ? night.add(stars.milkyWayLight()) : night), 1);
+}
 scene.add(sky);
+if (stars) scene.add(stars.mesh);
 const cloudDome = clouds ? clouds.dome(glassLight.sun, cloudLight, cloudSun) : null;
 if (cloudDome) scene.add(cloudDome);
 if (moon) scene.add(moon.mesh);
@@ -519,10 +538,18 @@ function updateSun(): void {
   keyDir.copy(byMoon ? moon.toward : sunDir);
   const key = byMoon ? moon.strength : strength;
   glassLight.tint.value.set(byMoon ? MOON_TINT.r : 1, byMoon ? MOON_TINT.g : 1, byMoon ? MOON_TINT.b : 1);
-  glassLight.update(keyDir, key, daylight, cloud);
+  const tonight = moon?.tonight ?? null;
+  glassLight.update(keyDir, key, daylight, cloud, tonight);
   // The bakes are linear in the light: the moon's bounce is the sun's bake for its direction.
-  baked?.update(keyDir, key * cloud, daylight);
-  cloudLight.value = CLOUD_BRIGHTNESS * daylight;
+  baked?.update(keyDir, key * cloud, daylight + (tonight ? tonight.sky[1] / DAY_SKY[1] : 0));
+  cloudLight.value = CLOUD_BRIGHTNESS * daylight + (moon?.onClouds ?? 0);
+  if (tonight) {
+    // At dusk the day sky's model is brown: less of it as the eyes open, and the last daylight blue.
+    const last = daylight * (1 - 1 / tonight.eyes);
+    nightSky.value.fromArray(tonight.skySeen).addScaledVector(DUSK_SKY, last);
+    daySky.value = (1 - tonight.stars) / tonight.eyes;
+    stars?.update(clock.day, clock.hour, world.place.latitude, (STARS * tonight.stars) / (2 * NIGHT_EYES), tonight.faintest);
+  }
   cloudSun.value = strength;
   puzzle?.update(sunDir, strength);
   sky.sunPosition.value.copy(sunDir);
@@ -1120,7 +1147,7 @@ if (dust) {
 // vestibule into the court dazzles for a moment, then settles. ?noadapt holds it at 1.
 const adapt = !query.has('noadapt');
 function targetExposure(): number {
-  return (baseExposure * KEY) / Math.sqrt(glassLight.daylightAt(camera.position.x, camera.position.z));
+  return (baseExposure * KEY * (moon?.tonight?.eyes ?? 1)) / Math.sqrt(glassLight.daylightAt(camera.position.x, camera.position.z));
 }
 if (adapt) renderer.toneMappingExposure = targetExposure();
 function adaptExposure(dt: number): void {

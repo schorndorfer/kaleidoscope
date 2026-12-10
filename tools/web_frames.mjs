@@ -1,6 +1,6 @@
 // Frames of the web viewer from headless Chrome, for tools/frames.py (pl-8xw.1):
 //   node tools/web_frames.mjs <out folder> <name>=<query string> ...
-// PUBLIC=<folder> serves the assets/ in that folder, in place of web/public.
+// WIDTH and HEIGHT set its size. PUBLIC=<folder> serves the assets/ in that folder, in place of web/public.
 // It starts the dev server and Chrome itself, and needs only Node (its own WebSocket speaks
 // Chrome's DevTools protocol). The page's clock is replaced, so the water, leaves and birds
 // are always at the same moment: time stands still until everything has loaded, runs for two
@@ -101,7 +101,7 @@ async function main() {
   const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
 
   for (const domain of ['Page', 'Network', 'Runtime']) await send(`${domain}.enable`);
-  await send('Emulation.setDeviceMetricsOverride', { width: 714, height: 888, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: Number(process.env.WIDTH ?? 714), height: Number(process.env.HEIGHT ?? 888), deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
   for (const page of pages) {
     const name = page.slice(0, page.indexOf('='));
@@ -117,7 +117,7 @@ async function main() {
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     const file = join(out, `web-${name}.png`);
     writeFileSync(file, Buffer.from(data, 'base64'));
-    console.log(file, await evaluate(`navigator.gpu ? 'webgpu' : 'webgl'`));
+    console.log(file, await evaluate(`document.querySelector('#scene').dataset.backend`));
   }
   socket.close();
 }

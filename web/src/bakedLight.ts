@@ -91,7 +91,7 @@ export class BakedLight {
 
   /** Set the blend for the sun's direction `sunDir` (unit, toward the sun), its `strength`
    * (0–1) and the sky's brightness `daylight` (0–1). Nothing changes unless a coefficient
-   * moves by 0.01; then the six grids are re-blended one a frame (`step`). The first blend
+   * moves by 0.01 (less by night); then the six grids are re-blended one a frame (`step`). The first blend
    * is done at once. */
   update(sunDir: THREE.Vector3, strength: number, daylight: number): void {
     let w = this.suns.map((s) => {
@@ -107,7 +107,8 @@ export class BakedLight {
     }
     const c = [...w.map((x) => (x / sum) * strength), daylight];
     const first = this.coefficients.length === 0;
-    if (!first && c.every((x, i) => Math.abs(x - this.coefficients[i]) < 0.01)) return;
+    const near = Math.min(0.01, 0.1 * Math.max(...c)); // by night they're all small
+    if (!first && c.every((x, i) => Math.abs(x - this.coefficients[i]) < near)) return;
     this.coefficients = c;
     this.pending = [0, 1, 2, 3, 4, 5];
     if (first) while (this.pending.length) this.step();

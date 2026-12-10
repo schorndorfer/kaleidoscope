@@ -1,4 +1,4 @@
-# What Godot's night is made of at the moments asked for, as JSON, for tests/test_godot_night.py:
+# What Godot's night is made of at the moments asked for, as JSON, for tests/test_night.py:
 #   Godot --headless --path godot --script ../tools/godot_night.gd -- <moments, JSON>
 extends SceneTree
 
@@ -16,6 +16,6 @@ func _initialize() -> void:
 		var as_day := Space.sky_radiance(dir)  # the sky, were the sun where the moon is
 		out.append({"moon_altitude": rad_to_deg(asin(dir.y)), "moonlight": n["moonlight"],
 			"sky": [n["sky"].x, n["sky"].y, n["sky"].z], "day_sky": [as_day.x, as_day.y, as_day.z],
-			"eyes": n["eyes"], "stars": n["stars"], "faintest": n["faintest"]})
+			"sky_seen": [n["sky_seen"].x, n["sky_seen"].y, n["sky_seen"].z], "eyes": n["eyes"], "stars": n["stars"], "faintest": n["faintest"]})
 	print("PL night ", JSON.stringify(out))
 	quit()

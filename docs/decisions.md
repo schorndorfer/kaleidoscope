@@ -872,3 +872,4 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **Graded, not physical.** Moonlight scattered by the air as sunlight is gives shade as light as the day's, and at eyes this open it looked like an overcast afternoon. So, as films do, the shade gets 0.4 of that light, a little bluer, and the sky is drawn darker than the moonlit ground.
 - **A full moon truly hides all but the brightest stars.** Here it takes only the faintest magnitude, and the Milky Way: the owner asked for a sky filled with stars.
 - **Not yet:** rooms are still very dark at night (pl-g4d).
+- **The web viewer has the same night** (pl-8sx; `web/src/moon.ts` `night()`, `web/src/stars.ts`), compared with Godot's by `tests/test_night.py`. Its stars are drawn brighter, because its tone curve shows faint light darker, and its glass keeps the glow it had.

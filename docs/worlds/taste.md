@@ -25,6 +25,7 @@
   - The vestibule: torn between "the brightness on the pavement" and "the illumination on the dome".
   - The moonlit court: "hinting at something I would like to see, a nightime scene", but the palm's shadow is "a little to stark and "spidery"". "Maybe if the sky were filled with stars, and the shadow as a bit less starkly black".
 - 10 Dec 2026: The court by night, redone with the real stars, a deep blue sky and soft blue-grey shadows: "I like the after pictures".
+- 10 Dec 2026: The web viewer's moonless court, where the glowing windows draw the eye from the dome and the Milky Way, as an invitation to go and look inside: "I like the "invitation" too, and I can imagine panning upwards, to focus on the stars, and then panning down to take in the windows".
 
 ## Rejected
 —
