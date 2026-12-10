@@ -82,6 +82,7 @@ site/                   the published notebook (Quarto)
 web/                    Vite + Three.js (TypeScript), reads web/public/assets/ (?world=, default the first)
 web/public/assets/      generated, git-ignored: manifest.json, shared/ and one folder per world
 tools/                  check.py: the checks GitHub runs
+                        review.py: the critic and the judge, each a Claude that sees only its pictures
                         frames.py: reference frames from both renderers, captured and compared; `plain` draws the test world
                         web_sky.mjs, godot_sky.gd: the renderers' sun and moon, for the test against the core's
                         godot_tour_input.gd: keys and mouse while a scene runs, for the test that tours ignore them
@@ -111,6 +112,7 @@ The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/p
 
 ## Agent skills
 - `.agents/skills/beads/` and `.agents/skills/land-the-plane/` are committed so everyone who clones the repo has them. Edit them here, and keep any global copies in `~/.agents/skills/` identical to these.
+- `.agents/skills/world/` is `/world <name>`: one stage of `docs/worlds/process.md`, then stop. It refuses to run outside `kaleidoscope-studio`.
 
 ## Owner
 Will writes Python by preference; explain non-obvious JS/TS or shader choices briefly in comments or the PR description.

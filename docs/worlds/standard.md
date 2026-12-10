@@ -88,4 +88,6 @@ The critic scores each space's hero frames and its minute of film, 1–5 on each
 9. **Faithful where it claims to be.** What it says it draws from, it draws from properly.
 10. **Beside Persia.** Would this frame sit next to the Glass Hall's best without lowering it?
 
+`tools/review.py` runs the critic and the judge. The critic sees stills, so lines 5 and 9 are checked another way.
+
 The rubric itself is calibrated before it's trusted: the critic scores Persia's films and stills first, and its ranking is compared with the owner's.

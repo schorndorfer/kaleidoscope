@@ -128,10 +128,10 @@ Each is an agent session with its own instructions; one person, or one agent at 
 | Judge | Checks each repair, fresh every round | Only the defect, the old frame and the new |
 | Keeper | Ledger, `taste.md`, the owner's checkpoint messages; files the critic's defects as beads; proposes skills for `core/` | Everything; speaks to the owner |
 
-The critic and the judge are separate Claude Code agents, and "sees only" is meant literally: each run gets a folder of its own, outside the repository, holding nothing but its instructions and its frames, under neutral names. Read-only tools aren't enough, because they can still read the builder's notes.
+The critic and the judge are separate Claude Code processes (`tools/review.py`; their instructions are beside the `/world` skill), not subagents of the builder's session, which are given the repository's instructions and recent commits. "Sees only" is meant literally: each run gets a folder of its own, outside the repository, holding nothing but its instructions and its frames, under neutral names. Read-only tools aren't enough, because they can still read the builder's notes.
 
 ## Running it
-- The `/world` skill runs one stage of this process, then stops at its checkpoint. It works only in the studio repository (below). A new world starts in a fresh session, one that hasn't discussed it with the owner.
+- The `/world` skill (`.agents/skills/world/`) runs one stage of this process, then stops at its checkpoint. It works only in the studio repository (below). A new world starts in a fresh session, one that hasn't discussed it with the owner.
 - Briefs live in `docs/worlds/briefs/<world>.md`; each world's working files in `docs/worlds/<world>/`. Sealed files go in `docs/worlds/<world>/sealed/`, in the studio repository only (below), which the owner agrees not to open until after the walk. For him it's a promise, not a lock; for players, the private repository is the lock.
 - Work is tracked in beads, one epic per world. Titles and descriptions are spoiler-free, because the owner reads `bd ready`: the detail goes in the sealed files, and the issue points there. Each milestone is a branch off the world's own branch, merged into it after its gates and critic pass. The owner merges, or delegates merging explicitly.
 - Long runs happen in Claude Code sessions, started by hand or on a schedule. The keeper's checkpoint messages reach the owner wherever he reads them (Slack or email).

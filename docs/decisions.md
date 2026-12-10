@@ -845,3 +845,11 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **Not from the picture:** measuring the frame would let a bird or a ripple move the exposure.
 - **Not the tone curve:** a higher white point brought back some blue in the sky, but dulled the court's own views. The sky through the arch stays white.
 - **Not in the web viewer**, whose tone curve already keeps the court's colour there.
+
+## The critic, the judge and /world (pl-gh3)
+9 Dec 2026, adopted by the owner. `tools/review.py` runs the critic and the judge; `/world <name>` (`.agents/skills/world/`) runs one stage of `docs/worlds/process.md` and stops.
+- **Separate processes, not `.claude/agents/`.** The plan was two agent files there, but a subagent of the builder's session is given the repository's instructions and its recent commit messages. Each now starts as its own Claude, in a new folder outside the repository that holds only its pictures (neutral names, no metadata), with only the Read tool, confined to that folder. The log is checked afterwards, and a run that strayed is refused.
+- **First runs.** The critic scored two Persian frames and the judge checked the vestibule's repair (pl-d2t); each read only its own pictures. The judge said *gone*, for the right reasons.
+- **Lines 5 and 9 left out.** A still has no sound, and the critic isn't told what a place claims to draw from. Asked anyway, it scored line 9 from what it happened to know.
+- **Not trusted yet:** its scores count for nothing until they're compared with the owner's (pl-5a6).
+- **`/world` refuses** anywhere but the studio, on the world's own branch, with public pushes disabled (`studio.py`, tested).
