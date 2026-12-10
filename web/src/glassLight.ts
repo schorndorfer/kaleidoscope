@@ -13,10 +13,10 @@
 // a bake (bakedLight.ts, ?bake=…), it is path-traced light stored in probes.
 import * as THREE from 'three/webgpu';
 import {
+  cameraPosition,
   Fn,
   If,
   atan,
-  cameraPosition,
   clamp,
   dot,
   faceDirection,
@@ -38,6 +38,7 @@ import {
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { BakedLight, BakedRoom } from './bakedLight';
+import type { Lamps } from './lamps';
 import type { Night } from './moon';
 import type { Clouds } from './clouds';
 
@@ -116,6 +117,9 @@ export interface PanelRect {
   y1: number;
 }
 
+// Glass shows its colour to whoever has the brighter light on its far side: by day that's
+// people inside, at night people in the court (pl-7n6). From inside at night this much is left.
+const NIGHT_GLASS = 0.08;
 // Brightness of a surface facing the sun through clear glass, before tone mapping.
 const DIRECT = 4;
 // The share of that an open sky lets through (see Pane.setSky).
@@ -327,13 +331,14 @@ class Pane {
     this.sky = true;
   }
 
-  setGlow(sunDir: THREE.Vector3, strength: number, eyes: number): void {
-    // The sky through it by day, faintly visible at night; much brighter where the sun is
-    // in front of the glass and reaches it.
+  /** Seen from inside. `faint` is what shows with no sun: see `NIGHT_GLASS`. */
+  setGlow(sunDir: THREE.Vector3, strength: number, faint: number): void {
+    // The sky through it by day; much brighter where the sun is in front of the glass and
+    // reaches it.
     const facing = THREE.MathUtils.clamp(-sunDir.dot(this.n.value) * 2.5, 0, 1);
     // What's behind the glass dominates, as in the path tracer; real glass also scatters a
     // little of the sun on it.
-    this.skyGlow.value = 0.25 / eyes + 1.1 * strength;
+    this.skyGlow.value = 0.25 * faint + 1.1 * strength;
     this.sunGlow.value = 0.35 * strength * facing;
     this.faceSun.value = 1.0 * strength;
   }
@@ -356,13 +361,16 @@ class Drum {
   readonly average = new THREE.Color(0, 0, 0);
   coverage = 0;
   readonly mesh: THREE.Mesh;
-  private readonly glow = uniform(1);
+  private readonly glow = uniform(1); // from outside
+  private readonly glowInside = uniform(1);
   readonly spec: DrumSpec;
 
   constructor(spec: DrumSpec) {
     this.spec = spec;
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
-    mat.colorNode = this.glass.rgb.mul(this.glow);
+    const [cx, cz] = spec.center;
+    const within = vec2(cameraPosition.x.sub(cx), cameraPosition.z.sub(cz)).length().lessThan(spec.radius);
+    mat.colorNode = this.glass.rgb.mul(select(within, this.glowInside, this.glow));
     mat.opacityNode = this.glass.a;
     this.mesh = new THREE.Mesh(ringGeometry(spec, 128), mat);
   }
@@ -408,8 +416,9 @@ class Drum {
     return select(hit, g.rgb.mul(g.a), vec3(0));
   }
 
-  setGlow(strength: number, eyes: number): void {
+  setGlow(strength: number, eyes: number, faint: number): void {
     this.glow.value = 0.3 / eyes + 1.3 * strength; // some window always faces the sun
+    this.glowInside.value = 0.3 * faint + 1.3 * strength;
   }
 }
 
@@ -417,7 +426,7 @@ class Drum {
  * into the room it faces. Walls between rooms lie exactly on rooms' edges, where such
  * tests would flip along triangle edges. Light shafts sample the air, not surfaces, so
  * there it's P itself. */
-function intoRoom(P: Node<'vec3'>): Node<'vec3'> {
+export function intoRoom(P: Node<'vec3'>): Node<'vec3'> {
   return P === positionWorld ? P.add(normalWorld.mul(0.05)) : P;
 }
 
@@ -429,7 +438,7 @@ function intoRoom(P: Node<'vec3'>): Node<'vec3'> {
 const ZONE_SLACK = 0.02;
 
 /** Whether P is in the box, in plan, with the slack. */
-function inZoneBox(P: Node<'vec3'>, b: { x0: number; x1: number; z0: number; z1: number }): Node<'bool'> {
+export function inZoneBox(P: Node<'vec3'>, b: { x0: number; x1: number; z0: number; z1: number }): Node<'bool'> {
   const e = ZONE_SLACK;
   return P.x.greaterThanEqual(b.x0 - e).and(P.x.lessThanEqual(b.x1 + e)).and(P.z.greaterThanEqual(b.z0 - e)).and(P.z.lessThanEqual(b.z1 + e));
 }
@@ -492,6 +501,7 @@ export class GlassLight {
   /** Path-traced indirect light for the roofed rooms (?bake=…), replacing the flat terms in
    * each baked room (see `useBake`). */
   private clouds: Clouds | null = null;
+  private lamps: Lamps | null = null;
   private baked: {
     light: BakedLight;
     rooms: Array<{ grid: BakedRoom; zone: DaylightZone; floor: number; top: number }>;
@@ -614,6 +624,11 @@ export class GlassLight {
     this.clouds = clouds;
   }
 
+  /** The rooms' lamps, lit after dark (lamps.ts): call before any material is built. */
+  useLamps(lamps: Lamps): void {
+    this.lamps = lamps;
+  }
+
   /** The sun's share reaching P under the clouds (1 with none). */
   private cloudShare(P: Node<'vec3'>): Node<'float'> {
     return this.clouds ? this.clouds.sunShare(P, this.sun) : float(1);
@@ -674,7 +689,8 @@ export class GlassLight {
    * colours) times all light reaching it. */
   lit(albedo: THREE.Color | Node<'vec3'>): Node<'vec3'> {
     const base = albedo instanceof THREE.Color ? vec3(albedo.r, albedo.g, albedo.b) : albedo;
-    return this.direct().add(this.indirect()).mul(base);
+    const light = this.direct().add(this.indirect());
+    return (this.lamps ? light.add(this.lamps.light()) : light).mul(base);
   }
 
   /** Light on a surface out in the open, facing `N`: the sun, unobstructed, and the sky and
@@ -727,6 +743,7 @@ export class GlassLight {
     this.strength.value = sunStrength;
     const strength = sunStrength * cloud;
     const eyes = tonight?.eyes ?? 1;
+    const faint = (1 - (1 - NIGHT_GLASS) * (tonight?.stars ?? 0)) / eyes;
     const s = 0.03 * (1 - (tonight?.stars ?? 0)) + 0.15 * daylight;
     const [r, g, b] = tonight?.sky ?? [0, 0, 0];
     this.sky.value.set(s * 0.9 + r, s * 0.95 + g, s * 1.1 + b);
@@ -739,7 +756,7 @@ export class GlassLight {
     }
     const inside = new THREE.Vector3();
     for (const p of this.panes) {
-      p.setGlow(sunDir, strength, eyes);
+      p.setGlow(sunDir, strength, faint);
       if (p.opened.value < 0.5) continue; // a shut door lets nothing through
       inside.copy(p.origin.value).addScaledVector(p.n.value, 0.5);
       const t = targets[this.zoneAt(inside.x, inside.z) + 1];
@@ -765,7 +782,7 @@ export class GlassLight {
     // A drum's light comes in from high all round: its bounce is a share of the sun the
     // windows let in, entering downward.
     for (const d of this.drums) {
-      d.setGlow(strength, eyes);
+      d.setGlow(strength, eyes, faint);
       const t = targets[this.zoneAt(d.spec.center[0], d.spec.center[1]) + 1];
       t.inward.y -= 1;
       const k = 0.035 * strength * Math.max(sunDir.y, 0) * 0.5 * d.coverage * d.area;
@@ -869,7 +886,7 @@ function solidHit(P: Node<'vec3'>, L: Node<'vec3'>, tWall: Node<'float'>, b: Sol
 
 /** Columns grouped into evenly spaced rows on lines `axis` = constant (three or more alike
  * to a row); the rest stay single. */
-function columnRows(columns: Column[], axis: 'x' | 'z'): { rows: ColumnRow[]; rest: Column[] } {
+export function columnRows(columns: Column[], axis: 'x' | 'z'): { rows: ColumnRow[]; rest: Column[] } {
   const a = axis === 'x' ? 0 : 1;
   const lines = new Map<string, Column[]>();
   for (const c of columns) {
@@ -896,7 +913,7 @@ function columnRows(columns: Column[], axis: 'x' | 'z'): { rows: ColumnRow[]; re
  * line once, and only the two columns either side of the crossing are tested. That is exact
  * unless the ray runs so close to the line that r / sin θ exceeds a step (under 4.3° for the
  * Glass Hall): the last minutes before the sun leaves the glass. */
-function rowClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, row: ColumnRow): Node<'float'> {
+export function rowClear(P: Node<'vec3'>, L: Node<'vec3'>, tMax: Node<'float'>, row: ColumnRow): Node<'float'> {
   const [pa, pb, la, lb] = row.axis === 'x' ? [P.x, P.z, L.x, L.z] : [P.z, P.x, L.z, L.x];
   const safe = select(la.abs().lessThan(1e-4), float(1e-4), la); // the glass needs la ≠ 0 anyway
   const cross = pb.add(lb.mul(float(row.at).sub(pa).div(safe)));

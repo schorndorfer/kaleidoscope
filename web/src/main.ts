@@ -32,6 +32,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Clouds, type CloudAsset } from './clouds';
+import { LAMP_ASSET, Lamps } from './lamps';
 import { DAY_SKY, Moon, MOON_TINT, NIGHT_EYES, phaseName, type MoonAsset } from './moon';
 import { Stars, type StarsAsset } from './stars';
 import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
@@ -282,6 +283,16 @@ const glassLight = new GlassLight(
 const cloudAsset = manifest.assets.find((a) => a.kind === 'clouds') as CloudAsset | undefined;
 const clouds = cloudAsset ? await Clouds.load(cloudAsset, Number(query.get('clouds') ?? -1)) : null;
 if (clouds) glassLight.useClouds(clouds);
+// The rooms' lamps, lit after dark (pl-7n6); ?nolamps leaves them out (to compare cost).
+const lampZone = layout.lamps?.length && !query.has('nolamps') ? glassLight.zoneAt(layout.lamps[0].flame[0], layout.lamps[0].flame[2]) : -1;
+const lamps =
+  lampZone < 0
+    ? null
+    : new Lamps(layout.lamps!, zones[lampZone], layout.columns.filter((c) => glassLight.zoneAt(c.center[0], c.center[1]) === lampZone));
+if (lamps) {
+  glassLight.useLamps(lamps);
+  scene.add(lamps.haze);
+}
 // The cloud layer is drawn inside the sky (below), lit as bright as the sky the viewer draws
 // (CLOUD_BRIGHTNESS, by daylight) and by the sun's strength; updateSun sets both.
 const CLOUD_BRIGHTNESS = 4;
@@ -543,6 +554,7 @@ function updateSun(): void {
   // The bakes are linear in the light: the moon's bounce is the sun's bake for its direction.
   baked?.update(keyDir, key * cloud, daylight + (tonight ? tonight.sky[1] / DAY_SKY[1] : 0));
   cloudLight.value = CLOUD_BRIGHTNESS * daylight + (moon?.onClouds ?? 0);
+  lamps?.update(tonight?.stars ?? 0);
   if (tonight) {
     // At dusk the day sky's model is brown: less of it as the eyes open, and the last daylight blue.
     const last = daylight * (1 - 1 / tonight.eyes);
@@ -621,7 +633,9 @@ async function placeObject({ obj, asset }: (typeof placed)[number]): Promise<voi
         const map = (o.material as THREE.MeshStandardMaterial).map;
         if (map) map.anisotropy = renderer.getMaxAnisotropy(); // vaults are seen at a slant
         const albedo = map ? texture(map).rgb : vertexColor().rgb;
-        o.material = glassLight.shellMaterial(albedo);
+        const material = glassLight.shellMaterial(albedo);
+        if (lamps && obj.asset === LAMP_ASSET) material.colorNode = vec3(material.colorNode as Node<'vec3'>).add(lamps.bowl(albedo));
+        o.material = material;
       }
     });
     gltf.scene.position.set(...obj.position);

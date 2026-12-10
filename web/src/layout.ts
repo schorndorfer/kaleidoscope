@@ -9,6 +9,7 @@ import { cameraPosition, dot, float, max, positionWorld, select, texture, uv, ve
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Column, DaylightZone, GlassLight, PanelRect, Solid, WallPlane } from './glassLight';
 import type { BirdJSON } from './birds';
+import type { LampJSON } from './lamps';
 import type { PuzzleJSON } from './puzzle';
 import type { Walkable } from './walker';
 
@@ -124,6 +125,7 @@ export interface LayoutJSON {
   trees?: TreeJSON[];
   birds?: BirdJSON[];
   sounds: Array<{ id: string; position: Vec3; kind: string }>;
+  lamps?: LampJSON[];
   acoustics?: {
     bands_hz: number[];
     rt60_eyring_s: number[];

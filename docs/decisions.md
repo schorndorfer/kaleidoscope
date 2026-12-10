@@ -880,4 +880,6 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **Oil, not kerosene**, which became common in Iran only in the 1890s; the world's year is 1876. That comes from search summaries of Encyclopaedia Iranica, whose site refuses automated readers, so nobody here has read the articles. The lamps' shape, number and height are estimates: a question in `docs/expert-review.md`.
 - **Dim on purpose:** the owner likes rooms dark with light that stands out (pl-g4d).
 - **Cost, hall by night at 1600 × 900:** 13.6 ms a frame without lamps, 16.8 with. It was 20.4 until the swaying plants had their own shader: while every surface's shader could move it, Godot redrew all seven lamps' shadows every frame.
-- **Not yet:** the web viewer hangs the lamps but doesn't light them. The bounced light is one flat value, not baked.
+- **The web viewer lights them too** (`web/src/lamps.ts`), with Godot's numbers. It has no shadow maps, so each point's ray to a flame is tested against the columns, by row, as the sun's is. Cost in the hall at 1600 × 900, Chrome's frame limit off: 5.3 ms a frame without lamps, 6.1 with.
+- **The glass is dark from inside at night**, in both. It shows its colour to whoever has the brighter light on its far side: by day people inside, at night people in the court. The web viewer's had glowed both ways; the owner agreed to the true one.
+- **Not yet:** the bounced light is one flat value, not baked.

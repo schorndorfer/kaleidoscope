@@ -28,6 +28,7 @@
 - 10 Dec 2026: The web viewer's moonless court, where the glowing windows draw the eye from the dome and the Milky Way, as an invitation to go and look inside: "I like the "invitation" too, and I can imagine panning upwards, to focus on the stars, and then panning down to take in the windows".
 - 10 Dec 2026: Godot's night shot (`godot/tours/night.json`), up to the Milky Way and down to the glowing windows, and the windows' glow itself: "yes, commit and push, then light the hall at night".
 - 10 Dec 2026: The Glass Hall at night in Godot, lit by seven hanging oil lamps: "I like this a lot".
+- 10 Dec 2026: Stained glass that glows from inside by day and from the court at night, as real glass does, over a prettier glow from both sides: "yes, I agree with you" (Claude had recommended it).
 
 ## Rejected
 —
