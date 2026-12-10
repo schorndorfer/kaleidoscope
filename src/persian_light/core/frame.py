@@ -147,6 +147,7 @@ def to_engine(layout: Layout) -> Layout:
             for b in layout.birds
         ),
         sounds=tuple(replace(s, position=engine_vector(s.position)) for s in layout.sounds),
+        lamps=tuple(replace(p, flame=engine_vector(p.flame)) for p in layout.lamps),
         obstacles=tuple(_ring(o) for o in layout.obstacles),
         solids=tuple(replace(s, z0=-s.z1, z1=-s.z0) for s in layout.solids),
     )

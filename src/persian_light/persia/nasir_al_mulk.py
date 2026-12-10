@@ -192,6 +192,7 @@ def nasir_al_mulk(
         trees=court_layout.trees,
         birds=court_layout.birds,
         sounds=(*hall_layout.sounds, *baths.sounds),
+        lamps=hall_layout.lamps,
         views=(
             # The first view is where you start: in the dim vestibule, facing the court.
             View("vestibule", "Vestibule", (COURT_CX, 1.6, zv), (COURT_CX, 1.3, z0 - 10.0)),

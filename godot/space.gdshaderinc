@@ -111,6 +111,13 @@ vec3 sky(vec3 N) {
 	return sky_radiance * (0.5 + 0.5 * N.y);
 }
 
+// The room's lamps after dark (lamps.gd): their colour (black by day), the light they bounce
+// about the room they hang in (x0, x1, z0, z1), and a lamp's own bowl, glowing.
+uniform vec3 lamplight = vec3(0.0);
+uniform float lamp_fill = 0.0;
+uniform vec4 lamp_zone = vec4(0.0);
+uniform float lamp_bowl = 0.0;
+
 varying vec3 world_pos;
 
 // Walls whose arches are set back (the court's arcades, pl-psu.20), lit as if they were, as
@@ -146,11 +153,13 @@ vec3 swayed(vec3 p, float w, float t) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef SWAYS // space_swaying.gdshader
 	float w = 1.0 - COLOR.a;
 	if (use_vertex_color && w > 0.004) {
 		world_pos = swayed(world_pos, w, TIME);
 		VERTEX = (inverse(MODEL_MATRIX) * vec4(world_pos, 1.0)).xyz;
 	}
+#endif
 }
 
 // Direction d's light at atlas coordinate `cell` (in cells), blended over the bakes.
@@ -268,6 +277,8 @@ void fragment() {
 	}
 #endif
 	vec3 bounce = (outside ? sky(N) : indirect(world_pos, N)) * recess_sky;
+	vec2 inside = step(lamp_zone.xz, world_pos.xz) * step(world_pos.xz, lamp_zone.yw);
+	if (!outside) bounce += lamplight * lamp_fill * inside.x * inside.y;
 	if (has_probes && !outside) {
 		// Dim where the baked light is dim (its brightness against a well-lit room's), and
 		// a little at the foot of walls, where feet and damp reach.
@@ -289,6 +300,10 @@ void fragment() {
 	float rough = smoothstep(0.3, 0.6, roughness);
 	vec3 sheen = (outside ? sky(R) : indirect(world_pos, R)) * fresnel * rough;
 	EMISSION = a.rgb * bounce * (1.0 - fresnel * rough) + sheen;
+	if (lamp_bowl > 0.0) { // brightest where you look through to the flame, amber at the edges
+		float heart = pow(clamp(dot(N, V), 0.0, 1.0), 2.5);
+		EMISSION += a.rgb * lamplight * lamp_bowl * mix(vec3(0.16, 0.1, 0.05), vec3(1.0), heart);
+	}
 	if (is_water && abs(world_pos.y - mirror_clip) < 0.02) {
 		// The mirror: Schlick's Fresnel for water (f0 0.02), what it doesn't reflect lit as
 		// before. Rough to SSR, which the mirror replaces.
@@ -310,7 +325,10 @@ void light() {
 	float n_dot_l = max(dot(NORMAL, LIGHT), 0.0);
 	// Clouds (pl-2rl.1): the sun's share where this point's ray toward it crosses their layer,
 	// through the glass or not, so a passing cloud dims the coloured patches too.
-	vec3 sun = LIGHT_COLOR * ATTENUATION * glass_tint(world_pos) * recess_sun * cloud_sun(world_pos, sun_dir);
+	vec3 sun = LIGHT_COLOR * ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) { // not a lamp in the room (lamps.gd): through no glass, under no cloud
+		sun *= glass_tint(world_pos) * recess_sun * cloud_sun(world_pos, sun_dir);
+	}
 	DIFFUSE_LIGHT += sun * n_dot_l / PI;
 	if (glaze > 0.0) {
 		// A glaze's glint: Blinn-Phong about the half vector, normalised so a broad sheen and

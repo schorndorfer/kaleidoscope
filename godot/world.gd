@@ -82,6 +82,7 @@ var eye := 1.0  # the eyes' exposure, before 2^--exposure
 var clouds: Node  # the cloud field's driver (clouds.gd, pl-2rl.1)
 var year := 0  # the world's, or --year: the moon's (pl-2rl.3); the sun's clock has none
 var moon_light: DirectionalLight3D
+var lamps: Node3D  # the rooms' own, after dark (lamps.gd)
 var stars: Node3D  # over the courts by night (pl-df8)
 var night_eyes := 1.0  # how much further the eyes open at night (moon.gd)
 var moon_phase := ""  # for the caption
@@ -121,6 +122,9 @@ func _ready() -> void:
 	var bake: String = args.get("bake", space if FileAccess.file_exists(assets + "%s/bakes/%s.json" % [id, space]) else "")
 	lit = Space.light_through_glass(scene, layout, toward_sun, assets, id, bake)
 	add_child(scene)
+	lamps = (load("res://lamps.gd") as GDScript).new()
+	add_child(lamps)
+	lamps.build(layout, scene, lit["materials"], daylight_zones(layout))
 	sun = Space.add_sky(self, toward_sun, float(args.get("exposure", "0")))
 	for child in get_children():
 		if child is WorldEnvironment:
@@ -354,6 +358,7 @@ func _update_sun() -> void:
 	moon_phase = Moon.phase_name(mo)
 	night_eyes = mo["eyes"]
 	# At the night's exposure. Brighter than the hub's, since this sky isn't black.
+	lamps.show_at(float(mo["stars"]))
 	for g in Space.glass_materials:
 		g.set_shader_parameter("lamplight", LAMPLIGHT * float(mo["stars"]))
 	stars.show_at(day, hour, STARS * float(mo["stars"]) / (KEY * Moon.NIGHT_EYES), float(mo["faintest"]))

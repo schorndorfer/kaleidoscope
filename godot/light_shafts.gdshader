@@ -8,8 +8,9 @@ shader_type fog;
 #include "res://glass_light.gdshaderinc"
 
 uniform float density = 0.03;
+uniform vec3 lamplight = vec3(0.0); // lit lamps (lamps.gd) outshine the moon: the air as it is
 
 void fog() {
 	DENSITY = density;
-	ALBEDO = glass_tint(WORLD_POSITION);
+	ALBEDO = mix(glass_tint(WORLD_POSITION), vec3(1.0), min(lamplight.r, 1.0));
 }

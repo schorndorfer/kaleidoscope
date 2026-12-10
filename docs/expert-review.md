@@ -13,6 +13,7 @@ Pictures to look at: the carpets in `docs/carpets/` (`border.png` is the latest)
 3. **"Islamic" and "Persian".** Our code and notes call the star patterns "Islamic star patterns" (after the academic literature: Hankin, Kaplan, Lu and Steinhardt) and the world "Persian". Is that division right for what players will see, or should we say "Persian" or "Iranian" throughout, or be more specific (Safavid, Zand, Qajar)?
 4. **A reciter's voice.** The hall has a sound source at the niche "where a reciter would stand". It now plays a plucked phrase, not speech. If it ever becomes a voice, what would be appropriate: poetry, call to prayer (we'd guess not), nothing?
 5. **Poetry.** A puzzle ending walks the meter of the first line of Hafez's first ghazal, which opens in Arabic. Is using Hafez this way respectful? Is our gloss acceptable?
+6. **Lamps at night.** After dark the hall is lit by seven glass oil lamps on chains, one to each bay of the middle aisle. We found no source for how the hall was lit in the 1870s: the lamps' shape, number and height are guesses. What would have hung or stood there?
 
 ## 2. Architecture
 

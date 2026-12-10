@@ -67,6 +67,7 @@ src/persian_light/
     nasir_al_mulk.py    the connected spaces as one layout
     first_playable.py   the first puzzle: the broken window
     drafting.py         the drafting table's mesh and data
+    lamps.py            the Glass Hall's hanging oil lamps
     dastgah.py          the dastgāh modes; tar, setar, santur and daf
     divan.py            the Book's text, with checks on it
     manuscript.py       the Book's pages
@@ -84,7 +85,7 @@ web/public/assets/      generated, git-ignored: manifest.json, shared/ and one f
 tools/                  check.py: the checks GitHub runs
                         review.py: the critic and the judge, each a Claude that sees only its pictures
                         frames.py: reference frames from both renderers, captured and compared; `plain` draws the test world
-                        web_sky.mjs, godot_sky.gd, godot_night.gd: the renderers' sun, moon and night, for the tests
+                        web_sky.mjs, godot_sky.gd, godot_night.gd, godot_lamps.gd: the renderers' sun, moon, night and lamps, for the tests
                         godot_tour_input.gd: keys and mouse while a scene runs, for the test that tours ignore them
                         godot_eyes.gd: the exposure Godot's eyes settle to, for its test
 prototypes/             single-file experiments

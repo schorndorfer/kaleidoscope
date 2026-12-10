@@ -874,3 +874,10 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **Not yet:** rooms are still very dark at night (pl-g4d).
 - **The web viewer has the same night** (pl-8sx; `web/src/moon.ts` `night()`, `web/src/stars.ts`), compared with Godot's by `tests/test_night.py`. Its stars are drawn brighter, because its tone curve shows faint light darker, and its glass keeps the glow it had.
 - **Godot's stained glass glows from outside at night too** (pl-98q; `LAMPLIGHT` in `godot/world.gd`), as if its rooms were lit; from inside it stays dark. Stars are sized against the picture's height, so a sharp screen or a supersampled film keeps them.
+
+## Lamps in the Glass Hall (pl-7n6)
+10 Dec 2026, in Godot, approved by the owner from before and after pictures. From the court the hall's windows glowed, but its open door showed black. Seven oil lamps now hang down the middle aisle, one to a bay, and are lit as the stars come out (`persia/lamps.py`, `Layout.lamps`, `godot/lamps.gd`).
+- **Oil, not kerosene**, which became common in Iran only in the 1890s; the world's year is 1876. That comes from search summaries of Encyclopaedia Iranica, whose site refuses automated readers, so nobody here has read the articles. The lamps' shape, number and height are estimates: a question in `docs/expert-review.md`.
+- **Dim on purpose:** the owner likes rooms dark with light that stands out (pl-g4d).
+- **Cost, hall by night at 1600 × 900:** 13.6 ms a frame without lamps, 16.8 with. It was 20.4 until the swaying plants had their own shader: while every surface's shader could move it, Godot redrew all seven lamps' shadows every frame.
+- **Not yet:** the web viewer hangs the lamps but doesn't light them. The bounced light is one flat value, not baked.

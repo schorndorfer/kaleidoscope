@@ -457,6 +457,14 @@ class SoundSource:
 
 
 @dataclass(frozen=True)
+class Lamp:
+    """A flame that lights its room after dark (what holds it is a ``PlacedMesh``)."""
+
+    flame: Vec3
+    room: str
+
+
+@dataclass(frozen=True)
 class View:
     id: str
     name: str
@@ -478,6 +486,7 @@ class Layout:
     trees: tuple[Tree, ...] = ()
     birds: tuple[Bird, ...] = ()
     sounds: tuple[SoundSource, ...] = ()
+    lamps: tuple[Lamp, ...] = ()
     obstacles: tuple[tuple[Plan, ...], ...] = ()  # other plan polygons you can't walk through
     solids: tuple[Solid, ...] = ()  # building mass beyond the rooms' own (an iwan's pishtaq)
     # "map": as authored (x east, z north); "engine": carried into the renderers' right-handed
@@ -697,6 +706,7 @@ class Layout:
             "sounds": [
                 {"id": s.id, "position": list(s.position), "kind": s.kind} for s in self.sounds
             ],
+            "lamps": [{"flame": list(lamp.flame), "room": lamp.room} for lamp in self.lamps],
             "massing": [
                 [round(v, 4) for v in (b.x0, b.x1, b.y0, b.y1, b.z0, b.z1)] for b in self.massing()
             ],

@@ -112,6 +112,16 @@ static func load_space(path: String) -> Node3D:
 	return scene
 
 
+# Whether the wind moves any of a surface: its vertex colours' alpha, below one (the core's
+# with_sway).
+static func _sways(mesh: Mesh, surface: int) -> bool:
+	var colours: PackedColorArray = mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]
+	for c in colours:
+		if c.a < 0.996:
+			return true
+	return false
+
+
 # Give every opaque surface the space shader (space.gdshader), with the glass it's lit
 # through: the layout's windows and skylights as flat panes, and the dome's drum; and the
 # probes baked as `bake` (a manifest in the world's bakes/), if given. Returns the materials and
@@ -182,7 +192,6 @@ static func light_through_glass(
 			if mat == null or mat.resource_name.begins_with("glass-"):
 				continue
 			var sm := ShaderMaterial.new()
-			sm.shader = two_sided if mat.cull_mode == BaseMaterial3D.CULL_DISABLED else shader
 			sm.set_shader_parameter("albedo_color", mat.albedo_color)
 			sm.set_shader_parameter("use_texture", mat.albedo_texture != null)
 			if mat.albedo_texture:
@@ -192,6 +201,11 @@ static func light_through_glass(
 			# surfaces came out white.
 			var has_colours: bool = (m.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR) != 0
 			sm.set_shader_parameter("use_vertex_color", mat.vertex_color_use_as_albedo or has_colours)
+			var both_sides := mat.cull_mode == BaseMaterial3D.CULL_DISABLED
+			if has_colours and _sways(m.mesh, s):
+				sm.shader = load("res://space_two_sided_swaying.gdshader" if both_sides else "res://space_swaying.gdshader")
+			else:
+				sm.shader = two_sided if both_sides else shader
 			sm.set_shader_parameter(
 				"alpha_cut", mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			)

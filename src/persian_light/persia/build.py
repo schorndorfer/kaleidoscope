@@ -19,9 +19,10 @@ from persian_light.core.build import write_ambience, write_layout, write_space, 
 from persian_light.core.frame import as_placed, engine_panel, to_engine
 from persian_light.core.gltf import write_glb
 from persian_light.core.layout import COLUMN_RADIUS, Layout
+from persian_light.core.mesh import Mesh
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
-from persian_light.persia import dastgah, drafting
+from persian_light.persia import dastgah, drafting, lamps
 from persian_light.persia import first_playable as fp
 from persian_light.persia.birds import SPECIES as BIRDS
 from persian_light.persia.birds import bird_mesh, wing_mesh
@@ -622,6 +623,28 @@ def _build_drafting(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def _hall_lamp() -> Mesh:
+    return lamps.lamp_mesh(HALL_BAYS.crown() - lamps.FLAME_HEIGHT)
+
+
+def _build_lamp(out_dir: Path) -> list[dict[str, Any]]:
+    """The Glass Hall's hanging oil lamp (persia/lamps.py)."""
+    (out_dir / "lamps").mkdir(parents=True, exist_ok=True)
+    mesh = _hall_lamp()
+    rel = f"lamps/{lamps.ASSET}.glb"
+    write_glb(as_placed(_layout(), lamps.ASSET, mesh), out_dir / rel)
+    return [
+        {
+            "id": lamps.ASSET,
+            "kind": "mesh",
+            "path": rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "note": "y up; origin at the flame, its chain reaching the vault's crown",
+        }
+    ]
+
+
 def _build_music(out_dir: Path) -> list[dict[str, Any]]:
     """The dastgāh modes as data, and each instrument playing Shur's scale up and back down
     (persia/dastgah.py, core/music.py): to hear the voices and the koron."""
@@ -676,6 +699,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         **{sp.wing_asset: wing_mesh(sp) for sp in BIRDS},
         PLANTING_ASSET: planting_mesh(_court_planting()),
         drafting.ASSET: drafting.table_mesh(),
+        lamps.ASSET: _hall_lamp(),
     }
     textures = {
         p.stem: Image.open(p)
@@ -812,6 +836,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + write_ambience(out_dir)
         + _build_music(out_dir)
         + _build_drafting(out_dir)
+        + _build_lamp(out_dir)
         + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
         + write_surfaces(out_dir)
