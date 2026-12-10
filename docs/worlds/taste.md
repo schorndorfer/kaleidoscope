@@ -24,6 +24,7 @@
   - The Glass Hall: the best had "the richest color in the stained glass", but "wouldn't mind seeing any of these at different times of the day".
   - The vestibule: torn between "the brightness on the pavement" and "the illumination on the dome".
   - The moonlit court: "hinting at something I would like to see, a nightime scene", but the palm's shadow is "a little to stark and "spidery"". "Maybe if the sky were filled with stars, and the shadow as a bit less starkly black".
+- 10 Dec 2026: The court by night, redone with the real stars, a deep blue sky and soft blue-grey shadows: "I like the after pictures".
 
 ## Rejected
 —

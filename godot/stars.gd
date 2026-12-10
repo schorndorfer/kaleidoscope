@@ -5,7 +5,8 @@
 # exactly where the sun does (tests/test_stars.py checks the core; --check_sky checks this).
 #
 # A child of the scene: build() returns the Sky for the scene's Environment; the stars follow
-# the camera, far off, so walls in front of them hide them.
+# the camera, far off, so walls in front of them hide them. Over a world (pl-df8) they join its own
+# sky instead: build_over(), then show_at() as its hour changes.
 extends Node3D
 
 const RADIUS := 800.0  # within the camera's far plane, beyond anything in a room
@@ -48,6 +49,37 @@ static func altitude_azimuth(ra: float, dec: float, d: float, h: float, lat: flo
 
 
 func build(assets: String) -> Sky:
+	_build_stars(assets)
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = load("res://night_sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_32  # nothing reflects it; keep its upkeep small
+	_turn()
+	return sky
+
+
+# Over a world, whose sky (day_sky.gdshader) and clock they follow.
+func build_over(assets: String, sky: ShaderMaterial) -> void:
+	_build_stars(assets)
+	star_material.set_shader_parameter("clouded", 1.0)
+	sky_material = sky
+	speed = 0.0
+
+
+# The world's hour, how bright (0: day), and the faintest magnitude seen.
+func show_at(d: float, h: float, bright: float, faintest: float) -> void:
+	day = d
+	hour = h
+	visible = bright > 0.0
+	set_process(visible)
+	star_material.set_shader_parameter("brightness", bright)
+	star_material.set_shader_parameter("limit_mag", faintest)
+	# The band is as faint as the faintest stars: gone in a full moon's light.
+	sky_material.set_shader_parameter("milky_way", bright * smoothstep(5.5, 6.5, faintest))
+
+
+func _build_stars(assets: String) -> void:
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + "manifest.json"))
 	var entry: Dictionary = {}
 	for a in manifest["assets"]:
@@ -101,15 +133,8 @@ func build(assets: String) -> Sky:
 	stars.mesh = mesh
 	stars.material_override = star_material
 	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stars.extra_cull_margin = RADIUS
 	add_child(stars)
-
-	sky_material = ShaderMaterial.new()
-	sky_material.shader = load("res://night_sky.gdshader")
-	var sky := Sky.new()
-	sky.sky_material = sky_material
-	sky.radiance_size = Sky.RADIANCE_SIZE_32  # nothing reflects it; keep its upkeep small
-	_turn()
-	return sky
 
 
 func set_brightness(b: float) -> void:

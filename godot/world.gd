@@ -40,6 +40,7 @@ const Sound = preload("res://sound.gd")
 const Aerial = preload("res://aerial.gd")
 const Drafting = preload("res://drafting.gd")
 const Moon = preload("res://moon.gd")
+const Stars = preload("res://stars.gd")
 const Worlds = preload("res://worlds.gd")
 
 const HOURS_PER_SECOND := 1.0  # holding [ or ]
@@ -81,10 +82,13 @@ var eye := 1.0  # the eyes' exposure, before 2^--exposure
 var clouds: Node  # the cloud field's driver (clouds.gd, pl-2rl.1)
 var year := 0  # the world's, or --year: the moon's (pl-2rl.3); the sun's clock has none
 var moon_light: DirectionalLight3D
+var stars: Node3D  # over the courts by night (pl-df8)
+var night_eyes := 1.0  # how much further the eyes open at night (moon.gd)
 var moon_phase := ""  # for the caption
 # The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
 # winter morning in the Glass Hall (light ~0.3% of white) read black at 1.
 const KEY := 2.0
+const STARS := 3.0  # the stars' brightness over the courts, against the hub's
 
 
 func _ready() -> void:
@@ -129,6 +133,10 @@ func _ready() -> void:
 	year = int(args.get("year", world["year"]))
 	Moon.build(assets, Space.sky_material)
 	moon_light = Moon.add_light(self)
+	stars = Stars.new()
+	stars.latitude = float(world["place"]["latitude"])
+	add_child(stars)
+	stars.build_over(assets, Space.sky_material)
 	eyes = (load("res://eyes.gd") as GDScript).new(daylight_zones(layout), layout["walkable"])
 	adapt = not (args.has("linear") or args.has("tour"))
 	if adapt:
@@ -343,6 +351,9 @@ func _update_sun() -> void:
 	Space.set_sun(sun, lit["materials"], lit["bakes"], toward_sun)
 	var mo := Moon.show(moon_light, Space.sky_material, lit["materials"], lit["bakes"], year, day, hour, toward_sun, world["place"])
 	moon_phase = Moon.phase_name(mo)
+	night_eyes = mo["eyes"]
+	# At the night's exposure. Brighter than the hub's, since this sky isn't black.
+	stars.show_at(day, hour, STARS * float(mo["stars"]) / (KEY * Moon.NIGHT_EYES), float(mo["faintest"]))
 	if args.has("check_moon"):
 		var d: Vector3 = mo["dir"]
 		print("PL moon %d day %.1f hour %.2f dir %.5f %.5f %.5f lit %.4f light %.4f %s" % [year, day, hour, d.x, d.y, d.z, mo["illuminated"], mo["light"], moon_phase])
@@ -506,8 +517,8 @@ func _set_aloft(on: bool) -> void:
 # Aloft, a little less: a whole sunlit complex in view, the court's paving and the sky.
 func _eye_target() -> float:
 	if aloft:
-		return 0.6
-	return eyes.target(Vector2(walker.feet.x, walker.feet.z), walker.yaw, walker.pitch)
+		return 0.6 * night_eyes
+	return night_eyes * eyes.target(Vector2(walker.feet.x, walker.feet.z), walker.yaw, walker.pitch)
 
 
 # Ease the eyes toward the room's level: in 0.8 s to brighter light, 3 s to dimmer.

@@ -1,7 +1,7 @@
 // The open sky over the courts (pl-2rl.2): the uniform sky the light model uses, brighter and
 // paler toward the horizon, with the sun's disc and the glow round it. space.gd's set_sun
 // gives it the same sun_dir and sky_radiance as every surface, so the disc stands where the
-// sun lights from and the sky dims with the daylight ramp (night: black, for the stars).
+// sun lights from and the sky dims with the daylight ramp (by night moon.gd adds the moonlit sky, pl-df8).
 // moon.gd adds the moon (moon.gdshaderinc) and its light on the clouds.
 //
 // Zenith radiance is sky_radiance (SKY_COLOR x 0.8 x daylight, Cycles' uniform sky), so a
@@ -11,6 +11,7 @@ shader_type sky;
 
 #include "res://clouds.gdshaderinc"
 #include "res://moon.gdshaderinc"
+#include "res://milky_way.gdshaderinc"
 
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 sky_radiance = vec3(0.36, 0.5, 0.8);
@@ -19,6 +20,8 @@ uniform float sun_radius = 0.00465;    // radians: the sun's apparent radius, 0.
 uniform float limb_darkening = 0.6;    // linear law, I(mu) = 1 - u (1 - mu), u ~ 0.6 in the visible
 uniform float disc_radiance = 60.0;    // against the zenith: clipped white, it blooms
 uniform float aureole = 1.0;
+uniform vec3 night_radiance = vec3(0.0); // the zenith's by night, as seen (moon.gd)
+uniform float milky_way = 0.0;         // by night (stars.gd)
 
 void sky() {
 	vec3 d = EYEDIR;
@@ -48,6 +51,10 @@ void sky() {
 	float mu = sqrt(max(1.0 - r * r, 0.0));
 	float edge = 1.0 - smoothstep(0.85, 1.15, r);
 	sky += tint * lum * disc_radiance * (1.0 - limb_darkening * (1.0 - mu)) * edge * strength;
+	sky += night_radiance * (1.0 + 1.5 * toward_horizon);
+	if (milky_way > 0.0) {
+		sky += milky_way_light(d) * milky_way;
+	}
 	// The moon (pl-2rl.3), behind the clouds.
 	sky += moon_sky(d);
 	// The clouds (pl-2rl.1): the layer where the eye's ray crosses it, fading into the haze

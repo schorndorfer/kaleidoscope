@@ -866,3 +866,9 @@ It needed these edits outside its own file, each a place where Persia was still 
   - Of 30 pairs, the critic's average ordered 17 as the owner did, 10 the other way and 3 tied: not clearly better than chance (about 1 in 6 to do as well by luck). By line, with/against: 1 10/6, 2 6/6, 3 6/2, 4 1/2, 6 12/8, 7 7/5, 8 4/2, 10 11/4; the rest tied.
   - The owner would leave 17 of the 20 as they are. The critic averaged below 3 on 15, the owner's three refusals among them.
   - Brightness alone didn't decide it: the owner chose the brightest game-rendered bath but the darkest dome. Their reasons were light you can see in the air and rich colour in the glass. The path-traced bath and dome, clearer but with no haze, were two of the three refusals (pl-g4d). The third was the moonlit court, which they'd like to see done properly (pl-df8).
+
+## Night over the courts (pl-df8)
+10 Dec 2026, approved by the owner from before and after pictures. In Godot, the hub's real stars and Milky Way now stand over a world's courts, hidden by its clouds; the sky lights the shade; and the eyes open six times further after dark (`godot/moon.gd`, `night()`).
+- **Graded, not physical.** Moonlight scattered by the air as sunlight is gives shade as light as the day's, and at eyes this open it looked like an overcast afternoon. So, as films do, the shade gets 0.4 of that light, a little bluer, and the sky is drawn darker than the moonlit ground.
+- **A full moon truly hides all but the brightest stars.** Here it takes only the faintest magnitude, and the Milky Way: the owner asked for a sky filled with stars.
+- **Not yet:** rooms are still very dark at night (pl-g4d).

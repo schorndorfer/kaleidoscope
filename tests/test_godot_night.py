@@ -1,0 +1,68 @@
+"""Godot's nights (pl-df8): the sky lights the shade, the stars come out, the eyes open."""
+
+import json
+import math
+import subprocess
+from dataclasses import asdict
+from pathlib import Path
+
+import pytest
+
+from persian_light.persia.world import SHIRAZ
+
+ROOT = Path(__file__).parent.parent
+GODOT = Path("/Applications/Godot.app/Contents/MacOS/Godot")
+SUN = 5 / math.pi  # space.gd's
+
+
+@pytest.fixture(scope="module")
+def nights():
+    if not GODOT.exists():
+        pytest.skip("Godot isn't installed")
+    # Noon; the full moon of 29 December 1876, high; and two weeks before it, no moon.
+    moments = [
+        {"year": 1876, "day": day, "hour": hour, "place": asdict(SHIRAZ)}
+        for day, hour in [(172, 12), (364, 23), (349, 23)]
+    ]
+    script = ROOT / "tools" / "godot_night.gd"
+    command = [GODOT, "--headless", "--path", ROOT / "godot", "--script", script, "--"]
+    run = subprocess.run(
+        [*map(str, command), json.dumps(moments)], capture_output=True, text=True, timeout=60
+    )
+    lines = [x for x in run.stdout.splitlines() if x.startswith("PL night ")]
+    assert lines, run.stdout + run.stderr
+    return json.loads(lines[0].removeprefix("PL night "))
+
+
+def luminance(rgb):
+    return sum(w * c for w, c in zip((0.2126, 0.7152, 0.0722), rgb, strict=True))
+
+
+def test_by_day_nothing_changes(nights):
+    noon = nights[0]
+    assert noon["sky"] == [0, 0, 0]
+    assert (noon["moonlight"], noon["eyes"], noon["stars"]) == (0, 1, 0)
+
+
+def test_moonlit_shade_is_lit_but_deeper_than_the_days(nights):
+    """Never black, and never the day's full share, which looks like an overcast afternoon."""
+    full = nights[1]
+    assert full["moon_altitude"] > 45
+    night, day = (luminance(full[k]) for k in ("sky", "day_sky"))
+    assert 0.2 < (night / full["moonlight"]) / (day / SUN) < 0.7
+
+
+def test_without_a_moon_there_is_starlight(nights):
+    full, dark = nights[1:]
+    assert dark["moonlight"] == 0
+    assert 0 < max(dark["sky"]) < max(full["sky"])
+
+
+def test_the_stars_come_out_and_moonlight_hides_the_faintest(nights):
+    full, dark = nights[1:]
+    assert full["stars"] == dark["stars"] == 1
+    assert full["faintest"] < dark["faintest"] <= 6.5
+
+
+def test_the_eyes_open_at_night(nights):
+    assert nights[1]["eyes"] > 2

@@ -6,6 +6,9 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 
+#include "res://clouds.gdshaderinc"
+
+uniform float clouded = 0.0;        // 1 over the courts, where clouds hide them
 uniform float limit_mag = 6.5;      // the faintest the eye sees on a dark night
 uniform float brightness = 1.0;     // the whole sky, for the night exposure
 uniform float radius_px = 1.3;      // a faint star's radius, pixels
@@ -35,6 +38,11 @@ void vertex() {
 	float radius = radius_px * (1.0 + 0.35 * clamp(log(flux) / log(10.0) - 1.5, 0.0, 2.0));
 	vec3 grey = vec3(dot(COLOR.rgb, vec3(0.2126, 0.7152, 0.0722)));
 	v_light = mix(grey, COLOR.rgb, saturation) * peak * brightness * step(0.0, sin_alt);
+	if (clouded > 0.0 && sin_alt > 0.0) {
+		vec3 eye = MODEL_MATRIX[3].xyz;
+		vec2 at = eye.xz + dir.xz * ((cloud_shape.x - eye.y) / sin_alt);
+		v_light *= 1.0 - clouded * cloud_density_lod(at, 0.0) * smoothstep(0.015, 0.12, sin_alt);
+	}
 	v_corner = UV;
 	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
 	// Sized in pixels: the corner moved in clip space, scaled back by w.

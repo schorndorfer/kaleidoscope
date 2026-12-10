@@ -123,8 +123,13 @@ static func seen_from(place: Dictionary, year: int, day: float, hour: float) -> 
 # A full moon's light, against the sun's 5/π: far more than the true ~1/400 000, standing for
 # eyes long adapted to the dark (as night scenes are drawn), cool as night vision sees it.
 const FULL_MOON_ENERGY := 0.07
-const TINT := Color(0.78, 0.86, 1.0)
+const TINT := Color(0.62, 0.78, 1.0)
 const NIGHT_GLOW := 0.6  # the lit face's radiance at night, in the sky shader's units
+const SHADE := 0.4  # the sky's light in moonlit shade, against its share by day
+const SKY_SEEN := Vector3(0.03, 0.045, 0.065)  # and the sky as seen, darker still (night())
+const COOL := Vector3(0.8, 1.0, 1.25)  # the shade, bluer than by day
+const NIGHT_EYES := 6.0  # how much further the eyes open at night than by day
+const STARLIGHT := 0.01  # a moonless night's sky, against the day's: again far more than the true
 const DAY_GLOW := 0.35  # by day, against the sky's: a full moon is about a third as bright
 
 
@@ -150,6 +155,30 @@ static func add_light(parent: Node) -> DirectionalLight3D:
 	return light
 
 
+# The night (pl-df8), for a moon (seen_from) and a sun: the moon's strength; the sky's radiance,
+# which lights the shade; how far the eyes open; how far the stars are out (0 to 1), and the
+# faintest magnitude seen. All as by day until the sun is down.
+static func night(mo: Dictionary, toward_sun: Vector3) -> Dictionary:
+	var dir: Vector3 = mo["dir"]
+	var alt := rad_to_deg(asin(clampf(dir.y, -1.0, 1.0)))
+	var sun_elev := rad_to_deg(asin(clampf(toward_sun.y, -1.0, 1.0)))
+	var down := 1.0 - smoothstep(-6.0, 0.0, sun_elev)
+	var dark := 1.0 - smoothstep(-12.0, -2.0, sun_elev)
+	var dusk := 1.0 - smoothstep(-7.0, 3.0, sun_elev)  # the eyes open as the light goes
+	var full: float = FULL_MOON_ENERGY * float(mo["light"]) * down
+	# Air scatters moonlight as it does sunlight, so the true moonlit sky is the sky the sun would
+	# make from there, in the moon's proportion to the sun. Drawn so, at eyes this open, night is
+	# an overcast day, as in a long exposure. So, as films do: less of it in the shade, which
+	# stays deep but readable, and a sky darker than the ground the moon lights, for the stars.
+	var moonlit := Space.sky_radiance(dir) * (full / (5.0 / PI))
+	var starlit := Space.sky_radiance(Vector3.UP) * STARLIGHT * dusk
+	# A full moon truly hides all but the brightest; here only the faintest magnitude of them.
+	var up := smoothstep(0.0, 20.0, alt)
+	return {"moonlight": full * smoothstep(0.0, 8.0, alt), "sky": (moonlit * SHADE + starlit) * COOL,
+		"sky_seen": (moonlit + starlit) * SKY_SEEN, "eyes": pow(NIGHT_EYES, dusk),
+		"stars": dark, "faintest": 6.5 - clampf(float(mo["light"]), 0.0, 1.0) * up}
+
+
 # Place the moon for the hour: its disc, its light, and (once the sun is down and the moon
 # up) the surfaces' key direction, so moonlight comes through the glass, the recesses and
 # the clouds just as the sun's does. Returns the moon (seen_from) for the caption.
@@ -161,7 +190,7 @@ static func show(
 	var dir: Vector3 = mo["dir"]
 	var alt := rad_to_deg(asin(clampf(dir.y, -1.0, 1.0)))
 	var sun_elev := rad_to_deg(asin(clampf(toward_sun.y, -1.0, 1.0)))
-	var night := 1.0 - smoothstep(-6.0, 20.0, sun_elev)  # as the sky's daylight ramp
+	var dusk := 1.0 - smoothstep(-6.0, 20.0, sun_elev)  # as the sky's daylight ramp
 	# From the moon toward the sun: the phase angle from the ephemeris, turned toward the sun
 	# as it stands in this sky.
 	var fv := deg_to_rad(float(mo["phase_angle"]))
@@ -169,34 +198,45 @@ static func show(
 	across = across.normalized() if across.length() > 1e-6 else Vector3(mo["up"])
 	var moon_sun := -cos(fv) * dir + sin(fv) * across
 	var sky_lum := Vector3(0.2126, 0.7152, 0.0722).dot(Space.sky_radiance(toward_sun))
-	var glow := DAY_GLOW * sky_lum + NIGHT_GLOW * night * night
+	var tonight := night(mo, toward_sun)
+	var glow := DAY_GLOW * sky_lum + NIGHT_GLOW * dusk * dusk / float(tonight["eyes"])
 	var above := smoothstep(-0.5, 0.5, alt)
 	sky.set_shader_parameter("moon_dir", dir)
 	sky.set_shader_parameter("moon_up", mo["up"])
 	sky.set_shader_parameter("moon_sun", moon_sun)
 	sky.set_shader_parameter("moon_radius", mo["radius"])
 	sky.set_shader_parameter("moon_glow", glow * above)
-	sky.set_shader_parameter("moon_earthshine", 0.012 * (1.0 - float(mo["illuminated"])) * night)
-	sky.set_shader_parameter("moon_sky_light", 0.03 * float(mo["light"]) * night * above)
+	sky.set_shader_parameter("moon_earthshine", 0.012 * (1.0 - float(mo["illuminated"])) * dusk)
+	sky.set_shader_parameter("moon_sky_light", 0.03 * float(mo["light"]) * dusk * above / float(tonight["eyes"]))
 	# The light: on only once the sun is down, rising from the horizon as the sun's does.
-	var strength := FULL_MOON_ENERGY * float(mo["light"]) * smoothstep(0.0, 8.0, alt) * (1.0 - smoothstep(-6.0, 0.0, sun_elev))
+	var strength: float = tonight["moonlight"]
 	light.visible = sun_elev <= 0.0 and strength > 1e-5
 	if light.visible:
 		var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD
 		light.look_at_from_position(Vector3.ZERO, -dir, up)
 		light.light_energy = strength
-		# Its bounce: the bakes are linear in the light, so the moon's is the sun's bake for
-		# the moon's direction, scaled to its strength (the sky's share stays the sun's).
-		var params := {"sun_dir": dir}
-		if not bakes.is_empty():
-			var sun_w: Vector4 = Space.probe_weights(bakes, toward_sun)["probe_weight"]
+	# The sky's light, on what stands open to it and (its bake) in the rooms.
+	var sky_light: Vector3 = Space.sky_radiance(toward_sun) + tonight["sky"]
+	sky.set_shader_parameter("night_radiance", tonight["sky_seen"])
+	var params := {"sky_radiance": sky_light}
+	if light.visible:
+		params["sun_dir"] = dir
+	if not bakes.is_empty():
+		var w: Vector4 = Space.probe_weights(bakes, toward_sun)["probe_weight"]
+		if light.visible:
+			# Its bounce: the bakes are linear in the light, so the moon's is the sun's bake for
+			# the moon's direction, scaled to its strength.
+			var sky_share := w.w
 			params.merge(Space.probe_weights(bakes, dir))
-			var w: Vector4 = params["probe_weight"]
-			var k := strength / (5.0 / PI) / maxf(smoothstep(0.0, 8.0, alt), 1e-6)
-			params["probe_weight"] = Vector4(w.x * k, w.y * k, w.z * k, sun_w.w)
-		for m in materials:
-			for key in params:
-				m.set_shader_parameter(key, params[key])
+			w = params["probe_weight"]
+			w *= strength / (5.0 / PI) / maxf(smoothstep(0.0, 8.0, alt), 1e-6)
+			w.w = sky_share
+		w.w += float(tonight["sky"].y) / Space.sky_radiance(Vector3.UP).y
+		params["probe_weight"] = w
+	for m in materials:
+		for key in params:
+			m.set_shader_parameter(key, params[key])
+	mo.merge(tonight)
 	return mo
 
 
