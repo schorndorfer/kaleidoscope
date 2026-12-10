@@ -27,8 +27,9 @@
 # frame drawn and saved here, so it works with the window hidden (Godot's --write-movie keeps
 # the last image once macOS stops drawing a window that isn't visible). Use with --fixed-fps.
 #
-# Eyes adapt, as in the web viewer: the exposure eases toward the room you're in (1/√ of its
-# daylight factor: faster to bright, slower to dark), on 2^--exposure, through a filmic
+# Eyes adapt: the exposure eases toward the room you're in (1/√ of its daylight factor, as in
+# the web viewer) or a brighter one you're looking into (eyes.gd), faster to bright, slower to
+# dark, on 2^--exposure, through a filmic
 # curve (--tonemap filmic, aces or agx). --linear holds it fixed and untoned, as render.gd does, for comparing light with
 # Cycles; a tour keeps that too, each shot with its own exposure.
 extends Node3D
@@ -74,7 +75,7 @@ var saved := 0  # --frames: frames written
 var sound: Node  # the sources and footsteps (sound.gd)
 var mirror: WaterMirror  # the water's mirror and ripples (water.gd)
 var env: Environment
-var zones := []  # each room's box on the ground and its daylight factor: [x0, x1, z0, z1, daylight]
+var eyes: RefCounted  # what they settle to (eyes.gd)
 var adapt := false
 var eye := 1.0  # the eyes' exposure, before 2^--exposure
 var clouds: Node  # the cloud field's driver (clouds.gd, pl-2rl.1)
@@ -128,7 +129,7 @@ func _ready() -> void:
 	year = int(args.get("year", world["year"]))
 	Moon.build(assets, Space.sky_material)
 	moon_light = Moon.add_light(self)
-	zones = daylight_zones(layout)
+	eyes = (load("res://eyes.gd") as GDScript).new(daylight_zones(layout), layout["walkable"])
 	adapt = not (args.has("linear") or args.has("tour"))
 	if adapt:
 		var curves := {"aces": Environment.TONE_MAPPER_ACES, "agx": Environment.TONE_MAPPER_AGX, "filmic": Environment.TONE_MAPPER_FILMIC}
@@ -501,17 +502,12 @@ func _set_aloft(on: bool) -> void:
 	_update_sun()
 
 
-# The exposure the eyes settle to where you stand: 1/√ of the room's daylight (1 outside them).
+# The exposure the eyes settle to, where you stand and looking where you look (eyes.gd).
 # Aloft, a little less: a whole sunlit complex in view, the court's paving and the sky.
 func _eye_target() -> float:
 	if aloft:
 		return 0.6
-	var x: float = walker.feet.x
-	var z: float = walker.feet.z
-	for q in zones:
-		if x >= q[0] and x <= q[1] and z >= q[2] and z <= q[3]:
-			return 1.0 / sqrt(q[4])
-	return 1.0
+	return eyes.target(Vector2(walker.feet.x, walker.feet.z), walker.yaw, walker.pitch)
 
 
 # Ease the eyes toward the room's level: in 0.8 s to brighter light, 3 s to dimmer.

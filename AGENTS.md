@@ -85,6 +85,7 @@ tools/                  check.py: the checks GitHub runs
                         frames.py: reference frames from both renderers, captured and compared; `plain` draws the test world
                         web_sky.mjs, godot_sky.gd: the renderers' sun and moon, for the test against the core's
                         godot_tour_input.gd: keys and mouse while a scene runs, for the test that tours ignore them
+                        godot_eyes.gd: the exposure Godot's eyes settle to, for its test
 prototypes/             single-file experiments
 docs/                   plan.md, decisions.md, performance.md, references.md, worlds/
 ```

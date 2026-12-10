@@ -839,3 +839,9 @@ It needed these edits outside its own file, each a place where Persia was still 
 
 ## The notebook is Kaleidoscope; its first post, Persian Geometry (pl-79g)
 9 Dec 2026, the owner's decision. The site takes the project's name, and its first post covers star patterns, girih tiles and the Darb-i Imam's two scales, after Lu & Steinhardt (2007), Tennant (2008) and Cromwell (2009). It replaces "Stars from polygons in contact", whose address redirects to it. The papers themselves stay out of git (`docs/references/` is ignored); `docs/references.md` cites them.
+
+## Godot's eyes settle to what you look at (pl-d2t)
+9 Dec 2026, the owner's choice from before and after pictures. Godot opens in the dim vestibule, and eyes adapted to that room alone turned the sunlit court beyond the arch nearly white. Now a brighter room in the gaze counts for most of the level (`godot/eyes.gd`): nine rays within 8° of where you look, followed over the plan through doorways. The opening view closes by 1.2 stops; the other named views stay within 0.05.
+- **Not from the picture:** measuring the frame would let a bird or a ripple move the exposure.
+- **Not the tone curve:** a higher white point brought back some blue in the sky, but dulled the court's own views. The sky through the arch stays white.
+- **Not in the web viewer**, whose tone curve already keeps the court's colour there.
