@@ -284,12 +284,19 @@ static func _thicken_roofs(scene: Node3D, layout: Dictionary) -> void:
 		twin.transform = m.transform.translated(Vector3(0, ROOF_TWIN, 0))
 		m.get_parent().add_child(twin)
 static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
+	var above := {}  # rooms at ground level, on the plan: no earth there
 	for room in layout["rooms"]:
-		if room.has("dome") and float(room.get("level", 0.0)) >= 0.0:
-			_thicken_dome_walls(scene, room)
+		if float(room.get("level", 0.0)) >= 0.0:
+			above[room["id"]] = PackedVector2Array(room["floor"].map(func(q: Array) -> Vector2: return Vector2(q[0], q[1])))
+	for room in layout["rooms"]:
+		if room["ceiling"] in ["dome", "flat"] and float(room.get("level", 0.0)) >= 0.0:
+			_thicken_walls(scene, room)
 		if float(room.get("level", 0.0)) >= 0.0:
 			continue
 		for wall in room["walls"]:
+			# The stair's top wall is the vestibule's too: its earth would stand in that room.
+			if wall["openings"].any(func(o: Dictionary) -> bool: return above.has(o.get("to"))):
+				continue
 			var top := 0.0
 			for q in wall["outline"]:
 				top = maxf(top, float(q[1]))
@@ -303,26 +310,35 @@ static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
 			var pl: Dictionary = wall["plane"]
 			var u := _v3(pl["u"]); var v := _v3(pl["v"]); var n := _v3(pl["normal"])
 			var length := float(wall["length"])
+			# Past each end, round the corner, unless a room at ground level is there.
+			var ends := [-length / 2.0, length / 2.0]
+			for side: int in [-1, 1]:
+				var past: Vector3 = _v3(pl["origin"]) + u * side * (length + WALL_BAND) / 2.0 - n * WALL_BAND / 2.0
+				if not above.values().any(func(f: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(Vector2(past.x, past.z), f)):
+					ends[(side + 1) / 2] += side * WALL_BAND
 			var box := BoxMesh.new()
-			box.size = Vector3(length + 2.0 * WALL_BAND, top + WALL_BAND - bottom, WALL_BAND)
+			box.size = Vector3(ends[1] - ends[0], top + WALL_BAND - bottom, WALL_BAND)
 			var band := MeshInstance3D.new()
 			band.mesh = box
 			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			band.transform = Transform3D(Basis(u, v, n), _v3(pl["origin"])  # the outline is centred on it
-				+ v * ((bottom + top + WALL_BAND) / 2.0) - n * (WALL_BAND / 2.0))
+				+ u * ((ends[0] + ends[1]) / 2.0) + v * ((bottom + top + WALL_BAND) / 2.0) - n * (WALL_BAND / 2.0))
 			scene.add_child(band)
 
 
-# A dome chamber above ground leaked the same way, along its corners and its walls' feet
-# (pl-g4d). Its walls get their thickness too, but only up to the drum's foot (the windows are
-# just above) and round the door, a little clear of the passage's lining. It must fit between
-# the chamber and the court (nasir_al_mulk.py DOME_WALL), or it would shade the paving.
-const DOME_WALL := 0.58  # metres
+# The dome chamber and the vestibule, above ground, leaked the same way, along their corners and
+# their walls' feet (pl-g4d). Their walls get their thickness too, but a dome's only up to the
+# drum's foot (the windows are just above), and round the door, a little clear of the passage's
+# lining. It must fit between the room and the court (nasir_al_mulk.py COURT_WALL), or it would
+# shade the paving.
+const THICK_WALL := 0.58  # metres
 const DOOR_CLEAR := 0.05
 
-static func _thicken_dome_walls(scene: Node3D, room: Dictionary) -> void:
+static func _thicken_walls(scene: Node3D, room: Dictionary) -> void:
+	if room["ceiling"] == "flat":
+		_add_lid(scene, room)
 	var foot := -0.3  # below the floor, for the line along the wall's foot
-	var top := float(room["dome"]["drum"]["y0"])
+	var top := float(room["dome"]["drum"]["y0"]) if room.has("dome") else float(room["height"]) + 0.3
 	for wall in room["walls"]:
 		var half := float(wall["length"]) / 2.0
 		var parts := [Rect2(-half, foot, 2.0 * half, top - foot)]
@@ -340,13 +356,30 @@ static func _thicken_dome_walls(scene: Node3D, room: Dictionary) -> void:
 		var u := _v3(pl["u"]); var v := _v3(pl["v"]); var n := _v3(pl["normal"])
 		for r: Rect2 in parts:
 			var box := BoxMesh.new()
-			box.size = Vector3(r.size.x, r.size.y, DOME_WALL)
+			box.size = Vector3(r.size.x, r.size.y, THICK_WALL)
 			var band := MeshInstance3D.new()
 			band.mesh = box
 			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			var c := r.get_center()
-			band.transform = Transform3D(Basis(u, v, n), _v3(pl["origin"]) + u * c.x + v * c.y - n * (DOME_WALL / 2.0 + 0.005))
+			band.transform = Transform3D(Basis(u, v, n), _v3(pl["origin"]) + u * c.x + v * c.y - n * (THICK_WALL / 2.0 + 0.005))
 			scene.add_child(band)
+
+
+# A flat ceiling's thickness, out over the walls': the sun came in along its edges.
+static func _add_lid(scene: Node3D, room: Dictionary) -> void:
+	var first := Vector2(room["floor"][0][0], room["floor"][0][1])
+	var plan := Rect2(first, Vector2.ZERO)
+	for q in room["floor"]:
+		plan = plan.expand(Vector2(q[0], q[1]))
+	plan = plan.grow(THICK_WALL)
+	var box := BoxMesh.new()
+	box.size = Vector3(plan.size.x, 0.3, plan.size.y)
+	var lid := MeshInstance3D.new()
+	lid.mesh = box
+	lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	var c := plan.get_center()
+	lid.position = Vector3(c.x, float(room.get("level", 0.0)) + float(room["height"]) + 0.155, c.y)
+	scene.add_child(lid)
 
 
 # The probes baked in Blender (blender/bake_bounce.py): each bake (a moment, and the sky) as

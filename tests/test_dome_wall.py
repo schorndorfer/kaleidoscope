@@ -7,7 +7,7 @@ from shapely.geometry import Point, Polygon
 
 from persian_light.core.space_gltf import WALL_INSET
 from persian_light.persia.dome_wall import DESIGN, openings, passage_mesh, render_mask, render_wall
-from persian_light.persia.nasir_al_mulk import DOME, DOME_WALL, VESTIBULE_DOOR, nasir_al_mulk
+from persian_light.persia.nasir_al_mulk import COURT_WALL, DOME, VESTIBULE_DOOR, nasir_al_mulk
 
 
 def test_the_arches_stand_clear_of_each_other_and_inside_the_wall():
@@ -42,15 +42,15 @@ def test_a_walls_thickness_stands_between_the_court_and_the_chamber():
     space = nasir_al_mulk(("glass",))
     rooms = [space.room(r).polygon for r in ("court", "dome-passage", "dome")]
     court, passage, dome = rooms
-    assert court.distance(dome) == pytest.approx(DOME_WALL)
-    assert DOME_WALL >= 0.5
+    assert court.distance(dome) == pytest.approx(COURT_WALL)
+    assert COURT_WALL >= 0.5
     assert court.distance(passage) == passage.distance(dome) == 0
     walk = next(p for p in space.walkable().geoms if p.contains(dome.centroid))
     assert walk.contains(Point(court.centroid.x + 3, court.centroid.y))
 
 
 def test_the_passages_lining_follows_the_doors_arch():
-    mesh = passage_mesh(VESTIBULE_DOOR.outline(), DOME_WALL)
+    mesh = passage_mesh(VESTIBULE_DOOR.outline(), COURT_WALL)
     x, y, up = mesh.vertices.T
     door = Polygon(VESTIBULE_DOOR.outline())
     assert max(door.exterior.distance(Point(a, b)) for a, b in zip(x, up, strict=True)) < 1e-6
@@ -68,9 +68,11 @@ def test_the_lining_fills_the_wall_from_the_chambers_face_to_the_courts(built_ma
     z = []
     for n in nodes:
         matrix, geometry = scene.graph[n]
-        z.append(trimesh.transform_points(scene.geometry[geometry].vertices, matrix)[:, 2])
+        at = trimesh.transform_points(scene.geometry[geometry].vertices, matrix)[:, 2]
+        if at.min() > 0:  # not the vestibule's, north of the court
+            z.append(at)
     z = np.concatenate(z)
     # Past both walls, which stand WALL_INSET into their rooms: short of them, daylight showed
     # as a white line round the arch.
     assert 18.0 - 0.02 < z.min() < 18.0 - WALL_INSET
-    assert 18.0 + DOME_WALL + WALL_INSET < z.max() < 18.0 + DOME_WALL + 0.02
+    assert 18.0 + COURT_WALL + WALL_INSET < z.max() < 18.0 + COURT_WALL + 0.02

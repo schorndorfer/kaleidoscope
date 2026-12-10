@@ -30,6 +30,7 @@
 - 10 Dec 2026: The Glass Hall at night in Godot, lit by seven hanging oil lamps: "I like this a lot".
 - 10 Dec 2026: Stained glass that glows from inside by day and from the court at night, as real glass does, over a prettier glow from both sides: "yes, I agree with you" (Claude had recommended it).
 - 10 Dec 2026: The dome chamber, walking it in Godot with its new walls and beams: "generally I'm really happy with how this is turing out". To improve: a white seam where the floor meets the wall, and a door that "feels a bit like a 2-dimensional cutout". With both fixed, and lamps at night: "I like the after pictures".
+- 10 Dec 2026: The vestibule: brick walls with a patterned panel and two pale niches, a door through a thick wall, and one lamp at night: "I'm very happy!" Wondering next whether the lamps could be dimmed and brightened, "perhaps under the player's control, perhaps sort of randomly by day".
 
 ## Rejected
 —

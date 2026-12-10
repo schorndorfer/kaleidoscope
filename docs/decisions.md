@@ -898,4 +898,16 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **Wall textures start at the wall's end** in the space glTF too. Counting from the middle had put the court's door between two arches in Godot.
 - **Web load time, nothing cached:** WebGL 2 loads in 34 s (84 s before this work), WebGPU in 15 s (17). The tests for which room a surface is in were chains of `select`, which nest each room inside the one before; the passage, a tenth room, took WebGL 2 to 154 s. They now run one after another. Set-back walls also share one shader: with one each, they had added 57 s.
 - **Web seams:** a dotted line across the walls came from the GPU's choice of blur where the drum's ring of glass meets itself; surfaces now always use the sharp picture. Walls reach 2 cm below the floor, which closes most of the cracks of light at their feet.
-- **Not yet:** in the web viewer, direct sun through this door reaches only the passage, since light there passes one doorway. The other doors are still cut from sheets.
+- **Not yet** (both since done for the vestibule, below): in the web viewer, direct sun through this door reaches only the passage, since light there passes one doorway. The other doors are still cut from sheets.
+
+## The vestibule, by day and by night (pl-g4d)
+
+10 Dec 2026. The first room you see, kept plainer and darker than the dome chamber so the court is still a release.
+
+- **Walls** (`persia/vestibule_wall.py`): brick, a flat panel of patterned brick in the middle of each wall, a plastered niche either side. The panel is flat because the bath's door is smaller than it and is cut at the wall's face; a set-back panel would have left the door's edge hanging in front.
+- **The door** is a passage through a 0.6 m wall, with the dome chamber's lining turned round (`COURT_WALL`, `_passage`).
+- **Moved:** the vestibule 0.6 m north; the baths 1.2 m north, so their door is in the middle of the wall. The ceiling went from 4.2 to 4.5 m: the door's arch had touched it.
+- **One lamp**, hung at 3 m, not 2.75: lower, it met the point of the arch in the opening view.
+- **The web's sun goes through a passage** into the room beyond (`Pane.beyond`): a ray must clear the arch at both faces of the wall. A first load on WebGL 2 takes 41 s (34 before).
+- **Godot's shadow casters:** the vestibule has thick walls and a lid, against lines of sun along its ceiling. The earth behind the bath's stair reached a metre into the room and shaded its lamp; it now stops at rooms above ground.
+- **The dome chamber's outside** (`dome-base`): under the drum there was nothing, so from the vestibule you saw into the chamber, lit orange at night (pl-izy).

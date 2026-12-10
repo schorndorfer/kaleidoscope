@@ -164,6 +164,8 @@ class Pane {
    * through their own openings, and nothing else stops a ray (walls don't cast shadows), so
    * without it the sun could reach a room through another room's window. Unset, anywhere. */
   within?: DaylightZone;
+  /** Where it opens into a passage through a wall: the room beyond, lit too, and the wall's depth. */
+  beyond?: { zone: DaylightZone; depth: number };
   /** 0 while the opening is shut (a closed door): no sun through it, no bounce. */
   readonly opened = uniform(1);
   /** Daylight through the glass, and sunlight scattering in it (see `setGlow`). */
@@ -220,6 +222,12 @@ class Pane {
     mat.needsUpdate = true;
   }
 
+  /** Whether P is in a room this pane lights. */
+  lights(P: Node<'vec3'>): Node<'bool'> {
+    const inside = inZoneBox(P, this.within!);
+    return this.beyond ? inside.or(inZoneBox(P, this.beyond.zone)) : inside;
+  }
+
   /** Light reaching point P from the sun through this pane (zero if none).
    * `mipLevel` samples a fixed, blurrier mip level instead of the usual filtered lookup;
    * needed inside loops (e.g. the light shafts), where the GPU can't pick a level itself. */
@@ -257,7 +265,19 @@ class Pane {
       .and(uv.y.greaterThanEqual(0))
       .and(uv.y.lessThanEqual(1));
     if (this.within && !this.sky) {
-      hit = hit.and(inZoneBox(intoRoom(P), this.within));
+      hit = hit.and(this.lights(intoRoom(P)));
+    }
+    // Through a passage: in the room beyond, the ray must clear the doorway's inner face too,
+    // the same arch `depth` nearer.
+    if (this.beyond) {
+      const { depth } = this.beyond;
+      const inner = q.sub(sun.mul(float(depth).div(max(dot(sun, this.n).negate(), 0.02))));
+      const iuv = vec2(dot(inner, this.u).sub(r.x).div(r.y.sub(r.x)), dot(inner, this.v).sub(r.z).div(r.w.sub(r.z)));
+      const at = this.glass.sample(iuv.clamp(0, 1));
+      const open = (mipLevel === undefined ? at : at.level(float(mipLevel))).a;
+      const inRect = iuv.x.greaterThanEqual(0).and(iuv.x.lessThanEqual(1)).and(iuv.y.greaterThanEqual(0)).and(iuv.y.lessThanEqual(1));
+      const inPassage = dot(P.sub(this.origin), this.n).lessThan(depth);
+      visible = visible.mul(select(inPassage, float(1), select(inRect, open, float(0))));
     }
     if (this.sky) {
       // An open top lights only its own court: P must stand under it. (A window's wall
@@ -559,7 +579,7 @@ export class GlassLight {
       const add = () => {
         sum.addAssign(p.through(this.sun, P, mipLevel, p.occluders ?? this.occluders, p.groves ?? this.groves));
       };
-      if (p.within) If(inBox(p.within), add);
+      if (p.within) If(p.lights(P), add);
       else add();
     }
     for (const d of this.drums) {

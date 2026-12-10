@@ -388,6 +388,10 @@ function openDoors(): void {
   if (layout.walkable_open) walker.walkable = layout.walkable_open;
   updateSun();
 }
+doors.forEach((d, i) => {
+  const room = layout.rooms.findIndex((r) => r.id === d.beyond?.room);
+  if (d.beyond && room >= 0) glassLight.panes[windows.length + skies.length + i].beyond = { zone: zones[room], depth: d.beyond.depth };
+});
 glassLight.assignRooms([...windows.map((w) => w.plane), ...skies.map((s) => s.plane), ...doors.map((d) => d.plane)]);
 
 // Polished floors and pools reflect the space, unless ?noreflect (to compare cost).

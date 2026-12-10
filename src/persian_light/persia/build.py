@@ -22,7 +22,7 @@ from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.mesh import Mesh
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
-from persian_light.persia import dastgah, dome_wall, drafting, lamps
+from persian_light.persia import dastgah, dome_wall, drafting, lamps, vestibule_wall
 from persian_light.persia import first_playable as fp
 from persian_light.persia.birds import SPECIES as BIRDS
 from persian_light.persia.birds import bird_mesh, wing_mesh
@@ -87,12 +87,13 @@ from persian_light.persia.iwan import build_iwan, dims, iwan_tiles
 from persian_light.persia.manuscript import PageDesign, render_page
 from persian_light.persia.muqarnas import build_mesh
 from persian_light.persia.nasir_al_mulk import (
+    COURT_WALL,
     DOME,
     DOME_ASSET,
-    DOME_WALL,
     IWAN,
     IWAN_ASSET,
     VESTIBULE_DOOR,
+    VESTIBULE_HEIGHT,
     nasir_al_mulk,
 )
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
@@ -636,6 +637,7 @@ def _lamps() -> dict[str, Mesh]:
     return {
         lamps.ASSET: lamps.lamp_mesh(HALL_BAYS.crown() - lamps.FLAME_HEIGHT),
         lamps.DOME_ASSET: lamps.lamp_mesh(lamps.dome_chain(DOME)),
+        lamps.VESTIBULE_ASSET: lamps.lamp_mesh(VESTIBULE_HEIGHT - lamps.VESTIBULE_FLAME),
     }
 
 
@@ -652,7 +654,7 @@ def _build_lamps(out_dir: Path) -> list[dict[str, Any]]:
                 "path": rel,
                 "units": "m",
                 "faces": len(mesh.faces),
-                "note": "y up; origin at the flame, its chain reaching the vault or dome above",
+                "note": "y up; origin at the flame, its chain reaching what it hangs from",
             }
         )
     return assets
@@ -706,6 +708,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
         DOME_ASSET: build_dome(DOME),
         dome_wall.PASSAGE_ASSET: _dome_passage(),
+        dome_wall.BASE_ASSET: _dome_base(),
         IWAN_ASSET: build_iwan(IWAN),
         **_hammam_meshes(),
         **{spec.asset: tree_mesh(spec) for spec in ALL_TREES},
@@ -750,10 +753,12 @@ def _wall_textures(out_dir: Path) -> dict[str, tuple[Image.Image, tuple[float, f
         COURT_FACADE_ASSET: (image, (facade.bay, facade.height)),
         HALL_WALL_ASSET: (hall, HALL_WALL_PERIOD),
         dome_wall.ASSET: (dome_wall.render_wall(), DOME_WALL_PERIOD),
+        vestibule_wall.ASSET: (vestibule_wall.render_wall(), VESTIBULE_WALL_PERIOD),
     }
 
 
 DOME_WALL_PERIOD = (2 * dome_wall.DESIGN.half, dome_wall.DESIGN.height)  # a whole wall
+VESTIBULE_WALL_PERIOD = (2 * vestibule_wall.DESIGN.half, vestibule_wall.DESIGN.height)
 HALL_WALL_PERIOD = (2.32, 8.0)  # metres along and up a wall: taller than any (7.2 m)
 
 
@@ -776,7 +781,31 @@ def _build_hall_wall(out_dir: Path) -> list[dict[str, Any]]:
 
 
 def _dome_passage() -> Mesh:
-    return dome_wall.passage_mesh(VESTIBULE_DOOR.outline(), DOME_WALL)
+    return dome_wall.passage_mesh(VESTIBULE_DOOR.outline(), COURT_WALL)
+
+
+def _dome_base() -> Mesh:
+    return dome_wall.base_mesh(DOME, COURT_WALL, _layout().room("court").height - 0.5)
+
+
+def _build_vestibule_wall(out_dir: Path) -> list[dict[str, Any]]:
+    """The vestibule's walls (persia/vestibule_wall.py), and the mask of their niches."""
+    (out_dir / "vestibule").mkdir(parents=True, exist_ok=True)
+    rel = f"vestibule/{vestibule_wall.ASSET}.png"
+    mask_rel = f"vestibule/{vestibule_wall.ASSET}-recess.png"
+    vestibule_wall.render_wall().save(out_dir / rel, optimize=True)
+    vestibule_wall.render_mask().save(out_dir / mask_rel, optimize=True)
+    return [
+        {
+            "id": vestibule_wall.ASSET,
+            "kind": "wall-texture",
+            "path": rel,
+            "params": {"period": list(VESTIBULE_WALL_PERIOD)},
+            "recess": {"albedo": rel, "mask": mask_rel, "depth": vestibule_wall.DESIGN.depth},
+            "note": "a whole wall of the vestibule, corner to corner; recess: "
+            "the niches set back recess.depth m, as the court's facade's arches",
+        }
+    ]
 
 
 def _build_dome_wall(out_dir: Path) -> list[dict[str, Any]]:
@@ -787,6 +816,8 @@ def _build_dome_wall(out_dir: Path) -> list[dict[str, Any]]:
     dome_wall.render_mask().save(out_dir / mask_rel, optimize=True)
     passage, passage_rel = _dome_passage(), f"dome/{dome_wall.PASSAGE_ASSET}.glb"
     write_glb(as_placed(_layout(), dome_wall.PASSAGE_ASSET, passage), out_dir / passage_rel)
+    base, base_rel = _dome_base(), f"dome/{dome_wall.BASE_ASSET}.glb"
+    write_glb(as_placed(_layout(), dome_wall.BASE_ASSET, base), out_dir / base_rel)
     return [
         {
             "id": dome_wall.ASSET,
@@ -803,8 +834,17 @@ def _build_dome_wall(out_dir: Path) -> list[dict[str, Any]]:
             "path": passage_rel,
             "units": "m",
             "faces": len(passage.faces),
-            "note": "the lining of the chamber's door through its wall; y up, origin on the floor "
-            "at the chamber's face",
+            "note": "the lining of the chamber's door through its wall (and the vestibule's); "
+            "y up, origin on the floor at the room's face",
+        },
+        {
+            "id": dome_wall.BASE_ASSET,
+            "kind": "mesh",
+            "path": base_rel,
+            "units": "m",
+            "faces": len(base.faces),
+            "note": "the chamber's outside under its drum, its faces looking in; y up, origin on "
+            "the floor in the chamber's middle",
         },
     ]
 
@@ -878,6 +918,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_hall_wall(out_dir)
         + _build_dome(out_dir)
         + _build_dome_wall(out_dir)
+        + _build_vestibule_wall(out_dir)
         + _build_iwan(out_dir)
         + _build_hammam(out_dir)
         + _build_columns(out_dir)

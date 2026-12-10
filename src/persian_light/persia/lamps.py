@@ -1,6 +1,6 @@
-"""Hanging oil lamps for the Glass Hall (pl-7n6) and the dome chamber (pl-g4d) at night: a glass
-bowl of oil in a brass ring, on three short chains that gather into one long one from the crown
-of a vault, or from the dome.
+"""Hanging oil lamps for the Glass Hall (pl-7n6), the dome chamber and the vestibule (pl-g4d) at
+night: a glass bowl of oil in a brass ring, on three short chains that gather into one long one
+from the crown of a vault, from the dome or from the ceiling.
 
 Oil and candles lit Iran before kerosene became common in the 1890s, and shrines had hanging
 lamps. We found no source for how these rooms were lit: the lamps' shape, number and height are
@@ -20,11 +20,12 @@ from persian_light.core.mesh import Mesh, rgba
 from persian_light.core.shapes import limb
 
 ASSET = "hanging-lamp"
-DOME_ASSET = (
-    "hanging-lamp-dome"  # the same lamp on a longer chain (renderers know both by the name)
-)
+# The same lamp on other lengths of chain (renderers know them by how their names start).
+DOME_ASSET = "hanging-lamp-dome"
+VESTIBULE_ASSET = "hanging-lamp-vestibule"
 APART = 2.2  # the dome chamber's pair: each this far from the middle, m
 FLAME_HEIGHT = 2.75  # m above the floor
+VESTIBULE_FLAME = 3.0  # higher, clear of the first view: out through the door to the court
 BOTTOM = -0.24  # the bowl's foot, below the flame
 RIM = 0.05  # the bowl's lip, above the flame
 GATHER = 0.5  # where the three chains meet, above the flame

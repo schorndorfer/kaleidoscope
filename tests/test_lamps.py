@@ -1,5 +1,5 @@
-"""The lamps by night in the Glass Hall (pl-7n6) and the dome chamber (pl-g4d): where they
-hang, their meshes, and Godot's light."""
+"""The lamps by night in the Glass Hall (pl-7n6), the dome chamber and the vestibule (pl-g4d):
+where they hang, their meshes, and Godot's light."""
 
 import json
 import subprocess
@@ -81,7 +81,7 @@ def godot(built_manifest):
 
 def test_godot_lights_them_after_dark(godot):
     noon, night = godot["lamps"]
-    assert len(noon) == len(night) == 9
+    assert len(noon) == len(night) == 10
     assert not any(lamp["on"] for lamp in noon)
     assert all(lamp["on"] and lamp["energy"] > 0 for lamp in night)
     hall = [lamp["at"][2] for lamp in night if abs(lamp["at"][0]) < 1]
@@ -89,11 +89,12 @@ def test_godot_lights_them_after_dark(godot):
 
 
 def test_godot_bounces_their_light_about_each_room_that_has_them(godot):
-    (dome, hall) = sorted(godot["lampzones"], key=lambda z: z[0] < 10)
+    (vestibule, dome, hall) = sorted(godot["lampzones"], key=lambda z: (z[0] < 10, z[2]))
     cx, cz = DOME.center
     h = DOME.half
     assert dome == pytest.approx([cx - h, cx + h, -cz - h, -cz + h])
     assert hall[0] < 0 < hall[1]
+    assert vestibule[3] < -18  # north of the court
 
 
 def test_only_plants_sway(godot):

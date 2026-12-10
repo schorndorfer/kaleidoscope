@@ -168,11 +168,29 @@ export function daylightZones(layout: LayoutJSON): DaylightZone[] {
   });
 }
 
+/** The room a passage through a wall leads to, and how thick the wall is. */
+export interface Beyond {
+  room: string;
+  depth: number;
+}
+
+/** For a passage (a shell room with a door at its other end too), seen from its wall at `plane`. */
+function beyond(passage: RoomJSON, plane: WallPlane): Beyond | null {
+  if (passage.ceiling !== 'shell') return null;
+  for (const w of passage.walls) {
+    const inner = w.openings.find((o) => o.kind === 'door' && !o.sunlit);
+    if (!inner?.to) continue;
+    const depth = plane.normal.reduce((sum, n, i) => sum + n * (w.plane.origin[i] - plane.origin[i]), 0);
+    return { room: inner.to, depth };
+  }
+  return null;
+}
+
 /** Doors from a roofed room out to the sky, with the rectangle of each doorway: the
  * light model treats them as clear panes. */
 export function sunlitDoors(
   layout: LayoutJSON,
-): Array<{ id: string; rect: PanelRect; outlines: XY[][]; plane: WallPlane; shut: boolean }> {
+): Array<{ id: string; rect: PanelRect; outlines: XY[][]; plane: WallPlane; shut: boolean; beyond: Beyond | null }> {
   return layout.rooms.flatMap((r) =>
     r.walls.flatMap((w) =>
       w.openings
@@ -182,7 +200,7 @@ export function sunlitDoors(
           const xs = pts.map(([x]) => x);
           const ys = pts.map(([, y]) => y);
           const rect = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-          return { id: o.id, rect, outlines: o.outlines, plane: w.plane, shut: o.shut ?? false };
+          return { id: o.id, rect, outlines: o.outlines, plane: w.plane, shut: o.shut ?? false, beyond: beyond(r, w.plane) };
         }),
     ),
   );

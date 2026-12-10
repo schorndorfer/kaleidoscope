@@ -47,7 +47,7 @@ def test_every_door_has_a_door_back_in_the_same_place(complex_):
                 if o.kind == "door":
                     ring = np.array(_world_ring(room, index, o.outlines[0]))
                     doors.append((room.id, o.to, ring))
-    assert len(doors) == 18  # nine doorways, each seen from both sides
+    assert len(doors) == 20  # ten doorways, each seen from both sides
     for here, there, ring in doors:
         back = [r for room, to, r in doors if room == there and to == here]
         assert len(back) == 1, (here, there)
@@ -76,7 +76,9 @@ def test_sun_comes_through_doors_from_roofed_rooms_out_to_the_court(complex_):
         if o["kind"] == "door"
     }
     assert sunlit == {
-        "vestibule-door": True,
+        "vestibule-passage-court": True,
+        "vestibule-passage-in": False,
+        "vestibule-door": False,
         "hall-east-door-3": True,
         "dome-passage-court": True,
         "dome-passage-in": False,
@@ -111,6 +113,7 @@ def test_each_space_has_its_own_light_and_the_walk_starts_in_the_dim_vestibule(c
         "hall": "vaults",
         "dome": "dome",
         "dome-passage": "shell",
+        "vestibule-passage": "shell",
         "stair": "stair",
         "sarbineh": "dome",
         "dalan": "flat",
@@ -220,6 +223,7 @@ def test_the_layout_names_its_roofs():
         "glass-hall-vaults/soffit": True,
         "dome-chamber": True,
         "dome-chamber/dome": True,
+        "dome-base": True,
         "muqarnas-iwan": True,
         "muqarnas-iwan/vault": True,
         "hammam-sarbineh-dome": True,
