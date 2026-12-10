@@ -1,4 +1,5 @@
-"""The Glass Hall's lamps by night (pl-7n6): where they hang, their mesh, and Godot's light."""
+"""The lamps by night in the Glass Hall (pl-7n6) and the dome chamber (pl-g4d): where they
+hang, their meshes, and Godot's light."""
 
 import json
 import subprocess
@@ -10,6 +11,7 @@ import pytest
 from persian_light.core.frame import to_engine
 from persian_light.persia import lamps
 from persian_light.persia.glass_hall import HALL_BAYS, glass_hall
+from persian_light.persia.nasir_al_mulk import DOME, nasir_al_mulk
 
 ROOT = Path(__file__).parent.parent
 GODOT = Path("/Applications/Godot.app/Contents/MacOS/Godot")
@@ -37,6 +39,23 @@ def test_its_chain_reaches_the_vault():
     assert np.hypot(mesh.vertices[:, 0], mesh.vertices[:, 1]).max() < 0.25
 
 
+def test_a_pair_hangs_in_the_dome_chamber_either_side_of_the_way_in():
+    space = nasir_al_mulk(("glass",))
+    pair = [lamp for lamp in space.lamps if lamp.room == "dome"]
+    cx, cz = DOME.center
+    (x0, y0, z0), (x1, y1, z1) = sorted(lamp.flame for lamp in pair)
+    assert x0 + x1 == pytest.approx(2 * cx)
+    assert z0 == z1 == pytest.approx(cz)
+    assert y0 == y1 == lamps.FLAME_HEIGHT
+    drawn = [o.position for o in space.objects if o.asset == lamps.DOME_ASSET]
+    assert drawn == [lamp.flame for lamp in pair]
+    # Their chains reach the dome above them, and don't come out through it.
+    r = x1 - cx
+    above = DOME.drum_top + DOME.dome_rise * (1 - (r / DOME.half) ** 2) ** 0.5
+    top = lamps.FLAME_HEIGHT + lamps.dome_chain(DOME)
+    assert top == pytest.approx(above, abs=0.02)
+
+
 def test_renderers_are_told_in_their_own_frame():
     engine = to_engine(HALL)
     told = engine.to_json()["lamps"]
@@ -55,17 +74,26 @@ def godot(built_manifest):
     command += ["--script", script, "--", "--assets", built_manifest.parent, "--mute"]
     run = subprocess.run([str(c) for c in command], capture_output=True, text=True, timeout=180)
     said = [x.split(" ", 2)[1:] for x in run.stdout.splitlines() if x.startswith("PL ")]
-    out = {key: json.loads(value) for key, value in said if key in ("lamps", "sways")}
-    assert len(out) == 2, run.stdout + run.stderr
+    out = {key: json.loads(value) for key, value in said if key in ("lamps", "sways", "lampzones")}
+    assert len(out) == 3, run.stdout + run.stderr
     return out
 
 
 def test_godot_lights_them_after_dark(godot):
     noon, night = godot["lamps"]
-    assert len(noon) == len(night) == 7
+    assert len(noon) == len(night) == 9
     assert not any(lamp["on"] for lamp in noon)
     assert all(lamp["on"] and lamp["energy"] > 0 for lamp in night)
-    assert sorted(lamp["at"][2] for lamp in night) == pytest.approx([-12, -8, -4, 0, 4, 8, 12])
+    hall = [lamp["at"][2] for lamp in night if abs(lamp["at"][0]) < 1]
+    assert sorted(hall) == pytest.approx([-12, -8, -4, 0, 4, 8, 12])
+
+
+def test_godot_bounces_their_light_about_each_room_that_has_them(godot):
+    (dome, hall) = sorted(godot["lampzones"], key=lambda z: z[0] < 10)
+    cx, cz = DOME.center
+    h = DOME.half
+    assert dome == pytest.approx([cx - h, cx + h, -cz - h, -cz + h])
+    assert hall[0] < 0 < hall[1]
 
 
 def test_only_plants_sway(godot):

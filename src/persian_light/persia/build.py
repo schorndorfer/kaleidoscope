@@ -22,7 +22,7 @@ from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.mesh import Mesh
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
-from persian_light.persia import dastgah, drafting, lamps
+from persian_light.persia import dastgah, dome_wall, drafting, lamps
 from persian_light.persia import first_playable as fp
 from persian_light.persia.birds import SPECIES as BIRDS
 from persian_light.persia.birds import bird_mesh, wing_mesh
@@ -86,7 +86,15 @@ from persian_light.persia.hammam import (
 from persian_light.persia.iwan import build_iwan, dims, iwan_tiles
 from persian_light.persia.manuscript import PageDesign, render_page
 from persian_light.persia.muqarnas import build_mesh
-from persian_light.persia.nasir_al_mulk import DOME, DOME_ASSET, IWAN, IWAN_ASSET, nasir_al_mulk
+from persian_light.persia.nasir_al_mulk import (
+    DOME,
+    DOME_ASSET,
+    DOME_WALL,
+    IWAN,
+    IWAN_ASSET,
+    VESTIBULE_DOOR,
+    nasir_al_mulk,
+)
 from persian_light.persia.pattern import DEFAULT_ANGLE, star_pattern
 from persian_light.persia.svg import girih_svg, muqarnas_plan_svg, pattern_svg
 from persian_light.persia.tiles import render_tile
@@ -623,26 +631,31 @@ def _build_drafting(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
-def _hall_lamp() -> Mesh:
-    return lamps.lamp_mesh(HALL_BAYS.crown() - lamps.FLAME_HEIGHT)
+def _lamps() -> dict[str, Mesh]:
+    """The hanging oil lamps (persia/lamps.py), each on its own room's length of chain."""
+    return {
+        lamps.ASSET: lamps.lamp_mesh(HALL_BAYS.crown() - lamps.FLAME_HEIGHT),
+        lamps.DOME_ASSET: lamps.lamp_mesh(lamps.dome_chain(DOME)),
+    }
 
 
-def _build_lamp(out_dir: Path) -> list[dict[str, Any]]:
-    """The Glass Hall's hanging oil lamp (persia/lamps.py)."""
+def _build_lamps(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "lamps").mkdir(parents=True, exist_ok=True)
-    mesh = _hall_lamp()
-    rel = f"lamps/{lamps.ASSET}.glb"
-    write_glb(as_placed(_layout(), lamps.ASSET, mesh), out_dir / rel)
-    return [
-        {
-            "id": lamps.ASSET,
-            "kind": "mesh",
-            "path": rel,
-            "units": "m",
-            "faces": len(mesh.faces),
-            "note": "y up; origin at the flame, its chain reaching the vault's crown",
-        }
-    ]
+    assets = []
+    for asset, mesh in _lamps().items():
+        rel = f"lamps/{asset}.glb"
+        write_glb(as_placed(_layout(), asset, mesh), out_dir / rel)
+        assets.append(
+            {
+                "id": asset,
+                "kind": "mesh",
+                "path": rel,
+                "units": "m",
+                "faces": len(mesh.faces),
+                "note": "y up; origin at the flame, its chain reaching the vault or dome above",
+            }
+        )
+    return assets
 
 
 def _build_music(out_dir: Path) -> list[dict[str, Any]]:
@@ -692,6 +705,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
         HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
         DOME_ASSET: build_dome(DOME),
+        dome_wall.PASSAGE_ASSET: _dome_passage(),
         IWAN_ASSET: build_iwan(IWAN),
         **_hammam_meshes(),
         **{spec.asset: tree_mesh(spec) for spec in ALL_TREES},
@@ -699,7 +713,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         **{sp.wing_asset: wing_mesh(sp) for sp in BIRDS},
         PLANTING_ASSET: planting_mesh(_court_planting()),
         drafting.ASSET: drafting.table_mesh(),
-        lamps.ASSET: _hall_lamp(),
+        **_lamps(),
     }
     textures = {
         p.stem: Image.open(p)
@@ -735,9 +749,11 @@ def _wall_textures(out_dir: Path) -> dict[str, tuple[Image.Image, tuple[float, f
     return {
         COURT_FACADE_ASSET: (image, (facade.bay, facade.height)),
         HALL_WALL_ASSET: (hall, HALL_WALL_PERIOD),
+        dome_wall.ASSET: (dome_wall.render_wall(), DOME_WALL_PERIOD),
     }
 
 
+DOME_WALL_PERIOD = (2 * dome_wall.DESIGN.half, dome_wall.DESIGN.height)  # a whole wall
 HALL_WALL_PERIOD = (2.32, 8.0)  # metres along and up a wall: taller than any (7.2 m)
 
 
@@ -756,6 +772,40 @@ def _build_hall_wall(out_dir: Path) -> list[dict[str, Any]]:
             "params": {"period": [along, up], "spring": HALL_BAYS.spring},
             "note": "repeats every params.period metres along (x) and up (y) a wall, from its foot",
         }
+    ]
+
+
+def _dome_passage() -> Mesh:
+    return dome_wall.passage_mesh(VESTIBULE_DOOR.outline(), DOME_WALL)
+
+
+def _build_dome_wall(out_dir: Path) -> list[dict[str, Any]]:
+    """The dome chamber's walls (persia/dome_wall.py), and the mask of their set-back arches."""
+    (out_dir / "dome").mkdir(parents=True, exist_ok=True)
+    rel, mask_rel = f"dome/{dome_wall.ASSET}.png", f"dome/{dome_wall.ASSET}-recess.png"
+    dome_wall.render_wall().save(out_dir / rel, optimize=True)
+    dome_wall.render_mask().save(out_dir / mask_rel, optimize=True)
+    passage, passage_rel = _dome_passage(), f"dome/{dome_wall.PASSAGE_ASSET}.glb"
+    write_glb(as_placed(_layout(), dome_wall.PASSAGE_ASSET, passage), out_dir / passage_rel)
+    return [
+        {
+            "id": dome_wall.ASSET,
+            "kind": "wall-texture",
+            "path": rel,
+            "params": {"period": list(DOME_WALL_PERIOD)},
+            "recess": {"albedo": rel, "mask": mask_rel, "depth": dome_wall.DESIGN.depth},
+            "note": "a whole wall of the dome chamber, corner to corner; recess: "
+            "the arches set back recess.depth m, as the court's facade's",
+        },
+        {
+            "id": dome_wall.PASSAGE_ASSET,
+            "kind": "mesh",
+            "path": passage_rel,
+            "units": "m",
+            "faces": len(passage.faces),
+            "note": "the lining of the chamber's door through its wall; y up, origin on the floor "
+            "at the chamber's face",
+        },
     ]
 
 
@@ -827,6 +877,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_vaults(out_dir)
         + _build_hall_wall(out_dir)
         + _build_dome(out_dir)
+        + _build_dome_wall(out_dir)
         + _build_iwan(out_dir)
         + _build_hammam(out_dir)
         + _build_columns(out_dir)
@@ -836,7 +887,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + write_ambience(out_dir)
         + _build_music(out_dir)
         + _build_drafting(out_dir)
-        + _build_lamp(out_dir)
+        + _build_lamps(out_dir)
         + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
         + write_surfaces(out_dir)

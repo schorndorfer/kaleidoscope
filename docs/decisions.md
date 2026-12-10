@@ -883,3 +883,19 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **The web viewer lights them too** (`web/src/lamps.ts`), with Godot's numbers. It has no shadow maps, so each point's ray to a flame is tested against the columns, by row, as the sun's is. Cost in the hall at 1600 × 900, Chrome's frame limit off: 5.3 ms a frame without lamps, 6.1 with.
 - **The glass is dark from inside at night**, in both. It shows its colour to whoever has the brighter light on its far side: by day people inside, at night people in the court. The web viewer's had glowed both ways; the owner agreed to the true one.
 - **Not yet:** the bounced light is one flat value, not baked.
+
+## The dome chamber, by day and by night (pl-g4d)
+
+10 Dec 2026. The owner had ranked the dark rooms lowest: "a bit dark and lacking detail", wanting more detail and a hint of depth.
+
+- **Walls:** blind arches set back in two tiers, with the door as the middle one (`persia/dome_wall.py`). They use the court arcades' recess shading, so there's no new geometry.
+- **A wall with thickness:** the chamber's and the court's walls were sheets in one plane, so the door looked "like a 2-dimensional cutout" and sun leaked in along the floor (both the owner's words or finding). The chamber now stands 0.6 m back (`DOME_WALL`), and the door is a short passage: a shell room with a mesh lining.
+- **The first puzzle starts at 9:45, not 9:30.** The dome's shadow moved with it, and now covers the shards from 9:34 to 10:26.
+- **Godot's drum light** was coloured only inside the drum's circle, so it fell white on the walls and corners. It is now traced as the web viewer traces it.
+- **Beams:** `Room.haze` brightens the sun in a room's air (Godot only). Denser fog was tried and dropped: it greyed the beams and hid the walls.
+- **Eyes:** `daylight` 0.8 to 0.3 is a choice of look. The baked light measures about the same as the hall's.
+- **Two lamps**, as the hall's. In a room with its lamps lit, the eyes settle as they do in the hall.
+- **Wall textures start at the wall's end** in the space glTF too. Counting from the middle had put the court's door between two arches in Godot.
+- **Web load time, nothing cached:** WebGL 2 loads in 34 s (84 s before this work), WebGPU in 15 s (17). The tests for which room a surface is in were chains of `select`, which nest each room inside the one before; the passage, a tenth room, took WebGL 2 to 154 s. They now run one after another. Set-back walls also share one shader: with one each, they had added 57 s.
+- **Web seams:** a dotted line across the walls came from the GPU's choice of blur where the drum's ring of glass meets itself; surfaces now always use the sharp picture. Walls reach 2 cm below the floor, which closes most of the cracks of light at their feet.
+- **Not yet:** in the web viewer, direct sun through this door reaches only the passage, since light there passes one doorway. The other doors are still cut from sheets.

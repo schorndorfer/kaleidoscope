@@ -90,7 +90,7 @@ uniform bool has_probes = false;
 uniform float probe_scale = 1.0; // the bake (E/π) to radiance on a white surface
 uniform float probe_spacing = 0.75;
 uniform vec3 probe_atlas = vec3(1.0); // cells along x, y, z
-const int MAX_ROOMS = 8;
+const int MAX_ROOMS = 12;
 uniform int room_count = 0;
 uniform vec4 room_zone[MAX_ROOMS]; // x0, x1, z0, z1 in plan
 uniform vec2 room_height[MAX_ROOMS]; // floor, top
@@ -111,11 +111,13 @@ vec3 sky(vec3 N) {
 	return sky_radiance * (0.5 + 0.5 * N.y);
 }
 
-// The room's lamps after dark (lamps.gd): their colour (black by day), the light they bounce
-// about the room they hang in (x0, x1, z0, z1), and a lamp's own bowl, glowing.
+// The rooms' lamps after dark (lamps.gd): their colour (black by day), the light they bounce
+// about each room they hang in (x0, x1, z0, z1), and a lamp's own bowl, glowing.
 uniform vec3 lamplight = vec3(0.0);
 uniform float lamp_fill = 0.0;
-uniform vec4 lamp_zone = vec4(0.0);
+const int MAX_LAMP_ROOMS = 4;
+uniform int lamp_rooms = 0;
+uniform vec4 lamp_zone[MAX_LAMP_ROOMS];
 uniform float lamp_bowl = 0.0;
 
 varying vec3 world_pos;
@@ -277,8 +279,10 @@ void fragment() {
 	}
 #endif
 	vec3 bounce = (outside ? sky(N) : indirect(world_pos, N)) * recess_sky;
-	vec2 inside = step(lamp_zone.xz, world_pos.xz) * step(world_pos.xz, lamp_zone.yw);
-	if (!outside) bounce += lamplight * lamp_fill * inside.x * inside.y;
+	for (int i = 0; i < lamp_rooms && !outside; i++) {
+		vec2 inside = step(lamp_zone[i].xz, world_pos.xz) * step(world_pos.xz, lamp_zone[i].yw);
+		bounce += lamplight * lamp_fill * inside.x * inside.y * recess_sky;
+	}
 	if (has_probes && !outside) {
 		// Dim where the baked light is dim (its brightness against a well-lit room's), and
 		// a little at the foot of walls, where feet and damp reach.

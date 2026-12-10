@@ -38,6 +38,7 @@ from dataclasses import replace
 
 from persian_light.core.dome import Dome
 from persian_light.core.layout import Layout, Opening, PlacedMesh, Room, Solid, View, mirrored
+from persian_light.persia import lamps
 from persian_light.persia.courtyard import (
     COURT_CX,
     COURT_LENGTH,
@@ -46,6 +47,8 @@ from persian_light.persia.courtyard import (
     courtyard,
 )
 from persian_light.persia.dome import drum_windows
+from persian_light.persia.dome_wall import ASSET as DOME_WALL_ASSET
+from persian_light.persia.dome_wall import PASSAGE_ASSET
 from persian_light.persia.glass_hall import HALL_NICHE, glass_hall, niche_opening
 from persian_light.persia.hammam import BAY as HAMMAM_BAY
 from persian_light.persia.hammam import door as hammam_door
@@ -68,9 +71,11 @@ DOME_NORTH = 2
 
 # The dome chamber: 10 m square, south of the court on its axis. Walls spring their arches
 # at 4 m; pendentives carry the drum from 9 m, windows round it, the dome to 16.4 m.
+# A wall's thickness stands between it and the court, its door a short passage (pl-g4d).
 DOME_HALF = 5.0
+DOME_WALL = 0.6
 DOME = Dome(
-    center=(COURT_CX, -COURT_LENGTH / 2 - DOME_HALF),
+    center=(COURT_CX, -COURT_LENGTH / 2 - DOME_WALL - DOME_HALF),
     half=DOME_HALF,
     spring=4.0,
     drum_height=2.4,
@@ -119,7 +124,7 @@ def nasir_al_mulk(
             west.append(mirrored(o, "door", "court-west-door", to="hall"))
 
     north = Opening("court-north-door", "door", (_arch(VESTIBULE_DOOR),), to="vestibule")
-    south = Opening("court-south-door", "door", (_arch(VESTIBULE_DOOR),), to="dome")
+    south = Opening("court-south-door", "door", (_arch(VESTIBULE_DOOR),), to="dome-passage")
     # The iwan's arch, in the east wall's coordinates (x along world +z; the hood's plan x
     # runs along world −z once turned).
     east = Opening(
@@ -166,33 +171,41 @@ def nasir_al_mulk(
             (dx - DOME_HALF, dz + DOME_HALF),
         ),
         DOME.crown,
-        openings={DOME_NORTH: (mirrored(south, "door", "dome-door", to="court"),)},
+        openings={DOME_NORTH: (mirrored(south, "door", "dome-door", to="dome-passage"),)},
         dome=DOME,
         dome_glass=dome_glass,
-        daylight=0.8,  # high windows all round, and a door to the court
+        wall_texture=DOME_WALL_ASSET,
+        # Its baked light is about the hall's, but with small pools of sun where the hall has
+        # great ones, the eyes open wider here.
+        daylight=0.3,
+        haze=8.0,  # its beams are thin, deep blue and far overhead
     )
+    dome_lamps = lamps.dome_lamps(DOME, dome.id)
+    passage = _dome_passage(south)
 
     zv = z0 + VESTIBULE_DEPTH - 1.2
     return Layout(
         id="nasir-al-mulk",
         name="Nasir al-Mulk",
-        rooms=(vestibule, *baths.rooms, court, iwan, hall, dome),
+        rooms=(vestibule, *baths.rooms, court, iwan, hall, dome, passage),
         objects=(
             *hall_layout.objects,
             PlacedMesh(DOME_ASSET, (0.0, 0.0, 0.0), roof=("", "dome")),
+            PlacedMesh(PASSAGE_ASSET, (dx, 0.0, dz + DOME_HALF)),
+            *(PlacedMesh(lamps.DOME_ASSET, lamp.flame) for lamp in dome_lamps),
             PlacedMesh(HOOD_ASSET, IWAN_AT, IWAN_TURN),
             PlacedMesh(IWAN_ASSET, IWAN_AT, IWAN_TURN, roof=("", "vault")),
             *baths.objects,
         ),
         obstacles=(*_pishtaq_wings(), *hall_layout.obstacles),
-        solids=(_pishtaq(),),
+        solids=(_pishtaq(), _dome_front_wall()),
         carpets=hall_layout.carpets,
         pools=(*court_layout.pools, *baths.pools),
         beds=court_layout.beds,
         trees=court_layout.trees,
         birds=court_layout.birds,
         sounds=(*hall_layout.sounds, *baths.sounds),
-        lamps=hall_layout.lamps,
+        lamps=(*hall_layout.lamps, *dome_lamps),
         views=(
             # The first view is where you start: in the dim vestibule, facing the court.
             View("vestibule", "Vestibule", (COURT_CX, 1.6, zv), (COURT_CX, 1.3, z0 - 10.0)),
@@ -223,6 +236,25 @@ def nasir_al_mulk(
     )
 
 
+def _dome_passage(court_door: Opening) -> Room:
+    """The way through the wall between the court and the dome chamber, as a room: as wide as
+    the door and as deep as the wall. Its sides and arch are a mesh (dome_wall.passage_mesh)."""
+    z1 = -COURT_LENGTH / 2
+    z0, r = z1 - DOME_WALL, VESTIBULE_DOOR.width / 2
+    x0, x1 = COURT_CX - r, COURT_CX + r
+    return Room(
+        "dome-passage",
+        ((x0, z0), (x1, z0), (x1, z1), (x0, z1)),
+        float(VESTIBULE_DOOR.apex),
+        shell=True,
+        openings={
+            0: (replace(court_door, id="dome-passage-in", to="dome"),),
+            2: (mirrored(court_door, "door", "dome-passage-court", to="court"),),
+        },
+        daylight=0.8,  # between the chamber's and the court's
+    )
+
+
 def _iwan_room(court_door: Opening) -> Room:
     """The iwan's floor, from the court's wall to the hood's mouth, as a room: its own
     light, a door (the arch) from the court, and the hood as a niche at the back. Its
@@ -245,6 +277,13 @@ def _iwan_room(court_door: Opening) -> Room:
         },  # tile
         daylight=2.0,  # open to the bright court along one whole side, and shallow
     )
+
+
+def _dome_front_wall() -> Solid:
+    """The mass of the wall between the court and the dome chamber, for the shadow it casts."""
+    z1 = -COURT_LENGTH / 2
+    x0, x1 = COURT_CX - DOME_HALF, COURT_CX + DOME_HALF
+    return Solid(x0, x1, 0.0, DOME.drum_foot, z1 - DOME_WALL, z1)
 
 
 def _pishtaq() -> Solid:

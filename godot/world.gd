@@ -143,6 +143,7 @@ func _ready() -> void:
 	add_child(stars)
 	stars.build_over(assets, Space.sky_material)
 	eyes = (load("res://eyes.gd") as GDScript).new(daylight_zones(layout), layout["walkable"])
+	eyes.lamplit = lamps.rooms
 	adapt = not (args.has("linear") or args.has("tour"))
 	if adapt:
 		var curves := {"aces": Environment.TONE_MAPPER_ACES, "agx": Environment.TONE_MAPPER_AGX, "filmic": Environment.TONE_MAPPER_FILMIC}
@@ -357,6 +358,8 @@ func _update_sun() -> void:
 	var mo := Moon.show(moon_light, Space.sky_material, lit["materials"], lit["bakes"], year, day, hour, toward_sun, world["place"])
 	moon_phase = Moon.phase_name(mo)
 	night_eyes = mo["eyes"]
+	if eyes:
+		eyes.dark = float(mo["stars"])
 	# At the night's exposure. Brighter than the hub's, since this sky isn't black.
 	lamps.show_at(float(mo["stars"]))
 	for g in Space.glass_materials:

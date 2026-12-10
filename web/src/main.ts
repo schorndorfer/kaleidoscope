@@ -32,7 +32,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Clouds, type CloudAsset } from './clouds';
-import { LAMP_ASSET, Lamps } from './lamps';
+import { LAMP_ASSET, Lamps, type LampRoom } from './lamps';
 import { DAY_SKY, Moon, MOON_TINT, NIGHT_EYES, phaseName, type MoonAsset } from './moon';
 import { Stars, type StarsAsset } from './stars';
 import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
@@ -284,11 +284,16 @@ const cloudAsset = manifest.assets.find((a) => a.kind === 'clouds') as CloudAsse
 const clouds = cloudAsset ? await Clouds.load(cloudAsset, Number(query.get('clouds') ?? -1)) : null;
 if (clouds) glassLight.useClouds(clouds);
 // The rooms' lamps, lit after dark (pl-7n6); ?nolamps leaves them out (to compare cost).
-const lampZone = layout.lamps?.length && !query.has('nolamps') ? glassLight.zoneAt(layout.lamps[0].flame[0], layout.lamps[0].flame[2]) : -1;
-const lamps =
-  lampZone < 0
-    ? null
-    : new Lamps(layout.lamps!, zones[lampZone], layout.columns.filter((c) => glassLight.zoneAt(c.center[0], c.center[1]) === lampZone));
+const lampRooms = new Map<number, LampRoom>();
+for (const lamp of query.has('nolamps') ? [] : (layout.lamps ?? [])) {
+  const at = glassLight.zoneAt(lamp.flame[0], lamp.flame[2]);
+  const columns = layout.columns.filter((c) => glassLight.zoneAt(c.center[0], c.center[1]) === at);
+  const leadsHere = (r: (typeof layout.rooms)[number]) => r.walls.some((w) => w.openings.some((o) => o.kind === 'door' && o.to === lamp.room));
+  const passages = zones.filter((_, i) => layout.rooms[i].ceiling === 'shell' && leadsHere(layout.rooms[i]));
+  if (!lampRooms.has(at)) lampRooms.set(at, { zone: zones[at], passages, lamps: [], columns });
+  lampRooms.get(at)!.lamps.push(lamp);
+}
+const lamps = lampRooms.size ? new Lamps([...lampRooms.values()]) : null;
 if (lamps) {
   glassLight.useLamps(lamps);
   scene.add(lamps.haze);
@@ -634,7 +639,7 @@ async function placeObject({ obj, asset }: (typeof placed)[number]): Promise<voi
         if (map) map.anisotropy = renderer.getMaxAnisotropy(); // vaults are seen at a slant
         const albedo = map ? texture(map).rgb : vertexColor().rgb;
         const material = glassLight.shellMaterial(albedo);
-        if (lamps && obj.asset === LAMP_ASSET) material.colorNode = vec3(material.colorNode as Node<'vec3'>).add(lamps.bowl(albedo));
+        if (lamps && obj.asset.startsWith(LAMP_ASSET)) material.colorNode = vec3(material.colorNode as Node<'vec3'>).add(lamps.bowl(albedo));
         o.material = material;
       }
     });
@@ -1161,7 +1166,11 @@ if (dust) {
 // vestibule into the court dazzles for a moment, then settles. ?noadapt holds it at 1.
 const adapt = !query.has('noadapt');
 function targetExposure(): number {
-  return (baseExposure * KEY * (moon?.tonight?.eyes ?? 1)) / Math.sqrt(glassLight.daylightAt(camera.position.x, camera.position.z));
+  const { x, z } = camera.position;
+  let daylight = glassLight.daylightAt(x, z);
+  // With its lamps lit, it's the lamps that light a room: alike in all that have them (eyes.gd).
+  if (lamps && lampRooms.has(glassLight.zoneAt(x, z))) daylight = THREE.MathUtils.lerp(daylight, 1, lamps.lit.value);
+  return (baseExposure * KEY * (moon?.tonight?.eyes ?? 1)) / Math.sqrt(daylight);
 }
 if (adapt) renderer.toneMappingExposure = targetExposure();
 function adaptExposure(dt: number): void {

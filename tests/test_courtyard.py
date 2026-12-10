@@ -196,6 +196,9 @@ def test_the_courts_walls_carry_the_facade_in_the_space_file(court):
         along, up = np.ptp(wall.vertices[:, [0, 2]], axis=0).max(), np.ptp(wall.vertices[:, 1])
         assert np.ptp(uv[:, 0]) == pytest.approx(along / d.bay, rel=0.01)
         assert np.ptp(uv[:, 1]) == pytest.approx(up / d.height, rel=0.01)
+        # From the wall's end, as the web viewer draws it: on a wall of seven bays, counting
+        # from the middle put the door between two arches (pl-g4d).
+        assert uv[:, 0].min() == pytest.approx(0, abs=0.01)
     for i in room.plain_walls:  # the glass wall keeps its plain surface
         assert scene.geometry[f"court/wall-{i}"].visual.material.name != COURT_FACADE_ASSET
 

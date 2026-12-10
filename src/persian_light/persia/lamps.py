@@ -1,8 +1,9 @@
-"""Hanging oil lamps for the Glass Hall at night (pl-7n6): a glass bowl of oil in a brass ring,
-on three short chains that gather into one long one from the crown of a vault.
+"""Hanging oil lamps for the Glass Hall (pl-7n6) and the dome chamber (pl-g4d) at night: a glass
+bowl of oil in a brass ring, on three short chains that gather into one long one from the crown
+of a vault, or from the dome.
 
 Oil and candles lit Iran before kerosene became common in the 1890s, and shrines had hanging
-lamps. We found no source for how this hall was lit: the lamps' shape, number and height are
+lamps. We found no source for how these rooms were lit: the lamps' shape, number and height are
 estimates (docs/expert-review.md).
 """
 
@@ -13,11 +14,16 @@ import math
 import numpy as np
 
 from persian_light.core.bays import BayGrid
+from persian_light.core.dome import Dome
 from persian_light.core.layout import Lamp
 from persian_light.core.mesh import Mesh, rgba
 from persian_light.core.shapes import limb
 
 ASSET = "hanging-lamp"
+DOME_ASSET = (
+    "hanging-lamp-dome"  # the same lamp on a longer chain (renderers know both by the name)
+)
+APART = 2.2  # the dome chamber's pair: each this far from the middle, m
 FLAME_HEIGHT = 2.75  # m above the floor
 BOTTOM = -0.24  # the bowl's foot, below the flame
 RIM = 0.05  # the bowl's lip, above the flame
@@ -41,6 +47,18 @@ def aisle_lamps(grid: BayGrid, room: str) -> tuple[Lamp, ...]:
         Lamp((x, FLAME_HEIGHT, (z0 + z1) / 2), room)
         for z0, z1 in zip(grid.zs[:-1], grid.zs[1:], strict=True)
     )
+
+
+def dome_lamps(dome: Dome, room: str) -> tuple[Lamp, ...]:
+    """A pair, side by side as you come in from the court."""
+    cx, cz = dome.center
+    return tuple(Lamp((cx + s * APART, FLAME_HEIGHT, cz), room) for s in (-1, 1))
+
+
+def dome_chain(dome: Dome) -> float:
+    """From a flame of ``dome_lamps`` up to the dome above it."""
+    t = math.acos(APART / dome.half) / (math.pi / 2)
+    return float(dome.dome_point(0.0, t)[1]) - FLAME_HEIGHT
 
 
 def _lathe(profile, segments: int = 32) -> tuple[np.ndarray, np.ndarray]:

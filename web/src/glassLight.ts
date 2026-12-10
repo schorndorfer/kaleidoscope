@@ -369,7 +369,8 @@ class Drum {
     this.spec = spec;
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
     const [cx, cz] = spec.center;
-    const within = vec2(cameraPosition.x.sub(cx), cameraPosition.z.sub(cz)).length().lessThan(spec.radius);
+    // The room below is the square round the drum's circle.
+    const within = max(cameraPosition.x.sub(cx).abs(), cameraPosition.z.sub(cz).abs()).lessThan(spec.radius);
     mat.colorNode = this.glass.rgb.mul(select(within, this.glowInside, this.glow));
     mat.opacityNode = this.glass.a;
     this.mesh = new THREE.Mesh(ringGeometry(spec, 128), mat);
@@ -404,7 +405,11 @@ class Drum {
     const u = angle.div(2 * Math.PI).fract();
     const v = h.sub(y0).div(y1 - y0);
     const lookup = this.glass.sample(vec2(u, v.clamp(0, 1)));
-    const g = mipLevel === undefined ? lookup : lookup.level(float(mipLevel));
+    // In the air, blurrier than a wall's glass: its beams cross the whole room, and the steps
+    // along a gaze are too far apart for its small pieces (they showed as a weave). On surfaces,
+    // always sharp: the room is small enough that a pixel covers about a texel, and left to
+    // choose, the GPU blurred to the average where the ring meets itself (a dotted line).
+    const g = lookup.level(float(mipLevel === undefined ? 0 : mipLevel + 2));
     const hit = disc
       .greaterThan(0)
       .and(t.greaterThan(0))
@@ -624,6 +629,11 @@ export class GlassLight {
     this.clouds = clouds;
   }
 
+  /** Their light on this fragment; `bounced`: see Lamps.light. */
+  lamplight(bounced?: Node<'float'>): Node<'vec3'> {
+    return this.lamps ? this.lamps.light(bounced) : vec3(0);
+  }
+
   /** The rooms' lamps, lit after dark (lamps.ts): call before any material is built. */
   useLamps(lamps: Lamps): void {
     this.lamps = lamps;
@@ -638,15 +648,23 @@ export class GlassLight {
    * bounce comes mostly off the sunlit floor, so ceilings get more of that. Each room
    * (zone) has its own bounce, entering direction and daylight factor. */
   indirect(surface: Node<'vec3'> = positionWorld): Node<'vec3'> {
-    const P = intoRoom(surface); // walls between rooms lie on the zones' edges
-    let bounce: Node<'vec3'> = this.bounce;
-    let inward: Node<'vec3'> = this.inward;
-    let daylight: Node<'float'> = float(1);
+    return Fn(() => this.indirectIn(surface))() as unknown as Node<'vec3'>;
+  }
+
+  /** Rooms are tested one after another, the last that fits winning. A chain of `select`s
+   * nests each room inside the one before, and the tenth nearly doubled the WebGL 2
+   * fallback's first load (pl-g4d). Call inside an Fn. */
+  private indirectIn(surface: Node<'vec3'>): Node<'vec3'> {
+    const P = intoRoom(surface).toVar(); // walls between rooms lie on the zones' edges
+    const bounce = vec3(this.bounce).toVar();
+    const inward = vec3(this.inward).toVar();
+    const daylight = float(1).toVar();
     for (const z of this.zones) {
-      const inside = inZoneBox(P, z);
-      bounce = select(inside, z.bounce, bounce);
-      inward = select(inside, z.inward, inward);
-      daylight = select(inside, float(z.daylight), daylight);
+      If(inZoneBox(P, z), () => {
+        bounce.assign(z.bounce);
+        inward.assign(z.inward);
+        daylight.assign(z.daylight);
+      });
     }
     // 1 facing the glass, 0.4 for the window wall itself (dim, as in real rooms).
     const towardGlass = dot(normalWorld, inward).mul(-0.3).add(0.7);
@@ -657,18 +675,20 @@ export class GlassLight {
     // floor and a little above its height (vault crowns above the probes read the top
     // ones: the lookup clamps to the room's grid).
     const { light, rooms } = this.baked;
-    let inBaked: Node<'float'> = float(0); // 1 inside any baked room
-    let origin: Node<'vec3'> = vec3(0);
-    let size: Node<'vec3'> = vec3(1);
-    let offset: Node<'vec3'> = vec3(0);
+    const inBaked = float(0).toVar(); // 1 inside any baked room
+    const origin = vec3(0).toVar();
+    const size = vec3(1).toVar();
+    const offset = vec3(0).toVar();
     for (const { grid, zone: z, floor: y0, top } of rooms) {
       const inside = inZoneBox(P, z)
         .and(P.y.greaterThanEqual(y0 - 0.05))
         .and(P.y.lessThanEqual(top));
-      inBaked = select(inside, float(1), inBaked);
-      origin = select(inside, vec3(...grid.origin), origin);
-      size = select(inside, vec3(...grid.size), size);
-      offset = select(inside, vec3(...grid.offset), offset);
+      If(inside, () => {
+        inBaked.assign(1);
+        origin.assign(vec3(...grid.origin));
+        size.assign(vec3(...grid.size));
+        offset.assign(vec3(...grid.offset));
+      });
     }
     // The bake holds E/π for its sun (W/m²; Cycles' diffuse "light", what multiplies albedo),
     // already scaled by the sun's strength and the sky's brightness. Here a sun that strong,
@@ -689,8 +709,7 @@ export class GlassLight {
    * colours) times all light reaching it. */
   lit(albedo: THREE.Color | Node<'vec3'>): Node<'vec3'> {
     const base = albedo instanceof THREE.Color ? vec3(albedo.r, albedo.g, albedo.b) : albedo;
-    const light = this.direct().add(this.indirect());
-    return (this.lamps ? light.add(this.lamps.light()) : light).mul(base);
+    return this.direct().add(this.indirect()).add(this.lamplight()).mul(base);
   }
 
   /** Light on a surface out in the open, facing `N`: the sun, unobstructed, and the sky and
@@ -705,11 +724,15 @@ export class GlassLight {
 
   /** The index of the daylight zone holding P (−1: none), as a float. */
   zoneOf(P: Node<'vec3'> = positionWorld): Node<'float'> {
-    let index: Node<'float'> = float(-1);
-    this.zones.forEach((z, i) => {
-      index = select(inZoneBox(P, z), float(i), index);
-    });
-    return index;
+    return Fn(() => {
+      const index = float(-1).toVar();
+      this.zones.forEach((z, i) => {
+        If(inZoneBox(P, z), () => {
+          index.assign(i);
+        });
+      });
+      return index;
+    })() as unknown as Node<'float'>;
   }
 
   /** Like `material`, drawn on both sides, for a shell that closes a room (the dome, the

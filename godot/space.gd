@@ -252,6 +252,7 @@ static func light_through_glass(
 			fm.set_shader_parameter(k, params[k])
 		if fog_density >= 0.0:
 			fm.set_shader_parameter("density", fog_density)
+		fm.set_shader_parameter("beams", float(room.get("haze", 1.0)))
 		fog.material = fm
 		scene.add_child(fog)
 		materials.append(fm)
@@ -284,6 +285,8 @@ static func _thicken_roofs(scene: Node3D, layout: Dictionary) -> void:
 		m.get_parent().add_child(twin)
 static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
 	for room in layout["rooms"]:
+		if room.has("dome") and float(room.get("level", 0.0)) >= 0.0:
+			_thicken_dome_walls(scene, room)
 		if float(room.get("level", 0.0)) >= 0.0:
 			continue
 		for wall in room["walls"]:
@@ -307,6 +310,42 @@ static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
 			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			band.transform = Transform3D(Basis(u, v, n), _v3(pl["origin"])  # the outline is centred on it
 				+ v * ((bottom + top + WALL_BAND) / 2.0) - n * (WALL_BAND / 2.0))
+			scene.add_child(band)
+
+
+# A dome chamber above ground leaked the same way, along its corners and its walls' feet
+# (pl-g4d). Its walls get their thickness too, but only up to the drum's foot (the windows are
+# just above) and round the door, a little clear of the passage's lining. It must fit between
+# the chamber and the court (nasir_al_mulk.py DOME_WALL), or it would shade the paving.
+const DOME_WALL := 0.58  # metres
+const DOOR_CLEAR := 0.05
+
+static func _thicken_dome_walls(scene: Node3D, room: Dictionary) -> void:
+	var foot := -0.3  # below the floor, for the line along the wall's foot
+	var top := float(room["dome"]["drum"]["y0"])
+	for wall in room["walls"]:
+		var half := float(wall["length"]) / 2.0
+		var parts := [Rect2(-half, foot, 2.0 * half, top - foot)]
+		for o in wall["openings"]:
+			var door := Rect2(o["outlines"][0][0][0], o["outlines"][0][0][1], 0.0, 0.0)
+			for q in o["outlines"][0]:
+				door = door.expand(Vector2(q[0], q[1]))
+			door = door.grow(DOOR_CLEAR)
+			parts = [
+				Rect2(-half, foot, door.position.x + half, top - foot),
+				Rect2(door.end.x, foot, half - door.end.x, top - foot),
+				Rect2(door.position.x, door.end.y, door.size.x, top - door.end.y),
+			]
+		var pl: Dictionary = wall["plane"]
+		var u := _v3(pl["u"]); var v := _v3(pl["v"]); var n := _v3(pl["normal"])
+		for r: Rect2 in parts:
+			var box := BoxMesh.new()
+			box.size = Vector3(r.size.x, r.size.y, DOME_WALL)
+			var band := MeshInstance3D.new()
+			band.mesh = box
+			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			var c := r.get_center()
+			band.transform = Transform3D(Basis(u, v, n), _v3(pl["origin"]) + u * c.x + v * c.y - n * (DOME_WALL / 2.0 + 0.005))
 			scene.add_child(band)
 
 

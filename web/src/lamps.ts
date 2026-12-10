@@ -12,8 +12,17 @@ export interface LampJSON {
   room: string;
 }
 
-/** The mesh that holds a flame (persia/lamps.py). */
+/** The meshes that hold a flame (persia/lamps.py) have names starting so. */
 export const LAMP_ASSET = 'hanging-lamp';
+
+/** A room with lamps: its box, the flames in it and the columns standing in it. */
+export interface LampRoom {
+  zone: DaylightZone;
+  /** The passages through its walls (shell rooms with a door to it), which its lamps light too. */
+  passages: DaylightZone[];
+  lamps: LampJSON[];
+  columns: Column[];
+}
 
 const FLAME = new THREE.Color().setRGB(1.0, 0.62, 0.3, THREE.LinearSRGBColorSpace);
 // Godot's, times the sun there over the sun here (2 / (5 / π)).
@@ -30,44 +39,43 @@ export class Lamps {
   readonly lit = uniform(0);
   /** The haze round each flame. */
   readonly haze: THREE.Group;
-  private readonly at: Array<THREE.Vector3>;
-  private readonly zone: DaylightZone;
-  private readonly rows;
+  private readonly rooms;
 
-  /** `zone` is the room they hang in, `columns` the columns standing in it. */
-  constructor(
-    lamps: LampJSON[],
-    zone: DaylightZone,
-    columns: Column[],
-  ) {
-    this.at = lamps.map((l) => new THREE.Vector3(...l.flame));
-    this.zone = zone;
-    this.rows = columnRows(columns, 'x').rows;
+  constructor(rooms: LampRoom[]) {
+    this.rooms = rooms.map(({ zone, passages, lamps, columns }) => ({
+      zones: [zone, ...passages],
+      at: lamps.map((l) => new THREE.Vector3(...l.flame)),
+      rows: columnRows(columns, 'x').rows,
+    }));
     this.haze = this.makeHaze();
   }
 
-  /** The lamps' light on this fragment, before its albedo. */
-  light(): Node<'vec3'> {
+  /** The lamps' light on this fragment, before its albedo. In a wall's set-back arches
+   * `bounced` is the share of the room's bounced light that reaches in. */
+  light(bounced: Node<'float'> = float(1)): Node<'vec3'> {
     return Fn(() => {
       const sum = vec3(0).toVar();
       const P = intoRoom(positionWorld);
-      If(this.lit.greaterThan(0).and(inZoneBox(P, this.zone)).and(P.y.greaterThan(-0.1)), () => {
-        const flames = uniformArray(this.at, 'vec3');
-        const total = float(0).toVar();
-        Loop(this.at.length, ({ i }) => {
-          const to = vec3(flames.element(i) as unknown as Node<'vec3'>).sub(P).toVar();
-          const d = max(to.length(), 0.05).toVar();
-          const L = to.div(d).toVar();
-          const facing = dot(normalWorld, L).toVar();
-          If(d.lessThan(REACH).and(facing.greaterThan(0)), () => {
-            let clear: Node<'float'> = float(1);
-            for (const row of this.rows) clear = clear.mul(rowClear(P, L, d, row));
-            const edge = float(1).sub(pow(d.div(REACH), 4)); // to nothing at its reach, as Godot's
-            total.addAssign(facing.mul(clear).mul(edge).mul(edge).div(d.mul(d)));
+      for (const { zones, at, rows } of this.rooms) {
+        const inside = zones.map((z) => inZoneBox(P, z)).reduce((a, b) => a.or(b));
+        If(this.lit.greaterThan(0).and(inside).and(P.y.greaterThan(-0.1)), () => {
+          const flames = uniformArray(at, 'vec3');
+          const total = float(0).toVar();
+          Loop(at.length, ({ i }) => {
+            const to = vec3(flames.element(i) as unknown as Node<'vec3'>).sub(P).toVar();
+            const d = max(to.length(), 0.05).toVar();
+            const L = to.div(d).toVar();
+            const facing = dot(normalWorld, L).toVar();
+            If(d.lessThan(REACH).and(facing.greaterThan(0)), () => {
+              let clear: Node<'float'> = float(1);
+              for (const row of rows) clear = clear.mul(rowClear(P, L, d, row));
+              const edge = float(1).sub(pow(d.div(REACH), 4)); // to nothing at its reach, as Godot's
+              total.addAssign(facing.mul(clear).mul(edge).mul(edge).div(d.mul(d)));
+            });
           });
+          sum.assign(vec3(FLAME.r, FLAME.g, FLAME.b).mul(total.mul(ENERGY).add(bounced.mul(FILL))).mul(this.lit));
         });
-        sum.assign(vec3(FLAME.r, FLAME.g, FLAME.b).mul(total.mul(ENERGY).add(FILL)).mul(this.lit));
-      });
+      }
       return sum;
     })() as unknown as Node<'vec3'>;
   }
@@ -87,7 +95,7 @@ export class Lamps {
     const glow = float(HAZE).div(r.mul(HAZE_RADIUS).add(0.08)).mul(smoothstep(0, 1, r.oneMinus()));
     mat.colorNode = vec4(vec3(FLAME.r, FLAME.g, FLAME.b).mul(glow).mul(this.lit), 1);
     const group = new THREE.Group();
-    for (const at of this.at) {
+    for (const at of this.rooms.flatMap((r) => r.at)) {
       const s = new THREE.Sprite(mat);
       s.position.copy(at);
       s.scale.setScalar(2 * HAZE_RADIUS);

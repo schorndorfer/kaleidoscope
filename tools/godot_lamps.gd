@@ -24,6 +24,7 @@ func _process(_delta: float) -> bool:
 		seen.append(_lamps())
 		print("PL lamps ", JSON.stringify(seen))
 		print("PL sways ", JSON.stringify(_swaying()))
+		print("PL lampzones ", JSON.stringify(scene.lamps.zones.map(func(z: Vector4) -> Array: return [z.x, z.y, z.z, z.w])))
 		quit()
 	return false
 

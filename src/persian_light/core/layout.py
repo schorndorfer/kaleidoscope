@@ -154,6 +154,8 @@ class Room:
     # How much daylight reaches the room besides direct sun, relative to a hall lit by a
     # wall of glass (1): a dark vestibule is well below it, an open court well above.
     daylight: float = 1.0
+    # How brightly beams of sunlight show in the room's air, against other rooms' (1).
+    haze: float = 1.0
 
     @property
     def ceiling(self) -> str:
@@ -785,6 +787,7 @@ def _room_json(room: Room, sunlit_doors: frozenset[str] | set[str] = frozenset()
         "wall_texture": room.wall_texture,
         "ceiling": room.ceiling,
         "daylight": room.daylight,
+        "haze": room.haze,
         "level": room.level,
     }
     if room.stair is not None:

@@ -52,19 +52,38 @@ vec3 glass_tint(vec3 P) {
 		tint *= tint_of(glass_at(i, vec2(uv.x, 1.0 - uv.y)));
 	}
 	if (has_drum) {
-		// Inside the drum's cylinder (in plan), the ray toward the sun leaves it at one point.
+		// Toward the sun, where the ray leaves the drum's cylinder (its far crossing). The room
+		// below is the square round the drum's circle, so a point on a wall or in a corner is on
+		// the circle or outside it, and its ray comes in before it leaves. In the air the wall
+		// and the dome must stop the light here, as the fog's coarse shadows let some by; on
+		// surfaces the shadows do (and the dome's sunlit outside comes here too).
 		vec2 d = P.xz - drum.xy;
 		vec2 s = sun_dir.xz;
 		float a = max(dot(s, s), 1e-6);
 		float b = dot(d, s);
-		float c = dot(d, d) - drum.z * drum.z;
-		if (c < 0.0) {
-			float t = (-b + sqrt(b * b - a * c)) / a;
+		float disc = b * b - a * (dot(d, d) - drum.z * drum.z);
+		bool in_room = max(abs(d.x), abs(d.y)) < drum.z + 0.05;
+#ifdef GLASS_LOD
+		// The fog's box also holds the sunlit air outside the pendentives (a sphere's, about the
+		// height they spring from: core/dome.py) and the drum.
+		float up = P.y - (drum.w - drum.z);
+		float r2 = dot(d, d);
+		if (in_room && up > 0.0 && (r2 + up * up > 2.0 * drum.z * drum.z && r2 > drum.z * drum.z)) return vec3(0.0);
+#endif
+		if (in_room && disc > 0.0) {
+			float t = (-b + sqrt(disc)) / a;
 			vec3 hit = P + sun_dir * t;
-			if (hit.y >= drum.w && hit.y <= drum_top) {
+			if (t > 0.0 && hit.y >= drum.w && hit.y <= drum_top) {
 				float u = atan(hit.z - drum.y, hit.x - drum.x) / (2.0 * PI);
 				float v = (hit.y - drum.w) / (drum_top - drum.w);
-				tint *= tint_of(GLASS_TEX(drum_glass, vec2(fract(u), 1.0 - v)));
+				vec4 g = GLASS_TEX(drum_glass, vec2(fract(u), 1.0 - v));
+#ifdef GLASS_LOD
+				tint *= g.rgb * g.a; // between the windows, wall
+			} else if (hit.y > drum_top) {
+				tint = vec3(0.0); // the dome
+#else
+				tint *= tint_of(g);
+#endif
 			}
 		}
 	}

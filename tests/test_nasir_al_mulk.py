@@ -34,7 +34,9 @@ def test_you_can_walk_from_the_vestibule_through_the_court_into_the_hall(complex
     assert len(walkable.geoms) == 1  # one connected floor
     (area,) = walkable.geoms
     for room in complex_.rooms:
-        assert area.intersects(room.polygon.buffer(-0.5)), room.id
+        x0, z0, x1, z1 = room.polygon.bounds
+        inset = min(0.5, (x1 - x0) / 4, (z1 - z0) / 4)  # the dome chamber's passage is 0.6 m deep
+        assert area.intersects(room.polygon.buffer(-inset)), room.id
 
 
 def test_every_door_has_a_door_back_in_the_same_place(complex_):
@@ -45,7 +47,7 @@ def test_every_door_has_a_door_back_in_the_same_place(complex_):
                 if o.kind == "door":
                     ring = np.array(_world_ring(room, index, o.outlines[0]))
                     doors.append((room.id, o.to, ring))
-    assert len(doors) == 16  # eight doorways, each seen from both sides
+    assert len(doors) == 18  # nine doorways, each seen from both sides
     for here, there, ring in doors:
         back = [r for room, to, r in doors if room == there and to == here]
         assert len(back) == 1, (here, there)
@@ -76,7 +78,9 @@ def test_sun_comes_through_doors_from_roofed_rooms_out_to_the_court(complex_):
     assert sunlit == {
         "vestibule-door": True,
         "hall-east-door-3": True,
-        "dome-door": True,
+        "dome-passage-court": True,
+        "dome-passage-in": False,
+        "dome-door": False,
         "iwan-door": True,
         "court-north-door": False,  # the court is lit by its own sky
         "court-west-door": False,
@@ -96,7 +100,9 @@ def test_sun_comes_through_doors_from_roofed_rooms_out_to_the_court(complex_):
 def test_each_space_has_its_own_light_and_the_walk_starts_in_the_dim_vestibule(complex_):
     light = {r.id: r.daylight for r in complex_.rooms}
     assert light["stair"] < light["vestibule"] < light["hammam"] < light["dome"]
-    assert light["dome"] < light["hall"] < light["iwan"] < light["court"]
+    assert light["dome"] < light["dome-passage"] < light["hall"] < light["iwan"] < light["court"]
+    haze = {r["id"]: r["haze"] for r in complex_.to_json()["rooms"]}
+    assert haze["dome"] > haze["hall"] == 1  # its high windows' beams are thin
     ceilings = {r["id"]: r["ceiling"] for r in complex_.to_json()["rooms"]}
     assert ceilings == {
         "vestibule": "flat",
@@ -104,6 +110,7 @@ def test_each_space_has_its_own_light_and_the_walk_starts_in_the_dim_vestibule(c
         "iwan": "shell",
         "hall": "vaults",
         "dome": "dome",
+        "dome-passage": "shell",
         "stair": "stair",
         "sarbineh": "dome",
         "dalan": "flat",

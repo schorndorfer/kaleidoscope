@@ -17,6 +17,8 @@ const HEADROOM := 2.0  # above the eyes, for a gaze upward
 
 var zones: Array  # [x0, x1, z0, z1, daylight]
 var outers: Array[PackedVector2Array] = []
+var lamplit: Array = []  # which of them have lamps (their indices)
+var dark := 0.0  # 0 by day to 1 at night, the lamps lit (moon.gd's `stars`)
 var most := 0.0  # the brightest room's daylight: no ray need look further
 
 
@@ -47,12 +49,18 @@ func target(at: Vector2, yaw: float, pitch: float) -> float:
 	return 1.0 / sqrt(here * exp(SEEN * stops))
 
 
-# The daylight of the room at `p`, or 0 outside them all.
+# The daylight of the room at `p`, or 0 outside them all. With its lamps lit, it's the lamps that
+# light a room, not its windows: 1, alike in all that have them.
 func daylight(p: Vector2) -> float:
-	for q in zones:
+	for i in range(zones.size()):
+		var q: Array = zones[i]
 		if p.x >= q[0] and p.x <= q[1] and p.y >= q[2] and p.y <= q[3]:
-			return q[4]
+			return lerpf(q[4], 1.0, dark) if dark > 0.0 and _has_lamps(i) else float(q[4])
 	return 0.0
+
+
+func _has_lamps(zone: int) -> bool:
+	return lamplit.any(func(i: float) -> bool: return int(i) == zone)
 
 
 func _brightest(at: Vector2, dir: Vector2, reach: float, here: float) -> float:

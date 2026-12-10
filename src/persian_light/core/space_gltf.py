@@ -318,10 +318,11 @@ def _add_room(
         look = (wall_textures or {}).get(room.wall_texture or "")
         if look and i not in room.plain_walls:
             # The room's own texture (the court's arcades), repeating every period along and
-            # up the wall from its foot, as the web viewer draws it.
+            # up the wall from its end and its foot, as the web viewer draws it.
             image, period = look
+            from_end = np.asarray(coords, dtype=float) + (room.wall_length(i) / 2, 0.0)
             wall.visual = trimesh.visual.TextureVisuals(
-                uv=np.asarray(coords, dtype=float) / np.asarray(period),
+                uv=from_end / np.asarray(period),
                 material=trimesh.visual.material.PBRMaterial(
                     name=room.wall_texture,
                     baseColorTexture=image,

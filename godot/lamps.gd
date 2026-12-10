@@ -12,11 +12,13 @@ const BOWL := 0.16  # the bowl's glow
 
 var lights: Array[OmniLight3D] = []
 var materials: Array = []
+var rooms: Array[int] = []  # the rooms they hang in: their places in the layout's list
+var zones: Array[Vector4] = []  # and their boxes, for the bounced light: x0, x1, z0, z1
 
 
-## `lit_materials`: the space's surfaces and air (Space.light_through_glass); `zones`: each room's
+## `lit_materials`: the space's surfaces and air (Space.light_through_glass); `boxes`: each room's
 ## box on the ground, its niches included (world.gd daylight_zones).
-func build(layout: Dictionary, scene: Node3D, lit_materials: Array, zones: Array) -> void:
+func build(layout: Dictionary, scene: Node3D, lit_materials: Array, boxes: Array) -> void:
 	var lamps: Array = layout.get("lamps", [])
 	if lamps.is_empty():
 		return
@@ -34,12 +36,13 @@ func build(layout: Dictionary, scene: Node3D, lit_materials: Array, zones: Array
 		light.visible = false
 		add_child(light)
 		lights.append(light)
-	# The room they hang in, for the bounced light. (One room: the first lamp's.)
-	for i in range(zones.size()):
-		if layout["rooms"][i]["id"] == lamps[0]["room"]:
-			var z: Array = zones[i]
-			for m in materials:
-				m.set_shader_parameter("lamp_zone", Vector4(z[0], z[1], z[2], z[3]))
+	for i in range(boxes.size()):
+		if lamps.any(func(l: Dictionary) -> bool: return l["room"] == layout["rooms"][i]["id"]):
+			rooms.append(i)
+			zones.append(Vector4(boxes[i][0], boxes[i][1], boxes[i][2], boxes[i][3]))
+	for m in materials:
+		m.set_shader_parameter("lamp_rooms", zones.size())
+		m.set_shader_parameter("lamp_zone", zones)
 	# The flame burns inside its bowl, which would shut its light in: it casts no shadow.
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 		if not (String(mesh.name) + String(mesh.get_parent().name)).contains("hanging-lamp"):

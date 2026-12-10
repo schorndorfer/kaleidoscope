@@ -13,7 +13,7 @@ Pictures to look at: the carpets in `docs/carpets/` (`border.png` is the latest)
 3. **"Islamic" and "Persian".** Our code and notes call the star patterns "Islamic star patterns" (after the academic literature: Hankin, Kaplan, Lu and Steinhardt) and the world "Persian". Is that division right for what players will see, or should we say "Persian" or "Iranian" throughout, or be more specific (Safavid, Zand, Qajar)?
 4. **A reciter's voice.** The hall has a sound source at the niche "where a reciter would stand". It now plays a plucked phrase, not speech. If it ever becomes a voice, what would be appropriate: poetry, call to prayer (we'd guess not), nothing?
 5. **Poetry.** A puzzle ending walks the meter of the first line of Hafez's first ghazal, which opens in Arabic. Is using Hafez this way respectful? Is our gloss acceptable?
-6. **Lamps at night.** After dark the hall is lit by seven glass oil lamps on chains, one to each bay of the middle aisle. We found no source for how the hall was lit in the 1870s: the lamps' shape, number and height are guesses. What would have hung or stood there?
+6. **Lamps at night.** After dark the hall is lit by seven glass oil lamps on chains, one to each bay of the middle aisle, and the dome chamber by two. We found no source for how the hall was lit in the 1870s: the lamps' shape, number and height are guesses. What would have hung or stood there?
 
 ## 2. Architecture
 
@@ -22,7 +22,7 @@ Pictures to look at: the carpets in `docs/carpets/` (`border.png` is the latest)
 | The winter hall: seven orosi doors of stained glass in the east wall, two rows of six spiral columns, vaults and no dome | **Sourced** (popular sources; links to re-find) | Is this right? Our size (28 × 13 m, 7 × 3 bays of about 4 m) is a guess: do you know the real dimensions? |
 | Court: a long pool on the axis, four planted beds on a cross path (a chahar bagh), arcaded two-storey façades | **General** / **Ours** | Does Nasir al-Mulk's court have a chahar bagh, or just the pool and beds? Our pool sounds like a fountain: does it have jets? |
 | A straight vestibule on the court's axis | **Ours** (a known departure) | We know a bent entrance would be closer to type. How much does it matter? |
-| A square dome chamber on pendentives, sixteen drum windows | **General** type, **Ours** room | Not from Nasir al-Mulk. Is it plausible as part of such a complex, or should it go? |
+| A square dome chamber on pendentives, sixteen drum windows; walls of buff brick with two tiers of tiled blind arches | **General** type, **Ours** room | Not from Nasir al-Mulk. Is it plausible as part of such a complex, or should it go? |
 | A muqarnas iwan on the court's east side, framed by a pishtaq (no alfiz or inscription yet) | **General** / **Ours** | Where are Nasir al-Mulk's iwans and what are they like? What should the pishtaq carry? |
 | A hammam's hot room after the Vakil bath (vaults on four columns, glazed oculi at the crowns), sunk 3 m, entered by a stair from the vestibule, with a qanat channel and pool | **Sourced** (Iranica, from a summary) / **Ours** | The qanat and pool are invented, and a bath would be a separate building with a cold hall first. Which of these departures would mislead? Are star-shaped flat-glass oculi acceptable as a stylisation of glass bells? |
 | Spiral-fluted monolithic columns (six flutes) | **General** | Right for Zand and Qajar Shiraz? |

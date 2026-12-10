@@ -67,7 +67,8 @@ src/persian_light/
     nasir_al_mulk.py    the connected spaces as one layout
     first_playable.py   the first puzzle: the broken window
     drafting.py         the drafting table's mesh and data
-    lamps.py            the Glass Hall's hanging oil lamps
+    lamps.py            the hanging oil lamps (the Glass Hall, the dome chamber)
+    dome_wall.py        the dome chamber's walls, and its door's passage
     dastgah.py          the dastgāh modes; tar, setar, santur and daf
     divan.py            the Book's text, with checks on it
     manuscript.py       the Book's pages

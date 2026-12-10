@@ -9,6 +9,8 @@ const Eyes := preload("res://eyes.gd")
 func _initialize() -> void:
 	var asked: Dictionary = JSON.parse_string(OS.get_cmdline_user_args()[0])
 	var eyes := Eyes.new(asked["zones"], asked["walkable"])
+	eyes.lamplit = asked["lamps"]
+	eyes.dark = asked["dark"]
 	var out := []
 	for g in asked["gazes"]:
 		out.append(eyes.target(Vector2(g[0], g[1]), deg_to_rad(g[2]), deg_to_rad(g[3])))

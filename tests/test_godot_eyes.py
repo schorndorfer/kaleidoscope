@@ -24,10 +24,11 @@ WALKABLE = [
 EAST, WEST = -90, 90
 
 
-def settle(*gazes):
+def settle(*gazes, lamps=(), dark=0.0):
     if not GODOT.exists():
         pytest.skip("Godot isn't installed")
-    asked = json.dumps({"zones": ZONES, "walkable": WALKABLE, "gazes": gazes})
+    asked = json.dumps({"zones": ZONES, "walkable": WALKABLE, "gazes": gazes,
+                        "lamps": lamps, "dark": dark})  # fmt: skip
     script = ROOT / "tools" / "godot_eyes.gd"
     command = [GODOT, "--headless", "--path", ROOT / "godot", "--script", script, "--", asked]
     run = subprocess.run([str(c) for c in command], capture_output=True, text=True, timeout=60)
@@ -63,3 +64,10 @@ def test_turning_to_the_door_is_gradual():
     turn = settle(*([2, 2, yaw, 0] for yaw in range(-180, -89, 5)))
     assert all(b <= a + 1e-9 for a, b in zip(turn, turn[1:], strict=False))
     assert max(abs(math.log2(b / a)) for a, b in zip(turn, turn[1:], strict=False)) < 0.6
+
+
+def test_by_lamplight_they_settle_alike_in_every_room_with_lamps():
+    gaze = [2, 2, WEST, 0]
+    assert settle(gaze, lamps=[0], dark=1.0) == pytest.approx([1.0])
+    assert settle(gaze, lamps=[0], dark=0.0) == pytest.approx([1 / math.sqrt(DIM)])
+    assert settle(gaze, lamps=[1], dark=1.0) == pytest.approx([1 / math.sqrt(DIM)])

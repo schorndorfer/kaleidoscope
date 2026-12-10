@@ -5,7 +5,7 @@
 // origin + x·u + y·v, with the normal u × v pointing into the room.
 import * as THREE from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { cameraPosition, dot, float, max, positionWorld, select, texture, uv, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, dot, float, max, positionWorld, select, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Column, DaylightZone, GlassLight, PanelRect, Solid, WallPlane } from './glassLight';
 import type { BirdJSON } from './birds';
@@ -435,7 +435,10 @@ function floorMesh(points: XY[], mat: THREE.Material): THREE.Mesh {
 function wallMesh(wall: WallJSON, mat: THREE.Material): THREE.Mesh {
   const { vertices, triangles } = wall.mesh;
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flatMap(([x, y]) => [x, y, 0]), 3));
+  // Its foot goes a little below the floor: meeting it edge to edge left hairline cracks, with
+  // the bright sky behind them (pl-g4d).
+  const foot = (y: number) => (Math.abs(y) < 1e-6 ? -0.02 : y);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flatMap(([x, y]) => [x, foot(y), 0]), 3));
   // UVs in metres along and up the wall, from the wall's end, so a repeating texture (an
   // arcade bay) begins with the wall.
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(vertices.flatMap(([x, y]) => [x + wall.length / 2, y]), 2));
@@ -467,9 +470,11 @@ function wallMesh(wall: WallJSON, mat: THREE.Material): THREE.Mesh {
 function recessedWall(light: GlassLight, look: WallTexture, plane: WallPlane): THREE.Material {
   const r = look.recess!;
   const period = vec2(...look.period);
-  const u = vec3(...plane.u);
+  // Uniforms, so every such wall has the same shader: written in as numbers, each wall's was its
+  // own, and compiling them was much of a first visit's wait.
+  const u = uniform(new THREE.Vector3(...plane.u));
   const up = vec3(0, 1, 0);
-  const n = vec3(...plane.normal);
+  const n = uniform(new THREE.Vector3(...plane.normal));
   // One node per image, sampled where needed: the surfaces already trace every pane's glass
   // (14 textures in the court), and a fragment shader may bind only 16.
   const maskTex = texture(r.mask);
@@ -488,15 +493,17 @@ function recessedWall(light: GlassLight, look: WallTexture, plane: WallPlane): T
   const sunOnSide = select(lit, mask(side.add(toSun.mul(r.depth / 2))), float(0));
   const direct = light.direct();
   const indirect = light.indirect();
+  const deep = mask(back).greaterThan(0.5); // the eye's ray meets the back, else a side
+  const inside = mask(P).greaterThan(0.5);
+  const lamps = light.lamplight(select(inside, select(deep, float(0.5), float(0.7)), float(1)));
   // The face from the unpainted image too (it differs from the painted only in the recesses):
   // one texture fewer, and these walls sit at the limit.
-  const face = direct.add(indirect).mul(albedoTex.sample(P.div(period)).rgb);
+  const face = direct.add(indirect).add(lamps).mul(albedoTex.sample(P.div(period)).rgb);
   const backColour = albedoTex.sample(back.div(period)).rgb;
-  const recessBack = direct.mul(sunOnBack).add(indirect.mul(0.5)).mul(backColour);
-  const recessSide = direct.mul(sunOnSide).add(indirect.mul(0.7)).mul(albedoTex.sample(P.div(period)).rgb);
-  const inside = mask(P).greaterThan(0.5);
+  const recessBack = direct.mul(sunOnBack).add(indirect.mul(0.5)).add(lamps).mul(backColour);
+  const recessSide = direct.mul(sunOnSide).add(indirect.mul(0.7)).add(lamps).mul(albedoTex.sample(P.div(period)).rgb);
   const mat = new THREE.MeshBasicNodeMaterial();
-  mat.colorNode = select(inside, select(mask(back).greaterThan(0.5), recessBack, recessSide), face);
+  mat.colorNode = select(inside, select(deep, recessBack, recessSide), face);
   return mat;
 }
 
