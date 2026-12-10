@@ -9,7 +9,8 @@ nothing is imported or copied into this folder.
   move the hour (hold to sweep), `,` and `.` the date (Shift: a week), `P` plays the day, `T` throws a pebble into the pool you look at. Options after
   `--`: `--world <id>` (default: the manifest's first), `--assets <folder>` (another build's), `--space <layout id>`, `--view glass` (a
   view id from the layout), `--hour 9`, `--day 172` (default: where and when the world starts), `--bake <name>` (default: the space's own bake, if built), `--exposure <stops>`.
-  Eyes adapt as in the web viewer: the exposure eases toward the room you're in (1/√ of its
+  Eyes adapt: the exposure eases toward the room you're in, or mostly toward a brighter one
+  you're looking into (`eyes.gd`; the web viewer's follow the room alone) (1/√ of its
   daylight factor, quicker to bright than to dark), through a filmic curve a stop brighter than
   the web's, since its toe blacked out dim rooms (`--tonemap filmic|aces|agx`). `--linear`
   holds a fixed, untoned exposure, as `render.gd` does, for comparisons with Cycles; tours
