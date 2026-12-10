@@ -1,11 +1,12 @@
 # Taste
 
-*The owner's judgement, as he has shown it: what he chose, loved, rejected or asked for, with dates. Every excavation reads this file before proposing (see [`process.md`](process.md)). Only the owner's own reactions and words go here, never an agent's opinion of what he'd like. Newest at the bottom of each section.*
+*The owner's judgement, as he has shown it: what he chose, loved, rejected or asked for, with dates. Every excavation reads this file before proposing (see [`process.md`](process.md)). Only the owner's own reactions and words go here, never an agent's opinion of what he'd like. Newest at the bottom of each section. Entries are dated because taste moves: a later one outweighs an earlier one, and none rules an idea out.*
 
 ## Aims
 - 7 Dec 2026: The long-term goal is the most beautiful game possible; the engine is a tool, not the ceiling.
 - 29 Nov 2026: The game is made for him first. Depth is allowed, and the test of a puzzle is whether he loves solving and building it.
 - 8 Dec 2026: For new worlds he wants surprise and discovery. Ideas can be vague; he'll know it when he sees it.
+- 10 Dec 2026: "My taste is also trainable, it's not immutable".
 
 ## Chosen or asked for (from Persia)
 - 29 Nov 2026: The kaleidoscope over picking from a list: he expected to handle the glass, not choose an answer.
@@ -16,6 +17,13 @@
 - 9 Dec 2026: The hub's sky is the real night sky, with nothing drawn on it, seen from the world you just left.
 - 9 Dec 2026: Character in the palm trunks; the Glass Hall's walls, vaults and windows after his own reference photo of the winter hall.
 - 9 Dec 2026: Persia opens in the vestibule, not straight into the Glass Hall.
+- 10 Dec 2026: Ranking twelve pictures of Persia, the Glass Hall's coloured light came first (three of the top three), then the court, garden and iwan, above the vestibule, dome and baths. Of those: "the rooms were a bit dark and lacking detail - I think if there were more detail and hinted at depth it would have improved them".
+- 10 Dec 2026, choosing between versions of one place by which they'd rather come across in the game:
+  - The bath: the best had "great shafts of smoky light that make it interesting"; the worst had the least of that, "the least evocative to me, though it's not terrible".
+  - The dome: the best "had stained glass that really pops against the smoky darkness under the dome".
+  - The Glass Hall: the best had "the richest color in the stained glass", but "wouldn't mind seeing any of these at different times of the day".
+  - The vestibule: torn between "the brightness on the pavement" and "the illumination on the dome".
+  - The moonlit court: "hinting at something I would like to see, a nightime scene", but the palm's shadow is "a little to stark and "spidery"". "Maybe if the sky were filled with stars, and the shadow as a bit less starkly black".
 
 ## Rejected
 —

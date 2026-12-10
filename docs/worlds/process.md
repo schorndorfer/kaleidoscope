@@ -187,5 +187,5 @@ Then compare it with what the owner would have made himself. The gaps show where
 ## Open questions
 - How much of the standard is Persia's taste rather than the game's? The dry run will show which defaults are really invariants and which are just Persian.
 - Should the lens deck be curated by the owner, grown by the agents, or both?
-- Can the critic be trusted on beauty at all? Calibrate it first: have it score Persia's films, then compare its ranking with the owner's.
+- Can the critic be trusted on beauty at all? Only in part, so far: see the calibration in [`standard.md`](standard.md).
 - How sealed is sealed? Some owners would rather see more and be surprised less. The surprise dial is per world; see whether one setting suits every world.

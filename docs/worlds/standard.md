@@ -79,15 +79,22 @@ The critic scores each space's hero frames and its minute of film, 1–5 on each
 
 1. **The light performs.** Is there a moment here worth waiting for? Would you come back at that hour?
 2. **The idea is legible.** Can you see the generative rule, at the room, the wall and the hand's breadth?
-3. **Materials have depth.** Do surfaces hold up close (variation, wear, glaze), or are they flat?
+3. **Materials have depth.** Do surfaces hold up close (variation, wear, glaze), in shade as well as in sun, or are they flat?
 4. **Threshold.** Does arriving here feel different from where you came from?
 5. **It sounds like its shape.** Close your eyes: is it big or small, hard or soft, wet or dry?
 6. **A second look rewards.** Is there a detail you only notice the third time through?
-7. **Restraint.** One idea, held, rather than many competing.
+7. **Restraint.** One idea, held, rather than many competing. Darkness and bare walls aren't restraint: the shade still holds detail and hints at depth.
 8. **Not generic.** Nothing reads as stock assets, a game-engine default or "fantasy kit".
 9. **Faithful where it claims to be.** What it says it draws from, it draws from properly.
 10. **Beside Persia.** Would this frame sit next to the Glass Hall's best without lowering it?
 
 `tools/review.py` runs the critic and the judge. The critic sees stills, so lines 5 and 9 are checked another way.
 
-The rubric itself is calibrated before it's trusted: the critic scores Persia's films and stills first, and its ranking is compared with the owner's.
+The rubric itself is calibrated before it's trusted: the critic scores Persia's pictures, and its scores are compared with the owner's choices. After two rounds (10 Dec 2026, 32 stills, one critic run each; `docs/decisions.md`):
+- **Best supported:** 3 and 10, which agreed with the owner far more often than not in both rounds.
+- **Between different places only:** 2 and 6. Between versions of one place, 2 was no better than chance and 6 little better.
+- **A hint only:** 1 and 8.
+- **Not trusted:** 7, 4 (too little to go on) and the average of all the lines.
+- **Its pass mark is too strict:** it averaged below 3 on 15 of 20 pictures, and the owner would leave 12 of those as they are. A score below 3 is something to look at, not a reason to stop.
+
+So the critic finds defects; the owner chooses, between spaces and between versions of one. Nor is the critic tuned until it echoes the owner, whose taste can change too: where they differ strongly, show the owner the picture with the critic's reason, after they've judged it for themselves, and record what they say in `taste.md`, whether or not it changed their mind.

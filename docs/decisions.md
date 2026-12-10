@@ -853,3 +853,16 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **Lines 5 and 9 left out.** A still has no sound, and the critic isn't told what a place claims to draw from. Asked anyway, it scored line 9 from what it happened to know.
 - **Not trusted yet:** its scores count for nothing until they're compared with the owner's (pl-5a6).
 - **`/world` refuses** anywhere but the studio, on the world's own branch, with public pushes disabled (`studio.py`, tested).
+
+## The critic's first calibration (pl-5a6)
+10 Dec 2026. The owner ranked 12 stills of Persia, two at a time, before anyone had seen the critic's scores for them.
+- **Result:** of 66 pairs, the critic's average score ordered 43 as the owner did, 22 the other way and 1 tied. They agreed on the best few and on the worst.
+- **Where they parted:** the critic put all four dark views (vestibule, dome, two of the bath) above the court, garden and iwan; the owner did the reverse, finding the rooms dark and short of detail and depth. That is 12 of the 22. Another 6: the critic's favourite, winter light across the Glass Hall's floor, was the owner's seventh.
+- **By line, pairs with and against the owner:** 1 36/19, 2 40/8, 3 31/8, 4 9/6 (seven pictures), 6 41/10, 7 18/29, 8 36/18, 10 40/16; the rest tied.
+- **So:** lines 3 and 7 now say that shade must hold detail, and `standard.md` says which lines count. The critic is used to find defects, not to choose.
+- **Limits:** one run, 12 pictures, very different subjects, which the owner found hard to compare. The film's exposures were used, not the eyes' adaptation; only the vestibule was clearly darker than in play. No "good enough" mark came out of it: the page started the line in the middle, and the owner hadn't moved it. Next time it starts unplaced.
+- **A disagreement isn't always the critic's mistake.** The owner: "My taste is also trainable, it's not immutable". So strong disagreements go back to them with the critic's reason, after they've judged for themselves.
+- **Round 2, the same day, at the owner's request.** Five places, four versions of each (hour, exposure, or path-traced), compared only within a place. The question became "Which would you rather come across in the game?"; round 1's "Which is better?" hadn't been clear to the owner. Lines 3 and 7 were as reworded.
+  - Of 30 pairs, the critic's average ordered 17 as the owner did, 10 the other way and 3 tied: not clearly better than chance (about 1 in 6 to do as well by luck). By line, with/against: 1 10/6, 2 6/6, 3 6/2, 4 1/2, 6 12/8, 7 7/5, 8 4/2, 10 11/4; the rest tied.
+  - The owner would leave 17 of the 20 as they are. The critic averaged below 3 on 15, the owner's three refusals among them.
+  - Brightness alone didn't decide it: the owner chose the brightest game-rendered bath but the darkest dome. Their reasons were light you can see in the air and rich colour in the glass. The path-traced bath and dome, clearer but with no haze, were two of the three refusals (pl-g4d). The third was the moonlit court, which they'd like to see done properly (pl-df8).
