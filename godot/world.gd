@@ -88,6 +88,7 @@ var moon_phase := ""  # for the caption
 # The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
 # winter morning in the Glass Hall (light ~0.3% of white) read black at 1.
 const KEY := 2.0
+const LAMPLIGHT := 0.14  # the glass from the court at night, its rooms lit within, as the web's
 const STARS := 3.0  # the stars' brightness over the courts, against the hub's
 
 
@@ -353,6 +354,8 @@ func _update_sun() -> void:
 	moon_phase = Moon.phase_name(mo)
 	night_eyes = mo["eyes"]
 	# At the night's exposure. Brighter than the hub's, since this sky isn't black.
+	for g in Space.glass_materials:
+		g.set_shader_parameter("lamplight", LAMPLIGHT * float(mo["stars"]))
 	stars.show_at(day, hour, STARS * float(mo["stars"]) / (KEY * Moon.NIGHT_EYES), float(mo["faintest"]))
 	if args.has("check_moon"):
 		var d: Vector3 = mo["dir"]
@@ -428,6 +431,8 @@ func _play_tour(delta: float) -> void:
 		aerial._place()
 	walker.yaw += deg_to_rad(float(s.get("pan", 0.0))) * delta
 	walker.pitch += deg_to_rad(float(s.get("tilt", 0.0))) * delta
+	if s.has("looks"):
+		_look_along(s["looks"])
 	# Rings on the water at given moments of the shot: "drops": [[x, z, seconds], ...]; and
 	# pebbles thrown at the middle of the view: "throws": [seconds, ...].
 	if mirror:
@@ -441,6 +446,28 @@ func _play_tour(delta: float) -> void:
 	walker._place()
 	hour += float(s.get("hours", 0.0)) / float(s["seconds"]) * delta
 	_update_sun()
+
+
+# A shot that looks from one thing to another (pl-98q): "looks": [[seconds, [x, y, z]], ...], what
+# it looks at when. Between two, the gaze starts and stops gently; the same twice is a hold.
+func _look_along(looks: Array) -> void:
+	var i := 0
+	while i < looks.size() - 2 and shot_time >= float(looks[i + 1][0]):
+		i += 1
+	var from := _gaze(looks[i][1])
+	var to := _gaze(looks[mini(i + 1, looks.size() - 1)][1])
+	var start := float(looks[i][0])
+	var span := float(looks[mini(i + 1, looks.size() - 1)][0]) - start
+	var t := clampf((shot_time - start) / span, 0.0, 1.0) if span > 0.0 else 1.0
+	var eased := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)  # no jolt: its speed and pull start at 0
+	walker.yaw = lerp_angle(from.x, to.x, eased)
+	walker.pitch = lerpf(from.y, to.y, eased)
+
+
+# The yaw and pitch from the walker's eye toward a point.
+func _gaze(at: Array) -> Vector2:
+	var d := Space._v3(at) - walker.global_position
+	return Vector2(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 
 
 # Draw this frame now (whether or not the window can be seen) and save it as the next PNG.

@@ -21,6 +21,8 @@ const CARPET_SHEEN := 0.2  # how much lighter a carpet is seen with its pile (pl
 # The open sky's material (day_sky.gdshader), shared by the water's mirrors (their
 # Environment copies share its Sky), turned by set_sun.
 static var sky_material: ShaderMaterial
+# The stained glass (glass.gdshader), which glows from outside at night (pl-98q).
+static var glass_materials: Array[ShaderMaterial] = []
 
 
 static func add_sky(parent: Node, toward_sun: Vector3, exposure: float = 0.0) -> DirectionalLight3D:
@@ -91,6 +93,7 @@ static func load_space(path: String) -> Node3D:
 	assert(err == OK, "could not read %s" % path)
 	var scene := doc.generate_scene(state) as Node3D
 	var glass := 0
+	glass_materials.clear()
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 		var m := mesh as MeshInstance3D
 		for s in range(m.mesh.get_surface_count()):
@@ -101,6 +104,7 @@ static func load_space(path: String) -> Node3D:
 				var g := ShaderMaterial.new()
 				g.shader = load("res://glass.gdshader")
 				g.set_shader_parameter("glass", mat.albedo_texture)
+				glass_materials.append(g)
 				m.set_surface_override_material(s, g)
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				glass += 1

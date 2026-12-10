@@ -8,10 +8,12 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
 uniform sampler2D glass : source_color, filter_linear_mipmap;
+uniform float lamplight = 0.0; // by night, seen from outside: the light of the room within
 uniform sampler2D behind : hint_screen_texture, filter_linear;
 
 void fragment() {
 	vec4 g = texture(glass, UV);
 	if (g.a < 0.5) discard;
 	ALBEDO = g.rgb * texture(behind, SCREEN_UV).rgb;
+	if (!FRONT_FACING) ALBEDO += g.rgb * lamplight;
 }

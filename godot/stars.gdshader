@@ -11,7 +11,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, 
 uniform float clouded = 0.0;        // 1 over the courts, where clouds hide them
 uniform float limit_mag = 6.5;      // the faintest the eye sees on a dark night
 uniform float brightness = 1.0;     // the whole sky, for the night exposure
-uniform float radius_px = 1.3;      // a faint star's radius, pixels
+uniform float radius_px = 1.3;      // a faint star's radius, pixels of a picture 900 high
 uniform float extinction = 0.25;    // magnitudes lost per airmass (a clear, dry site)
 uniform float twinkle = 1.0;        // scintillation, 0 for a still sky
 uniform float saturation = 0.6;     // night vision sees little colour: 1 is the true colour
@@ -45,7 +45,9 @@ void vertex() {
 	}
 	v_corner = UV;
 	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
-	// Sized in pixels: the corner moved in clip space, scaled back by w.
+	// Sized in pixels: the corner moved in clip space, scaled back by w. More of them in a
+	// larger picture, or a sharp screen and a supersampled film would lose the stars (pl-98q).
+	radius *= max(VIEWPORT_SIZE.y / 900.0, 1.0);
 	clip.xy += UV * (2.0 * radius / VIEWPORT_SIZE) * clip.w;
 	POSITION = clip;
 }

@@ -873,3 +873,4 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **A full moon truly hides all but the brightest stars.** Here it takes only the faintest magnitude, and the Milky Way: the owner asked for a sky filled with stars.
 - **Not yet:** rooms are still very dark at night (pl-g4d).
 - **The web viewer has the same night** (pl-8sx; `web/src/moon.ts` `night()`, `web/src/stars.ts`), compared with Godot's by `tests/test_night.py`. Its stars are drawn brighter, because its tone curve shows faint light darker, and its glass keeps the glow it had.
+- **Godot's stained glass glows from outside at night too** (pl-98q; `LAMPLIGHT` in `godot/world.gd`), as if its rooms were lit; from inside it stays dark. Stars are sized against the picture's height, so a sharp screen or a supersampled film keeps them.
