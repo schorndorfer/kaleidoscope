@@ -33,9 +33,10 @@ import { BakedLight } from './bakedLight';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Clouds, type CloudAsset } from './clouds';
 import { LAMP_ASSET, Lamps, type LampRoom } from './lamps';
+import { nightLevel, nightOf, turned } from './lamplight';
 import { DAY_SKY, Moon, MOON_TINT, NIGHT_EYES, phaseName, type MoonAsset } from './moon';
 import { Stars, type StarsAsset } from './stars';
-import { type Column, type Grove, GlassLight, type Solid } from './glassLight';
+import { type Column, type Grove, GlassLight, litWithin, type Solid } from './glassLight';
 import { ReflectiveSurface } from './floor';
 import {
   buildGarden,
@@ -294,6 +295,15 @@ for (const lamp of query.has('nolamps') ? [] : (layout.lamps ?? [])) {
   lampRooms.get(at)!.lamps.push(lamp);
 }
 const lamps = lampRooms.size ? new Lamps([...lampRooms.values()]) : null;
+// How brightly they burn (pl-co2): the night's own level, until the player turns them down (-)
+// or up (=) for the visit. ?lamps=0.5 starts them turned so, for repeatable views.
+let lampsTurned: number | null = query.has('lamps') ? Number(query.get('lamps')) : null;
+addEventListener('keydown', (e) => {
+  if (!lamps || e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+  if (e.code !== 'Minus' && e.code !== 'Equal') return;
+  lampsTurned = turned(lampsTurned ?? nightLevel(nightOf(clock.day, clock.hour)), e.code === 'Minus' ? -1 : 1);
+  updateSun();
+});
 if (lamps) {
   glassLight.useLamps(lamps);
   scene.add(lamps.haze);
@@ -559,11 +569,13 @@ function updateSun(): void {
   const key = byMoon ? moon.strength : strength;
   glassLight.tint.value.set(byMoon ? MOON_TINT.r : 1, byMoon ? MOON_TINT.g : 1, byMoon ? MOON_TINT.b : 1);
   const tonight = moon?.tonight ?? null;
+  litWithin.value = lamps ? THREE.MathUtils.lerp(1, lampsTurned ?? nightLevel(nightOf(clock.day, clock.hour)), tonight?.stars ?? 0) : 1;
   glassLight.update(keyDir, key, daylight, cloud, tonight);
   // The bakes are linear in the light: the moon's bounce is the sun's bake for its direction.
   baked?.update(keyDir, key * cloud, daylight + (tonight ? tonight.sky[1] / DAY_SKY[1] : 0));
   cloudLight.value = CLOUD_BRIGHTNESS * daylight + (moon?.onClouds ?? 0);
-  lamps?.update(tonight?.stars ?? 0);
+  const level = lampsTurned ?? nightLevel(nightOf(clock.day, clock.hour));
+  lamps?.update(tonight?.stars ?? 0, level);
   if (tonight) {
     // At dusk the day sky's model is brown: less of it as the eyes open, and the last daylight blue.
     const last = daylight * (1 - 1 / tonight.eyes);
@@ -1169,11 +1181,17 @@ if (dust) {
 // quickly when it gets brighter, slowly when it gets darker. Stepping from the dim
 // vestibule into the court dazzles for a moment, then settles. ?noadapt holds it at 1.
 const adapt = !query.has('noadapt');
+const LAMPS_SEEN_FULL = 0.5; // as eyes.gd
 function targetExposure(): number {
   const { x, z } = camera.position;
   let daylight = glassLight.daylightAt(x, z);
   // With its lamps lit, it's the lamps that light a room: alike in all that have them (eyes.gd).
-  if (lamps && lampRooms.has(glassLight.zoneAt(x, z))) daylight = THREE.MathUtils.lerp(daylight, 1, lamps.lit.value);
+  // The eyes don't make up for their level down to LAMPS_SEEN_FULL, so turning them shows; turned
+  // lower, the eyes open wider, but never further than the room's own night (pl-co2).
+  if (lamps && lampRooms.has(glassLight.zoneAt(x, z)) && lamps.dark > 0) {
+    const seen = Math.min(lamps.lit.value / lamps.dark / LAMPS_SEEN_FULL, 1);
+    daylight = THREE.MathUtils.lerp(daylight, Math.max(seen, daylight), lamps.dark);
+  }
   return (baseExposure * KEY * (moon?.tonight?.eyes ?? 1)) / Math.sqrt(daylight);
 }
 if (adapt) renderer.toneMappingExposure = targetExposure();

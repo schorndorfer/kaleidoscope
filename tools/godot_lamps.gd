@@ -1,4 +1,4 @@
-# Runs the walkable scene at noon and at night and prints its lamps, as JSON, for
+# Runs the walkable scene at noon and at night, turned up and down, and prints its lamps, as JSON, for
 # tests/test_lamps.py (the scene's own arguments after the --):
 #   Godot --headless --fixed-fps 30 --path godot --script ../tools/godot_lamps.gd -- <arguments>
 extends SceneTree
@@ -22,11 +22,28 @@ func _process(_delta: float) -> bool:
 		scene.hour = 23.0
 	elif count == 8:
 		seen.append(_lamps())
+		for i in range(3):  # turned up three steps by the player (pl-co2)
+			_press(KEY_EQUAL)
+	elif count == 11:
+		seen.append(_lamps())
+		for i in range(30):  # and down past out
+			_press(KEY_MINUS)
+	elif count == 14:
+		seen.append(_lamps())
 		print("PL lamps ", JSON.stringify(seen))
+		print("PL level ", JSON.stringify(scene.lamps.night_level(scene.lamps.night_of(scene.day, scene.hour))))
 		print("PL sways ", JSON.stringify(_swaying()))
 		print("PL lampzones ", JSON.stringify(scene.lamps.zones.map(func(z: Vector4) -> Array: return [z.x, z.y, z.z, z.w])))
 		quit()
 	return false
+
+
+func _press(key: Key) -> void:
+	for pressed in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = key
+		e.pressed = pressed
+		Input.parse_input_event(e)
 
 
 # The nodes whose shader moves them: near a lamp, they'd have its shadows redrawn every frame.

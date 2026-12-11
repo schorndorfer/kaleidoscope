@@ -36,6 +36,7 @@ src/persian_light/
     sunlight.py         where the sun stands, and what it lights through a window
     moon.py             where the moon stands, and its phase
     stars.py            the Bright Star Catalogue and sidereal time
+    lamplight.py        how brightly the lamps burn: each night's own level, and the player's turn
     weather.py          the cloud field and the wind
     ambience.py         synthesized ambient loops and footsteps; where a layout's sounds go
     music.py            plucked, struck and drum voices, and modes as intervals

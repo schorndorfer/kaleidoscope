@@ -911,3 +911,14 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **The web's sun goes through a passage** into the room beyond (`Pane.beyond`): a ray must clear the arch at both faces of the wall. A first load on WebGL 2 takes 41 s (34 before).
 - **Godot's shadow casters:** the vestibule has thick walls and a lid, against lines of sun along its ceiling. The earth behind the bath's stair reached a metre into the room and shaded its lamp; it now stops at rooms above ground.
 - **The dome chamber's outside** (`dome-base`): under the drum there was nothing, so from the vestibule you saw into the chamber, lit orange at night (pl-izy).
+
+## How brightly the lamps burn (pl-co2)
+
+10 Dec 2026. The owner asked whether the lamps could be dimmed and brightened, "perhaps under the player's control, perhaps sort of randomly by day".
+
+- **Each night has its own level**, between 0.7 and 1.2 of the lamps' designed brightness (`core/lamplight.py`). It's drawn from the date by an integer hash, not at random, so the same night always looks the same and before/after pictures stay fair. A night runs from noon to noon, so the level doesn't jump at midnight. Godot (`lamps.gd`) and the web (`lamplight.ts`) mirror the Python exactly; `tests/test_night.py` checks all three agree.
+- **The player turns them** with `-` and `=` (`[` and `]` already move the clock), in steps of 0.1 from out to 2, for the visit. `--lamps` (Godot) and `?lamps=` (web) start them turned, for repeatable views.
+- **One number scales everything a lamp does:** its light and shadows, the bowl, the haze, the bounce, and the glass seen glowing from the court.
+- **The eyes don't make up for the level** from 0.5 up, so a turn of the keys plainly shows (the owner chose this over eyes that adjust, which hid most of the change: doubling the lamps looked only 1.4 times as bright). Below 0.5 the eyes open toward the room's own night, so turning the lamps right down brings the court and its stars back through the door.
+- **No flicker:** an oil flame out of a draught barely moves, and a flickering lamp would make every shadow tremble.
+- **Not now:** different levels for different lamps in one room. The shaders' bounced lamplight is one value per space (pl-r0p).

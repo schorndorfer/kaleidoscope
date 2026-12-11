@@ -120,6 +120,9 @@ export interface PanelRect {
 // Glass shows its colour to whoever has the brighter light on its far side: by day that's
 // people inside, at night people in the court (pl-7n6). From inside at night this much is left.
 const NIGHT_GLASS = 0.08;
+/** How brightly the rooms' lamps light the glass from within, as the court sees it at night: 1 by
+ * day, the lamps' level (lamplight.ts) after dark. Set before `update`. */
+export const litWithin = uniform(1);
 // Brightness of a surface facing the sun through clear glass, before tone mapping.
 const DIRECT = 4;
 // The share of that an open sky lets through (see Pane.setSky).
@@ -218,7 +221,7 @@ class Pane {
     // Two-sided: from outside (a courtyard) the glass is seen too, dark against the
     // daylight rather than glowing, since the sun is on your side of it.
     const mat = this.mesh.material as THREE.MeshBasicNodeMaterial;
-    mat.colorNode = select(frontFacing, this.glass.rgb.mul(glow), this.glass.rgb.mul(0.3));
+    mat.colorNode = select(frontFacing, this.glass.rgb.mul(glow), this.glass.rgb.mul(litWithin.mul(0.3)));
     mat.needsUpdate = true;
   }
 
@@ -442,7 +445,7 @@ class Drum {
   }
 
   setGlow(strength: number, eyes: number, faint: number): void {
-    this.glow.value = 0.3 / eyes + 1.3 * strength; // some window always faces the sun
+    this.glow.value = (0.3 * litWithin.value) / eyes + 1.3 * strength; // some window always faces the sun
     this.glowInside.value = 0.3 * faint + 1.3 * strength;
   }
 }

@@ -11,6 +11,7 @@ func _initialize() -> void:
 	var eyes := Eyes.new(asked["zones"], asked["walkable"])
 	eyes.lamplit = asked["lamps"]
 	eyes.dark = asked["dark"]
+	eyes.level = asked.get("level", 1.0)
 	var out := []
 	for g in asked["gazes"]:
 		out.append(eyes.target(Vector2(g[0], g[1]), deg_to_rad(g[2]), deg_to_rad(g[3])))

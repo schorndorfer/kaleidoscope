@@ -19,6 +19,10 @@ var zones: Array  # [x0, x1, z0, z1, daylight]
 var outers: Array[PackedVector2Array] = []
 var lamplit: Array = []  # which of them have lamps (their indices)
 var dark := 0.0  # 0 by day to 1 at night, the lamps lit (moon.gd's `stars`)
+var level := 1.0  # how brightly they burn (lamps.gd level_on)
+# The eyes don't make up for the lamps' level above this, so turning them up or down shows; only
+# turned lower do they open, toward the room's own night with the lamps out (pl-co2).
+const LAMPS_SEEN_FULL := 0.5
 var most := 0.0  # the brightest room's daylight: no ray need look further
 
 
@@ -50,12 +54,14 @@ func target(at: Vector2, yaw: float, pitch: float) -> float:
 
 
 # The daylight of the room at `p`, or 0 outside them all. With its lamps lit, it's the lamps that
-# light a room, not its windows: 1, alike in all that have them.
+# light a room, not its windows: 1, alike in all that have them, whatever their level down to
+# LAMPS_SEEN_FULL. Turned lower, the eyes open wider (the stars come back through the door), but
+# never further than the room's own night.
 func daylight(p: Vector2) -> float:
 	for i in range(zones.size()):
 		var q: Array = zones[i]
 		if p.x >= q[0] and p.x <= q[1] and p.y >= q[2] and p.y <= q[3]:
-			return lerpf(q[4], 1.0, dark) if dark > 0.0 and _has_lamps(i) else float(q[4])
+			return lerpf(q[4], maxf(minf(level / LAMPS_SEEN_FULL, 1.0), q[4]), dark) if dark > 0.0 and _has_lamps(i) else float(q[4])
 	return 0.0
 
 

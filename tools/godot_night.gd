@@ -4,6 +4,7 @@ extends SceneTree
 
 const Space := preload("res://space.gd")
 const Moon := preload("res://moon.gd")
+const Lamps := preload("res://lamps.gd")
 
 
 func _initialize() -> void:
@@ -16,6 +17,7 @@ func _initialize() -> void:
 		var as_day := Space.sky_radiance(dir)  # the sky, were the sun where the moon is
 		out.append({"moon_altitude": rad_to_deg(asin(dir.y)), "moonlight": n["moonlight"],
 			"sky": [n["sky"].x, n["sky"].y, n["sky"].z], "day_sky": [as_day.x, as_day.y, as_day.z],
-			"sky_seen": [n["sky_seen"].x, n["sky_seen"].y, n["sky_seen"].z], "eyes": n["eyes"], "stars": n["stars"], "faintest": n["faintest"]})
+			"sky_seen": [n["sky_seen"].x, n["sky_seen"].y, n["sky_seen"].z], "eyes": n["eyes"], "stars": n["stars"], "faintest": n["faintest"],
+			"lamps": Lamps.night_level(Lamps.night_of(float(m["day"]), float(m["hour"])))})
 	print("PL night ", JSON.stringify(out))
 	quit()

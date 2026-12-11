@@ -35,8 +35,10 @@ const HAZE = 0.0035; // the glow in the air, 1 m from a flame across the view
 const HAZE_RADIUS = 1.6; // m
 
 export class Lamps {
-  /** 0 by day to 1 at night (moon.ts `stars`). */
+  /** How brightly they burn now: 0 by day to the night's level (lamplight.ts) after dark. */
   readonly lit = uniform(0);
+  /** 0 by day to 1 at night (moon.ts `stars`), whatever their level. */
+  dark = 0;
   /** The haze round each flame. */
   readonly haze: THREE.Group;
   private readonly rooms;
@@ -105,8 +107,10 @@ export class Lamps {
     return group;
   }
 
-  update(dark: number): void {
-    this.lit.value = dark;
-    this.haze.visible = dark > 0;
+  /** `dark`: 0 by day to 1 at night; `level`: how brightly they burn (lamplight.ts). */
+  update(dark: number, level = 1): void {
+    this.dark = dark;
+    this.lit.value = dark * level;
+    this.haze.visible = this.lit.value > 0;
   }
 }

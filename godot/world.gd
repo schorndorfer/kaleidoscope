@@ -125,6 +125,8 @@ func _ready() -> void:
 	lamps = (load("res://lamps.gd") as GDScript).new()
 	add_child(lamps)
 	lamps.build(layout, scene, lit["materials"], daylight_zones(layout))
+	if args.has("lamps"):  # --lamps 0.5: turned so from the start, for repeatable views (pl-co2)
+		lamps.player = float(args["lamps"])
 	sun = Space.add_sky(self, toward_sun, float(args.get("exposure", "0")))
 	for child in get_children():
 		if child is WorldEnvironment:
@@ -267,6 +269,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_COMMA: day -= 7.0 if event.shift_pressed else 1.0
 		KEY_PERIOD: day += 7.0 if event.shift_pressed else 1.0
 		KEY_P: playing = not playing
+		KEY_MINUS: lamps.turn(-1, day, hour)  # the lamps down, to out (pl-co2)
+		KEY_EQUAL: lamps.turn(1, day, hour)  # and up
 		KEY_T: _throw()  # a pebble into the pool, where you look (water.gd)
 		KEY_V:
 			_set_aloft(not aloft)
@@ -349,7 +353,7 @@ func _update_clouds(delta: float) -> void:
 
 
 func _update_sun() -> void:
-	var key := "%.3f %d" % [hour, int(day)]
+	var key := "%.3f %d %.3f" % [hour, int(day), lamps.player]  # and the lamps as turned
 	if key == shown:
 		return
 	shown = key
@@ -358,12 +362,14 @@ func _update_sun() -> void:
 	var mo := Moon.show(moon_light, Space.sky_material, lit["materials"], lit["bakes"], year, day, hour, toward_sun, world["place"])
 	moon_phase = Moon.phase_name(mo)
 	night_eyes = mo["eyes"]
+	var level: float = lamps.level_on(day, hour)
 	if eyes:
 		eyes.dark = float(mo["stars"])
+		eyes.level = level
 	# At the night's exposure. Brighter than the hub's, since this sky isn't black.
-	lamps.show_at(float(mo["stars"]))
+	lamps.show_at(float(mo["stars"]), level)
 	for g in Space.glass_materials:
-		g.set_shader_parameter("lamplight", LAMPLIGHT * float(mo["stars"]))
+		g.set_shader_parameter("lamplight", LAMPLIGHT * float(mo["stars"]) * level)
 	stars.show_at(day, hour, STARS * float(mo["stars"]) / (KEY * Moon.NIGHT_EYES), float(mo["faintest"]))
 	if args.has("check_moon"):
 		var d: Vector3 = mo["dir"]

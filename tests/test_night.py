@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from persian_light.core.lamplight import night_level, night_of
 from persian_light.persia.world import SHIRAZ
 
 ROOT = Path(__file__).parent.parent
@@ -85,3 +86,16 @@ def test_the_web_viewers_nights_are_the_same(nights):
         assert [c * SUN for c in web["skySeen"]] == pytest.approx(godot["sky_seen"], abs=1e-5)
         for key in ("eyes", "stars", "faintest"):
             assert web[key] == pytest.approx(godot[key], abs=1e-3)
+
+
+def test_the_lamps_burn_alike_in_godot_and_the_web(nights):
+    """Each night's lamp level (core/lamplight.py), as both renderers draw it from the date."""
+    if not (ROOT / "web" / "node_modules").is_dir():
+        pytest.skip("the web viewer isn't installed (cd web && npm install)")
+    command = ["node", str(ROOT / "tools" / "web_sky.mjs"), json.dumps(MOMENTS)]
+    run = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr
+    for m, godot, sky in zip(MOMENTS, nights, json.loads(run.stdout), strict=True):
+        level = night_level(night_of(m["day"], m["hour"]))
+        assert godot["lamps"] == pytest.approx(level, abs=1e-9)
+        assert sky["lamps"] == pytest.approx(level, abs=1e-9)

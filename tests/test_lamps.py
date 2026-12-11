@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from persian_light.core.frame import to_engine
+from persian_light.core.lamplight import HIGH, LOW, STEP
 from persian_light.persia import lamps
 from persian_light.persia.glass_hall import HALL_BAYS, glass_hall
 from persian_light.persia.nasir_al_mulk import DOME, nasir_al_mulk
@@ -74,18 +75,32 @@ def godot(built_manifest):
     command += ["--script", script, "--", "--assets", built_manifest.parent, "--mute"]
     run = subprocess.run([str(c) for c in command], capture_output=True, text=True, timeout=180)
     said = [x.split(" ", 2)[1:] for x in run.stdout.splitlines() if x.startswith("PL ")]
-    out = {key: json.loads(value) for key, value in said if key in ("lamps", "sways", "lampzones")}
-    assert len(out) == 3, run.stdout + run.stderr
+    out = {
+        key: json.loads(value)
+        for key, value in said
+        if key in ("lamps", "sways", "lampzones", "level")
+    }
+    assert len(out) == 4, run.stdout + run.stderr
     return out
 
 
 def test_godot_lights_them_after_dark(godot):
-    noon, night = godot["lamps"]
+    noon, night, *_ = godot["lamps"]
     assert len(noon) == len(night) == 10
     assert not any(lamp["on"] for lamp in noon)
     assert all(lamp["on"] and lamp["energy"] > 0 for lamp in night)
     hall = [lamp["at"][2] for lamp in night if abs(lamp["at"][0]) < 1]
     assert sorted(hall) == pytest.approx([-12, -8, -4, 0, 4, 8, 12])
+
+
+def test_godot_burns_them_at_the_nights_level_and_the_player_turns_them(godot):
+    """pl-co2: the level is the night's own (core/lamplight.py) until the player presses = or -."""
+    _, night, up, out = godot["lamps"]
+    level = godot["level"]
+    assert LOW <= level <= HIGH
+    designed = night[0]["energy"] / level
+    assert up[0]["energy"] == pytest.approx(designed * (level + 3 * STEP), rel=1e-4)
+    assert not any(lamp["on"] for lamp in out)
 
 
 def test_godot_bounces_their_light_about_each_room_that_has_them(godot):
