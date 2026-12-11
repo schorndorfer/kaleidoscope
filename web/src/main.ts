@@ -987,7 +987,7 @@ async function setUpDrafting(): Promise<void> {
       if (keeping) saveRecord(localStorage, recordKey, (record = record.filter((r) => r !== said)));
       continue;
     }
-    setter.set({ tiling: s.tiling, angle: s.angle, palette: s.palette, construction: false }, s.window);
+    setter.set({ tiling: s.tiling, angle: s.angle, palette: s.palette, scale: s.scale, construction: false }, s.window);
   }
 }
 
@@ -1013,6 +1013,7 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
     | {
         path: string;
         mask: string;
+        head?: string; // the frame with its arch's head open, for a window set here (pl-0z9.4)
         params: { origin: [number, number]; px_per_m: number; reference_px_per_m: number; star_radius_px: number; windows?: WindowStrip[] };
       }
     | undefined;
@@ -1029,7 +1030,8 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
   const built = assetById.get(builtId) as GlassAsset | undefined;
   let frame: HTMLImageElement, mask: HTMLImageElement, builtImage: HTMLImageElement | null;
   try {
-    [frame, mask, builtImage] = await Promise.all([image(asset.path), image(asset.mask), built ? image(built.path) : null]);
+    // What's set fills the arch's head too: its frame with the head open, when built.
+    [frame, mask, builtImage] = await Promise.all([image(asset.head ?? asset.path), image(asset.mask), built ? image(built.path) : null]);
   } catch (e) {
     console.error('drafting: the hall window frame or mask did not load; no setting patterns in the windows', e);
     return undefined;
@@ -1084,9 +1086,9 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
     pane.set(tex, opening.panel, plane);
     updateSun(); // the bounce light depends on the glass colour
     chosen[index] = 'drafted';
-    if (keeping) saveRecord(localStorage, recordKey, (record = kept(record, sentence({ window, tiling: design.tiling, angle: design.angle, palette: design.palette }))));
+    if (keeping) saveRecord(localStorage, recordKey, (record = kept(record, sentence({ window, tiling: design.tiling, angle: design.angle, palette: design.palette, scale: design.scale ?? 1 }))));
     const where = window === null ? 'all the east windows' : WINDOW_NAMES[window] ?? `window ${window + 1}`;
-    if (index === picked) status.textContent = `Drawn at the table, in ${where}: ${design.tiling} tiling · contact angle ${design.angle}° · ${design.palette} · ${backendName}`;
+    if (index === picked) status.textContent = `Drawn at the table, in ${where}: ${design.tiling} tiling · contact angle ${design.angle}°${(design.scale ?? 1) !== 1 ? ` · scale ${design.scale}` : ''} · ${design.palette} · ${backendName}`;
   };
   return { set, names: strips.map((_, i) => WINDOW_NAMES[i] ?? `window ${i + 1}`), nearest };
 }

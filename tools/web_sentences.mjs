@@ -12,11 +12,11 @@ try {
   const cases = JSON.parse(process.argv[2]);
   const read = (s) => {
     const r = parseSentence(s);
-    return r && [r.window, r.tiling, r.angle, r.palette];
+    return r && [r.window, r.tiling, r.angle, r.palette, r.scale];
   };
   let record = [];
   const keep = cases.keep.map((s) => (record = kept(record, s)));
-  const write = cases.write.map(([window, tiling, angle, palette]) => sentence({ window, tiling, angle, palette }));
+  const write = cases.write.map(([window, tiling, angle, palette, scale = 1]) => sentence({ window, tiling, angle, palette, scale }));
   console.log(JSON.stringify({ write, read: cases.read.map(read), keep }));
 } finally {
   await server.close();

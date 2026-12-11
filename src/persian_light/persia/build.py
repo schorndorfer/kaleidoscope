@@ -176,15 +176,17 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
             }
         )
     # The hall's windows without glass, for patterns drawn at the drafting table (pl-aul.3).
-    mask, frame = window_mask_and_frame(panel)
+    mask, frame, head = window_mask_and_frame(panel)
     mask.save(out_dir / "glass/hall-window-mask.png", optimize=True)
     frame.save(out_dir / "glass/hall-window-frame.png", optimize=True)
+    head.save(out_dir / "glass/hall-window-head.png", optimize=True)
     assets.append(
         {
             "id": "hall-window",
             "kind": "glass-frame",
             "path": "glass/hall-window-frame.png",
             "mask": "glass/hall-window-mask.png",
+            "head": "glass/hall-window-head.png",
             "params": {
                 "origin": pattern_origin(panel).tolist(),
                 "px_per_m": panel.px_per_m,
@@ -194,8 +196,10 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
             },
             "note": "the hall's east windows without glass: draw a pattern centred at origin, "
             "its largest polygons star_radius_px × px_per_m / reference_px_per_m round, keep "
-            "it where the mask is opaque, and lay the frame over it; windows: each one's strip "
-            "of the picture (u0 to u1, left to right), north to south, to set one at a time",
+            "it where the mask is opaque, and lay the frame over it (or, for a window set at "
+            "the table, head: the frame with its arch's head open, pl-0z9.4); windows: each "
+            "one's strip of the picture (u0 to u1, left to right), north to south, to set one "
+            "at a time",
         }
     )
     drum = DOME.panel(px_per_m=DRUM_PX_PER_M)

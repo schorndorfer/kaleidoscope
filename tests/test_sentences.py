@@ -12,13 +12,30 @@ def test_a_sentence_names_the_window_and_the_design():
 
 
 def test_it_reads_back_what_it_writes():
-    for args in [(2, "6.6.6", 30.0, "Kashan"), (None, "4.8.8", 62.5, "Shiraz")]:
+    for args in [(2, "6.6.6", 30.0, "Kashan", 1.0), (None, "4.8.8", 62.5, "Shiraz", 0.55)]:
         assert parse_sentence(sentence(*args)) == args
+
+
+def test_scale_is_its_fifth_word_and_one_by_default():
+    """pl-0z9.4: the stars' size relative to the glass's own. Records kept before it read as 1."""
+    assert sentence(2, "6.6.6", 30.0, "Kashan", 0.6) == "east-3:6.6.6:30:Kashan:0.6"
+    assert sentence(2, "6.6.6", 30.0, "Kashan", 1.0) == "east-3:6.6.6:30:Kashan"
+    assert parse_sentence("east-3:6.6.6:30:Kashan")[4] == 1.0
+    assert parse_sentence("east-3:6.6.6:30:Kashan:0.45")[4] == 0.45
 
 
 @pytest.mark.parametrize(
     "bad",
-    ["", "east-3:6.6.6:30", "west-1:6.6.6:30:Kashan", "east-0:6.6.6:30:Kashan", "east-x:a:b:c"],
+    [
+        "",
+        "east-3:6.6.6:30",
+        "west-1:6.6.6:30:Kashan",
+        "east-0:6.6.6:30:Kashan",
+        "east-x:a:b:c",
+        "east-3:6.6.6:30:Kashan:0",
+        "east-3:6.6.6:30:Kashan:x",
+        "east-3:6.6.6:30:Kashan:0.5:1",
+    ],
 )
 def test_it_refuses_what_isnt_a_sentence(bad):
     with pytest.raises(ValueError):
@@ -43,6 +60,9 @@ CASES = {
         [2, "6.6.6", 30.0, "Kashan"],
         [None, "4.8.8", 62.5, "Shiraz"],
         [0, "penrose", 36.25, "Isfahan"],
+        [3, "4.8.8", 70.0, "Shiraz", 0.6],
+        [5, "6.6.6", 30.0, "Kashan", 0.55],
+        [1, "3.12.12", 45.5, "Isfahan", 1.0],
     ],
     "read": [
         "east-3:6.6.6:30:Kashan",
@@ -51,6 +71,11 @@ CASES = {
         "east-3:6.6.6:30",
         "west-1:a:1:b",
         "east-0:a:1:b",
+        "east-3:6.6.6:30:Kashan:0.45",
+        "east-3:6.6.6:30:Kashan:0",
+        "east-3:6.6.6:30:Kashan:-1",
+        "east-3:6.6.6:30:Kashan:x",
+        "east-3:6.6.6:30:Kashan:0.5:1",
     ],
     "keep": [
         "east-3:6.6.6:30:Kashan",

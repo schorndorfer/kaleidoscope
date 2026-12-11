@@ -45,7 +45,7 @@ const CAPTIONS := {
 }
 
 var data := {}
-var design := {"tiling": "4.8.8", "angle": 62.0, "palette": "Shiraz", "construction": true}
+var design := {"tiling": "4.8.8", "angle": 62.0, "palette": "Shiraz", "construction": true, "scale": 1.0}
 var at := Vector3.ZERO  # the table, on the floor under the board's centre
 var near := false
 var open := false
@@ -66,6 +66,8 @@ var _angle: HSlider
 var _tiling: OptionButton
 var _palette: OptionButton
 var _angle_out: Label
+var _scale: HSlider
+var _scale_out: Label
 var _set_in: Button
 var _window_choice: OptionButton  # all the east windows (0), or one: 1 the northernmost, ...
 const WINDOW_NAMES := ["the northernmost", "the 2nd from the north", "the 3rd from the north", "the 3rd from the south", "the 2nd from the south", "the southernmost"]
@@ -281,6 +283,14 @@ func _build_panel() -> void:
 	_angle.custom_minimum_size = Vector2(180, 0)
 	_angle_out = Label.new()
 	row.add_child(_labelled("Contact angle", _angle, _angle_out))
+	_scale = HSlider.new()  # the stars' size relative to the glass's own (pl-0z9.4)
+	_scale.min_value = 0.3
+	_scale.max_value = 1.0
+	_scale.step = 0.05
+	_scale.value = design["scale"]
+	_scale.custom_minimum_size = Vector2(120, 0)
+	_scale_out = Label.new()
+	row.add_child(_labelled("Scale", _scale, _scale_out))
 	var palette := OptionButton.new()
 	_palette = palette
 	for p in data["palettes"].keys():
@@ -323,6 +333,8 @@ func _build_panel() -> void:
 		design["angle"] = _angle.value
 		design["palette"] = palette.get_item_text(palette.selected)
 		design["construction"] = constr.button_pressed
+		design["scale"] = _scale.value
+		_scale_out.text = "%d%%" % roundi(_scale.value * 100)
 		var g: bool = design["tiling"] in [GIRIH, DARB]  # straps at girih's own 54°
 		_angle.editable = not g
 		_angle_out.text = ("%d°" % int(data["girih"]["strap_angle"])) if g else ("%.1f°" % design["angle"])
@@ -340,6 +352,7 @@ func _build_panel() -> void:
 			_angle.set_value_no_signal(float(data["tilings"][n]["default_angle"]))
 		update.call())
 	_angle.value_changed.connect(func(_v: float) -> void: update.call())
+	_scale.value_changed.connect(func(_v: float) -> void: update.call())
 	palette.item_selected.connect(func(_i: int) -> void: update.call())
 	constr.toggled.connect(func(_b: bool) -> void: update.call())
 	watch_b.pressed.connect(watch)
@@ -360,9 +373,12 @@ func _labelled(text: String, a: Control, b: Control = null) -> HBoxContainer:
 
 
 ## Choose a design from outside (--drafting): tiling, angle, palette.
-func choose(tiling: String, angle: float, palette: String) -> void:
+func choose(tiling: String, angle: float, palette: String, scale: float = 1.0) -> void:
 	design["tiling"] = tiling
 	design["angle"] = angle
+	design["scale"] = scale
+	_scale.set_value_no_signal(scale)
+	_scale_out.text = "%d%%" % roundi(scale * 100)
 	if palette != "":
 		design["palette"] = palette
 	watched = true  # don't play over what was asked for
@@ -431,6 +447,8 @@ func _windows_from(layout: Dictionary, assets: String, by_id: Dictionary, scene:
 		"glass": glass_mat,
 		"frame": ImageTexture.create_from_image(Image.load_from_file(assets + a["path"])),
 		"mask": ImageTexture.create_from_image(Image.load_from_file(assets + a["mask"])),
+		# The frame with its arch's head open, for a window set at the table (pl-0z9.4).
+		"head": ImageTexture.create_from_image(Image.load_from_file(assets + a.get("head", a["path"]))),
 		"origin": Vector2(a["params"]["origin"][0], a["params"]["origin"][1]),
 		"radius": float(a["params"]["star_radius_px"]) * float(a["params"]["px_per_m"]) / float(a["params"]["reference_px_per_m"]),
 	}
@@ -459,7 +477,7 @@ func set_in_windows(window: int = -1) -> void:
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://window_compose.gdshader")
 	sm.set_shader_parameter("mask", _windows["mask"])
-	sm.set_shader_parameter("frame", frame)
+	sm.set_shader_parameter("frame", _windows["head"])  # what's set fills the arch's head too
 	var strips: Array = _windows["strips"]
 	var now: Texture2D = _windows["glass"].get_shader_parameter("glass") if _windows["glass"] else null
 	if window >= 0 and window < strips.size() and now:
@@ -475,7 +493,7 @@ func set_in_windows(window: int = -1) -> void:
 	image.generate_mipmaps()
 	_window_glass(ImageTexture.create_from_image(image))
 	if record_path != "":
-		record = kept(record, sentence(window, design["tiling"], design["angle"], design["palette"]))
+		record = kept(record, sentence(window, design["tiling"], design["angle"], design["palette"], design.get("scale", 1.0)))
 		_save_record()
 	var where: String = "all the east windows" if window < 0 else (WINDOW_NAMES[window] if window < WINDOW_NAMES.size() else "window %d" % (window + 1))
 	print("PL drafting: set %s at %.1f° (%s) in %s" % [design["tiling"], design["angle"], design["palette"], where])
@@ -498,7 +516,7 @@ func restore(path: String) -> void:
 		if not known or not data["palettes"].has(said["palette"]) or said["window"] >= (_windows["strips"] as Array).size():
 			push_warning("let go of the window kept as %s" % s)
 			continue
-		choose(said["tiling"], said["angle"], said["palette"])
+		choose(said["tiling"], said["angle"], said["palette"], said["scale"])
 		await set_in_windows(said["window"])
 	restoring = false
 
@@ -520,7 +538,7 @@ func set_sentences(sentences: PackedStringArray) -> void:
 		if said.is_empty():
 			push_warning("--glass %s: want a sentence, east-3:4.8.8:62:Shiraz" % s)
 			continue
-		choose(said["tiling"], said["angle"], said["palette"])
+		choose(said["tiling"], said["angle"], said["palette"], said["scale"])
 		await set_in_windows(said["window"])
 
 
@@ -554,25 +572,36 @@ func set_window_glass(id: String) -> void:
 const ALL := "east"
 
 
-## `window` from 0 at the northernmost; -1 all the east windows.
-static func sentence(window: int, tiling: String, angle: float, palette: String) -> String:
+## A number as the core writes it: two places at most, and 30, not 30.0.
+static func _two(x: float) -> String:
+	return String.num(snappedf(x, 0.01), 2).trim_suffix(".0")
+
+
+## `window` from 0 at the northernmost; -1 all the east windows. `scale`: the stars' size
+## relative to the glass's own, written only when it isn't 1 (pl-0z9.4).
+static func sentence(window: int, tiling: String, angle: float, palette: String, scale: float = 1.0) -> String:
 	var where := ALL if window < 0 else "%s-%d" % [ALL, window + 1]
-	var a := String.num(snappedf(angle, 0.01), 2).trim_suffix(".0")  # 30, 62.5: as the core writes it
-	return "%s:%s:%s:%s" % [where, tiling, a, palette]
+	var said := "%s:%s:%s:%s" % [where, tiling, _two(angle), palette]
+	return said if is_equal_approx(snappedf(scale, 0.01), 1.0) else "%s:%s" % [said, _two(scale)]
 
 
-## {window, tiling, angle, palette} (window -1 for all), or {} if it isn't a sentence.
+## {window, tiling, angle, palette, scale} (window -1 for all), or {} if it isn't a sentence.
 static func parse_sentence(s: String) -> Dictionary:
 	var p := s.split(":")
-	if p.size() != 4 or "" in p or not p[2].is_valid_float():
+	if not p.size() in [4, 5] or "" in p or not p[2].is_valid_float():
 		return {}
+	var scale := 1.0
+	if p.size() == 5:
+		if not p[4].is_valid_float() or float(p[4]) <= 0.0:
+			return {}
+		scale = float(p[4])
 	var window := -1
 	if p[0] != ALL:
 		var n := p[0].trim_prefix(ALL + "-")
 		if not p[0].begins_with(ALL + "-") or not n.is_valid_int() or int(n) < 1:
 			return {}
 		window = int(n) - 1
-	return {"window": window, "tiling": p[1], "angle": float(p[2]), "palette": p[3]}
+	return {"window": window, "tiling": p[1], "angle": float(p[2]), "palette": p[3], "scale": scale}
 
 
 ## The record once `said` is set: it replaces what was said of its window before; said of all
@@ -609,6 +638,7 @@ static func _shade(hex: String, f: float, alpha := 1.0) -> Color:
 
 
 func draw_pattern(ci: CanvasItem, size: Vector2, d: Dictionary, radius: float, tt: float, o: Vector2) -> void:
+	radius *= float(d.get("scale", 1.0))  # a sentence's scale: smaller stars, the same pattern
 	var tiling: String = d["tiling"]
 	var r1: float
 	if tiling == GIRIH:

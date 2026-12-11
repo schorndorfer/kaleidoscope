@@ -964,6 +964,10 @@ design note's sixth principle: what you make stays.
   core's `persia/sentences.py` is the reference. `web/src/sentences.ts` and the static
   functions in `godot/drafting.gd` are held to it case by case (`tests/test_sentences.py`).
   It's the same form the `?glass=` and `--glass` views take.
+- **Scale is its fifth word** (pl-0z9.4): `east-3:6.6.6:30:Kashan:0.6` draws the stars at 0.6
+  of the glass's own size; written only when it isn't 1, so records kept before still read.
+  Both tables have a Scale control, 0.3 to 1 in steps of 0.05. It came from the first
+  resonance's measurement: the orosi's panes are too small for a star at full size.
 - **The record** is the list of sentences that rebuilds the hall from its built glass, oldest
   first. A sentence for one window replaces any earlier one for that window; a sentence for
   all of them replaces the whole list. So it never holds more than six, and setting a window

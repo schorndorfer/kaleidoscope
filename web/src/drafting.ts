@@ -528,6 +528,7 @@ export interface Design {
   angle: number;
   palette: string;
   construction: boolean;
+  scale?: number; // the stars' size relative to the glass's own (pl-0z9.4); 1 if not given
 }
 
 export const GIRIH = 'girih';
@@ -554,6 +555,7 @@ export function draw(
   t = 1,
   at?: XY, // where the pattern is centred, in pixels (default: the canvas's middle)
 ): void {
+  radius *= d.scale ?? 1; // a sentence's scale: smaller stars, the same pattern
   const { width: W, height: H } = ctx.canvas;
   const [ox, oy] = at ?? [W / 2, H / 2];
   const girih = d.tiling === GIRIH;
@@ -928,7 +930,7 @@ export class DraftingTable {
     this.ctx = ctx;
     const { data } = ctx;
     const tiling = '4.8.8' in data.tilings ? '4.8.8' : Object.keys(data.tilings)[0];
-    this.design = { tiling, angle: data.tilings[tiling].default_angle, palette: Object.keys(data.palettes)[0], construction: true };
+    this.design = { tiling, angle: data.tilings[tiling].default_angle, palette: Object.keys(data.palettes)[0], construction: true, scale: 1 };
     const error = portError(data);
     if (error > 1e-6) console.error(`drafting: the port's stars differ from the core's by ${error}`);
     const penroseOff = penroseError(data);
@@ -972,6 +974,9 @@ export class DraftingTable {
     const angle = document.createElement('input');
     Object.assign(angle, { type: 'range', min: '1', max: '89', step: '0.5', value: String(this.design.angle) });
     const angleOut = document.createElement('output');
+    const scale = document.createElement('input');
+    Object.assign(scale, { type: 'range', min: '0.3', max: '1', step: '0.05', value: '1' });
+    const scaleOut = document.createElement('output');
     const constr = document.createElement('input');
     constr.type = 'checkbox';
     constr.checked = true;
@@ -990,14 +995,15 @@ export class DraftingTable {
     setIn.hidden = windowLabel.hidden = !ctx.setInWindows || names.length === 0;
     const close = document.createElement('button');
     close.textContent = 'Close (E)';
-    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Palette', paletteSel), label('Construction', constr), watch, windowLabel, setIn, close);
+    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Scale', scale, scaleOut), label('Palette', paletteSel), label('Construction', constr), watch, windowLabel, setIn, close);
     const caption = document.createElement('p');
     caption.className = 'caption';
     this.panel.append(this.view, controls, caption);
     document.body.append(this.panel);
     const update = () => {
       const girih = tilingSel.value === GIRIH || tilingSel.value === DARB; // straps at girih's 54°
-      this.design = { tiling: tilingSel.value, angle: Number(angle.value), palette: paletteSel.value, construction: constr.checked };
+      this.design = { tiling: tilingSel.value, angle: Number(angle.value), palette: paletteSel.value, construction: constr.checked, scale: Number(scale.value) };
+      scaleOut.textContent = `${Math.round(Number(scale.value) * 100)}%`;
       angle.disabled = girih; // girih's straps leave at its own 54°
       // Girih's patch covers the sheet, not the windows: its windows are the picker's.
       setIn.disabled = windowSel.disabled = girih;
@@ -1019,7 +1025,7 @@ export class DraftingTable {
       setIn.textContent = `${setLabel().replace('Set it', 'Set')} ✓`;
       setTimeout(() => (setIn.textContent = setLabel()), 1500);
     });
-    for (const el of [angle, paletteSel, constr]) el.addEventListener('input', update);
+    for (const el of [angle, scale, paletteSel, constr]) el.addEventListener('input', update);
     close.addEventListener('click', () => this.show(false));
     // Keys in the panel's controls are theirs (an arrow turns the angle), not the walker's;
     // E and Esc still close it.

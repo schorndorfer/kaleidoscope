@@ -172,17 +172,22 @@ def _window_mask(panel: GlassPanel, ss: int, size: tuple[int, int]) -> Image.Ima
     return mask
 
 
-def window_mask_and_frame(panel: GlassPanel) -> tuple[Image.Image, Image.Image]:
+def window_mask_and_frame(panel: GlassPanel) -> tuple[Image.Image, Image.Image, Image.Image]:
     """The panel's windows without their glass, at its size: where glass goes (white,
-    opaque there and transparent elsewhere) and the wooden frame (transparent elsewhere).
-    For a renderer drawing its own pattern into the windows (the drafting table, pl-aul.3):
-    the pattern, cut to the first and covered by the second, is ``render_glass``'s."""
+    opaque there and transparent elsewhere), the wooden frame (transparent elsewhere), and
+    the frame with an open head. For a renderer drawing its own pattern into the windows
+    (the drafting table, pl-aul.3): the pattern, cut to the first and covered by the second,
+    is ``render_glass``'s; covered by the third instead, it fills the arch's head too, where
+    the orosi's sunburst was, as a window set at the table does (pl-0z9.4)."""
     size = panel.size_px
+    k = panel.px_per_m / REFERENCE_PX_PER_M
     mask = Image.new("RGBA", size, (255, 255, 255, 0))
     mask.putalpha(_window_mask(panel, 1, size))
     frame = Image.new("RGBA", size, (0, 0, 0, 0))
-    _draw_frame(frame, panel, 1, panel.px_per_m / REFERENCE_PX_PER_M)
-    return mask, frame
+    _draw_frame(frame, panel, 1, k)
+    head = Image.new("RGBA", size, (0, 0, 0, 0))
+    _draw_frame(head, panel, 1, k, open_head=True)
+    return mask, frame, head
 
 
 def _draw_penrose(d, design: GlassDesign, W: int, H: int, origin: np.ndarray, k: float) -> None:
@@ -271,15 +276,22 @@ def _mask_and_frame(
 
 
 def _draw_frame(
-    img: Image.Image, panel: GlassPanel, ss: int, k: float, palette: str = "Shiraz"
+    img: Image.Image,
+    panel: GlassPanel,
+    ss: int,
+    k: float,
+    palette: str = "Shiraz",
+    *,
+    open_head: bool = False,
 ) -> None:
     """The wooden frame round each arch, and its transom at the springline; in an orosi
-    panel, the glazed windows' carpentry inside it (`_draw_orosi`)."""
+    panel, the glazed windows' carpentry inside it (`_draw_orosi`), its head left open
+    with `open_head`."""
     outlines = [panel.to_px(win.outline()) * ss for win in panel.windows]
     if panel.frame == "orosi":
         for i, win in enumerate(panel.windows):
             if i not in panel.doors:  # an open doorway: its sashes are raised out of sight
-                _draw_orosi(img, panel, win, ss, palette)
+                _draw_orosi(img, panel, win, ss, palette, open_head=open_head)
     fd = ImageDraw.Draw(img)
     wood = (*hex_to_rgb(WOOD), 255)
     for win, o in zip(panel.windows, outlines, strict=True):
@@ -290,13 +302,16 @@ def _draw_frame(
         fd.line([(xa, y), (xb, y)], fill=wood, width=round(9 * k))
 
 
-def _draw_orosi(img: Image.Image, panel: GlassPanel, win, ss: int, palette: str) -> None:
+def _draw_orosi(
+    img: Image.Image, panel: GlassPanel, win, ss: int, palette: str, *, open_head: bool = False
+) -> None:
     """An orosi's carpentry over a window's glass, as at Nasir al-Mulk's winter hall (the
     owner's photo; the parts as Destination Iran's "Orosi-Sazi Art" names them): the fixed
     arched head over the transom a sunburst of coloured rings split by radiating bars; under
     the transom a band of small rectangular panes; below, down to the sill, three sash leaves
     between mullions, each two columns of stacked panes with a medallion at each pane's heart.
-    The pattern (the design's glass) shows round the medallions. Drawn on its own layer and
+    The pattern (the design's glass) shows round the medallions, and with `open_head` fills
+    the head where the sunburst was (a window set at the table). Drawn on its own layer and
     cut to the window, so nothing spills past the arch; dark wood, as the frame is."""
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
@@ -320,27 +335,32 @@ def _draw_orosi(img: Image.Image, panel: GlassPanel, win, ss: int, palette: str)
 
     # The head: a sunburst about the transom's middle, rings outward, each ring's pieces in
     # two colours by turns, then the wood: the rings' arcs and the radiating bars.
-    C = P(cx, s)
-    radii = (0.24, 0.58, 0.95, 1.38, 2.2)
-    spokes = (6, 12, 16, 24, 32)
-    ring_colours = ((2, 5), (1, 0), (3, 2), (0, 4), (1, 3))
-    for i in reversed(range(len(radii))):
-        r = radii[i] * m
-        n = spokes[i]
-        for j in range(n):
-            a0, a1 = 180 + 180 * j / n, 180 + 180 * (j + 1) / n
-            c = colours[ring_colours[i][j % 2] % len(colours)]
-            d.pieslice([C[0] - r, C[1] - r, C[0] + r, C[1] + r], a0, a1, fill=glass(c, i, j))
-    bar = 0.022 * m
-    for i, rr in enumerate(radii):
-        r = rr * m
-        d.arc([C[0] - r, C[1] - r, C[0] + r, C[1] + r], 180, 360, fill=wood, width=round(bar))
-        inner = (radii[i - 1] if i else 0.0) * m
-        for j in range(spokes[i] + 1):
-            t = np.pi * j / spokes[i]
-            u = (-np.cos(t), -np.sin(t))
-            d.line([(C[0] + inner * u[0], C[1] + inner * u[1]), (C[0] + r * u[0], C[1] + r * u[1])],
-                   fill=wood, width=round(bar))  # fmt: skip
+    # (Left open for a window set at the table: its pattern fills the head.)
+    if not open_head:
+        C = P(cx, s)
+        radii = (0.24, 0.58, 0.95, 1.38, 2.2)
+        spokes = (6, 12, 16, 24, 32)
+        ring_colours = ((2, 5), (1, 0), (3, 2), (0, 4), (1, 3))
+        for i in reversed(range(len(radii))):
+            r = radii[i] * m
+            n = spokes[i]
+            for j in range(n):
+                a0, a1 = 180 + 180 * j / n, 180 + 180 * (j + 1) / n
+                c = colours[ring_colours[i][j % 2] % len(colours)]
+                d.pieslice([C[0] - r, C[1] - r, C[0] + r, C[1] + r], a0, a1, fill=glass(c, i, j))
+        bar = 0.022 * m
+        for i, rr in enumerate(radii):
+            r = rr * m
+            d.arc([C[0] - r, C[1] - r, C[0] + r, C[1] + r], 180, 360, fill=wood, width=round(bar))
+            inner = (radii[i - 1] if i else 0.0) * m
+            for j in range(spokes[i] + 1):
+                t = np.pi * j / spokes[i]
+                u = (-np.cos(t), -np.sin(t))
+                a, z = (
+                    (C[0] + inner * u[0], C[1] + inner * u[1]),
+                    (C[0] + r * u[0], C[1] + r * u[1]),
+                )
+                d.line([a, z], fill=wood, width=round(bar))
 
     # The transom (kolah), and under it the band of small panes on its rail.
     band_top, band_bottom = s - 0.045, s - 0.045 - 0.26

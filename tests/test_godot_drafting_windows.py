@@ -34,6 +34,9 @@ def test_setting_one_window_leaves_the_others(tmp_path):
         diff = np.abs(a[:, i0:i1] - b[:, i0:i1]).mean()
         if k == 2:
             assert diff > 4, "the window set"  # (the clear wall between arches is in the strip)
+            # pl-0z9.4: its arch's head too, where the sunburst was (the top 2.1 m of the picture)
+            head = np.abs(a[:400, i0:i1] - b[:400, i0:i1]).mean()
+            assert head > 10, f"the set window's head is unchanged ({head:.1f})"
         else:
             assert diff < 1, f"window {k + 1} from the north changed"
 

@@ -106,7 +106,7 @@ def test_window_mask_and_frame_match_the_glass():
     from persian_light.persia.glass import GlassDesign, render_glass, window_mask_and_frame
     from persian_light.persia.windows import GLASS_HALL_PANEL
 
-    mask, frame = window_mask_and_frame(GLASS_HALL_PANEL)
+    mask, frame, _ = window_mask_and_frame(GLASS_HALL_PANEL)
     glass = np.asarray(
         render_glass(GLASS_HALL_PANEL, GlassDesign("4.8.8", 62, "Shiraz"), supersample=1)
     )
@@ -130,7 +130,7 @@ def test_each_east_window_has_its_own_strip_of_the_glass(layout):
     assert across[0]["u0"] == 0 and across[-1]["u1"] == 1
     for a, b in zip(across, across[1:], strict=False):
         assert a["u1"] == pytest.approx(b["u0"])  # side by side, the whole panel between them
-    mask, _ = window_mask_and_frame(GLASS_HALL_PANEL)
+    mask, _, _ = window_mask_and_frame(GLASS_HALL_PANEL)
     glass = np.asarray(mask)[..., 3] > 0  # (the orosi's woodwork runs on between them: the
     # same frame goes back over every strip)
     w = glass.shape[1]
@@ -147,3 +147,25 @@ def test_each_east_window_has_its_own_strip_of_the_glass(layout):
         )
         norths.append(plane.to_world(x, 0.0)[2])
     assert norths == sorted(norths, reverse=True)  # the first is the northernmost
+
+
+def test_the_head_shows_the_pattern():
+    """pl-0z9.4: a window set at the table takes its pattern in its arch head too: the head
+    image is the frame without the sunburst. Above the transom, inside the arch and clear of
+    its outline, it's open glass; below, it's the frame as it was."""
+    from persian_light.persia.glass import window_mask_and_frame
+    from persian_light.persia.windows import GLASS_HALL_PANEL as panel
+
+    mask, frame, head = window_mask_and_frame(panel)
+    m, f, h = (np.asarray(im)[..., 3] for im in (mask, frame, head))
+    win = next(w for i, w in enumerate(panel.windows) if i not in panel.doors)
+    ppm = panel.px_per_m
+    u = round((win.center_x - panel.x0) * ppm)
+    above = [
+        round((panel.y1 - y) * ppm) for y in (win.spring + 0.3, win.spring + 0.8, win.spring + 1.2)
+    ]
+    for v in above:
+        assert m[v, u + 7] == 255 and h[v, u + 7] == 0  # glass, open (between the old spokes)
+    below = round((panel.y1 - win.spring + 0.1) * ppm)
+    assert (h[below:] == f[below:]).all()
+    assert (np.asarray(head)[..., 3] > 0).sum() < (f > 0).sum()  # less carpentry than before

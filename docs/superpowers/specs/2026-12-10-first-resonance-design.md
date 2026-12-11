@@ -89,6 +89,35 @@ The owner chose **A**.
   2nd window from the north reaches the niche near midsummer, and the 5th near midwinter.
   Measuring this properly is the first step.
 
+## What the measurement found, and the owner's decisions (10 Dec 2026)
+
+The study (the plan's Task 1) found that, as built, the table's light can never reach the
+niche. Two decisions followed.
+
+- **Why it can't.** The table's pattern showed only in the orosi's lower sash, whose top is
+  2.95 m up. To clear the court's far façade (7 m high, about 25 m east of the hall), the sun
+  must stand at least about 9° high. At that angle, light through the sash has dropped below
+  0.5 m by the time it crosses the hall, so it lands on the floor and the foot of the west
+  wall. Light reaches the niche, at 1–2.7 m, only through the **arch heads**, the fixed
+  sunburst fans above the transom. The sash panes are also too small (about 0.38 × 0.48 m,
+  a medallion at each one's heart) for a whole star to pass through one.
+- **Decision 1: scale is a word of the sentence.** A fifth part, the size of the stars
+  relative to the glass's own, so `east-3:6.6.6:30:Kashan:0.6`. A sentence without it means
+  scale 1, so records kept before still read. The table gets a Scale control.
+- **Decision 2: a window you set takes your pattern in its arch head too.** Where the fixed
+  sunburst is, a window set at the table shows the pattern, so the head is your canvas, and
+  it's what reaches the niche. The sash below keeps its bars and medallions. Windows you
+  haven't set keep their sunburst.
+- **Decision 3: the star must be eight-pointed,** like the niche's own muqarnas, built on an
+  eight-fold plan (owner). Measured every minute, the light sweeps through so many alignments
+  that a "centred" tolerance alone would have to be about 2 cm to keep answers rare, a
+  precision no one could see. Asking for the stone's own eight points keeps them rare with a
+  visible 10 cm tolerance, and the niche hints at what it answers to.
+- **With all three,** some arches reach the niche, each on a few mornings a year at its own season,
+  for about half an hour; a whole star can sit centred there; and the "centred" tolerance is
+  set so that fewer than 5% of (window, tiling, angle, scale) choices ever answer. The
+  arches, the seasons and the tolerance's evidence are in the studio's sealed file.
+
 ## Constraints
 
 - Coordinates: the core's plans have z north; the renderers' frame has z south. Anything
