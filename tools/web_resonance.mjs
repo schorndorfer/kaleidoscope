@@ -8,7 +8,6 @@ import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
 const WEB = join(import.meta.dirname, '..', 'web');
-const ASSETS = join(WEB, 'public', 'assets');
 
 /** The alpha of an 8-bit RGBA, non-interlaced PNG (as the core writes the glass pictures). */
 function pngAlpha(path) {
@@ -55,6 +54,8 @@ try {
   const { sunDirection } = await server.ssrLoadModule('/src/sun.ts');
   const THREE = await server.ssrLoadModule('three/webgpu');
   const cases = JSON.parse(process.argv[2]);
+  // The built assets: the case's folder if it names one (a test's fresh build), else the viewer's.
+  const ASSETS = cases.assets ?? join(WEB, 'public', 'assets');
   const manifest = JSON.parse(readFileSync(join(ASSETS, 'manifest.json'), 'utf8')).assets;
   const asset = (id) => manifest.find((a) => a.id === id && (a.world === 'persia' || a.world === 'shared'));
   const window = asset('hall-window');

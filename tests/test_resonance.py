@@ -188,8 +188,11 @@ def _agrees(got, expected):
     assert got["answers"] == [False] * len(got["answers"])
 
 
-def test_the_web_viewer_traces_the_same(port_cases):
+def test_the_web_viewer_traces_the_same(port_cases, built_manifest):
+    if not (Path(__file__).parents[1] / "web" / "node_modules").is_dir():
+        pytest.skip("the web viewer isn't installed (cd web && npm install)")
     cases, expected = port_cases
+    cases = {**cases, "assets": str(built_manifest.parent)}
     out = subprocess.run(
         ["node", "tools/web_resonance.mjs", json.dumps(cases)],
         capture_output=True,
@@ -200,7 +203,9 @@ def test_the_web_viewer_traces_the_same(port_cases):
     _agrees(json.loads(out.stdout.strip().splitlines()[-1]), expected)
 
 
-def test_godot_traces_the_same(port_cases, tmp_path):
+def test_godot_traces_the_same(port_cases, built_manifest, tmp_path):
+    if not Path(GODOT).exists():
+        pytest.skip("Godot isn't installed")
     cases, expected = port_cases
     (tmp_path / "cases.json").write_text(json.dumps(cases))
     out = subprocess.run(
@@ -213,6 +218,8 @@ def test_godot_traces_the_same(port_cases, tmp_path):
             "../tools/godot_resonance.gd",
             "--",
             str(tmp_path / "cases.json"),
+            "--assets",
+            str(built_manifest.parent),
         ],
         capture_output=True,
         text=True,
@@ -223,12 +230,10 @@ def test_godot_traces_the_same(port_cases, tmp_path):
     _agrees(json.loads(line.removeprefix("PL resonance ")), expected)
 
 
-def test_the_niche_is_given_to_the_ports():
+def test_the_niche_is_given_to_the_ports(built_manifest):
     """The renderers name no place: they read the niche and the trigger's numbers from the
     hall-window asset, which carries the core's own."""
-    manifest = json.loads(
-        (Path(__file__).parents[1] / "web/public/assets/manifest.json").read_text()
-    )
+    manifest = json.loads(built_manifest.read_text())
     (window,) = (a for a in manifest["assets"] if a["id"] == "hall-window")
     assert window["params"]["niche"] == resonance.port_params()
     assert window["params"]["niche"]["star_points"] == 8

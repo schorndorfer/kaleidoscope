@@ -1,6 +1,6 @@
 # What Godot's resonance.gd traces, for tests/test_resonance.py to hold to the core, printed as
 # JSON after "PL resonance ":
-#   Godot --headless --path godot --script ../tools/godot_resonance.gd -- <cases.json>
+#   Godot --headless --path godot --script ../tools/godot_resonance.gd -- <cases.json> [--assets <dir>]
 # (the cases as tools/web_resonance.mjs takes them: points in the renderers' frame, z south)
 extends SceneTree
 
@@ -15,6 +15,10 @@ func _initialize() -> void:
 	var by_id := {}
 	for a in Worlds.entries(assets, "persia"):
 		by_id[a["id"]] = a
+	if not by_id.has("hall-window"):
+		push_error("no hall-window asset in " + assets)
+		quit(1)
+		return
 	var window: Dictionary = by_id["hall-window"]
 	var hall := Resonance.hall(
 		JSON.parse_string(FileAccess.get_file_as_string(assets + by_id["nasir-al-mulk"]["path"])),
