@@ -2,14 +2,21 @@
 window set at the drafting table, centred in the Glass Hall's niche. These prove what doesn't
 answer; that something does is the studio's sealed test."""
 
+import json
+import math
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from persian_light.core.sunlight import lit_through, sun_direction
-from persian_light.persia import build, resonance
+from persian_light.persia import build, resonance, sentences
 from persian_light.persia.glass import pattern_origin
 from persian_light.persia.windows import GLASS_HALL_PANEL as P
 
 LAT = 29.6
+GODOT = shutil.which("godot") or "/Applications/Godot.app/Contents/MacOS/Godot"
 
 
 @pytest.fixture(scope="module")
@@ -110,3 +117,118 @@ def test_the_watch_answers_once_a_day(monkeypatch):
     assert not any(watch.step(record, 120.0, 6.0 + m / 60) for m in range(1, 31))
     assert watch.step(record, 121.0, 6.0)
     assert not watch.step(record, 121.0, 6.1)
+
+
+@pytest.mark.parametrize("tiling", ["girih", "penrose", "darb-i-imam"])
+def test_strapwork_patterns_hold_no_star_for_the_niche(tiling):
+    """Girih, Penrose and the Darb-i Imam are strapwork, not Hankin's stars: none is the
+    niche's eight-pointed star, and a window set with one mustn't break the watch."""
+    assert resonance.star_at(f"east-3:{tiling}:60:Shiraz", (2800.0, 500.0)) is None
+
+
+# The ports (pl-0z9.4 Task 6): each renderer traces the same light as the core. The moments are
+# found by sweeping here, not named, so no answer's hour is written down in this repository.
+EVERY = "east:4.8.8:62:Shiraz:0.5"
+SIX = "east:6.6.6:30:Kashan:0.7"
+
+
+@pytest.fixture(scope="module")
+def port_cases(layout):
+    heads = frozenset(range(6))
+    by_strip: dict[int, list[tuple[int, float]]] = {}
+    for day in range(16, 330, 5):
+        for m in range(0, 150, 3):
+            hour = 5.5 + m / 60
+            sun = sun_direction(hour, day, LAT)
+            for y in (1.0, 1.8, 2.5):
+                t = resonance.through_glass(
+                    layout, sun, (resonance.NICHE_X, y, resonance.NICHE_Z), heads
+                )
+                found = by_strip.setdefault(t[0], []) if t is not None else []
+                if t is not None and len(found) < 3 and (day, hour) not in found:
+                    found.append((day, hour))
+    moments = [*(m for found in by_strip.values() for m in found), (172, 9.0)]
+    cases, expected = [], []
+    for day, hour in moments:
+        sun = sun_direction(hour, day, LAT)
+        for y in [0.6 + 0.3 * i for i in range(8)]:
+            for s in (-0.6, -0.3, 0.0, 0.3, 0.6):
+                p = resonance._on_wall(s, y)
+                cases.append([day, hour, [p[0], p[1], -p[2]]])  # the renderers' frame: z south
+                t = resonance.through_glass(layout, sun, p, heads)
+                if t is None:
+                    expected.append(None)
+                    continue
+                hit = resonance.star_at(EVERY, (t[1], t[2]))
+                centre = None
+                if hit is not None:
+                    _, tiling, angle, _, scale = sentences.parse_sentence(EVERY)
+                    centre = list(resonance._stars(tiling, angle, scale)[2][hit[0]])
+                expected.append([t[0], t[1], t[2], centre, hit and hit[1]])
+    answers = [[[EVERY], 172, 2.0], [[EVERY], 172, 21.0], [[], *moments[0]]]
+    answers += [[[SIX], day, hour] for day, hour in moments]
+    return {"latitude": LAT, "record": [EVERY], "cases": cases, "answers": answers}, expected
+
+
+def _agrees(got, expected):
+    assert sum(e is not None for e in expected) >= 20, "too few traced points to compare"
+    assert sum(e is not None and e[3] is not None for e in expected) >= 10, "too few on a star"
+    assert len(got["traced"]) == len(expected)
+    for i, (g, e) in enumerate(zip(got["traced"], expected, strict=True)):
+        if e is None or g is None:
+            assert g == e, f"case {i}: port {g}, core {e}"
+            continue
+        assert g[0] == e[0], f"case {i}: strip {g[0]} != {e[0]}"
+        assert abs(g[1] - e[1]) <= 1 and abs(g[2] - e[2]) <= 1, (
+            f"case {i}: pixel {g[1:3]} != {e[1:3]}"
+        )
+        assert g[4] == e[4], f"case {i}: star's points {g[4]} != {e[4]}"
+        if e[3] is not None:
+            assert math.dist(g[3], e[3]) <= 1, f"case {i}: star centre {g[3]} != {e[3]}"
+    assert got["answers"] == [False] * len(got["answers"])
+
+
+def test_the_web_viewer_traces_the_same(port_cases):
+    cases, expected = port_cases
+    out = subprocess.run(
+        ["node", "tools/web_resonance.mjs", json.dumps(cases)],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
+    )
+    _agrees(json.loads(out.stdout.strip().splitlines()[-1]), expected)
+
+
+def test_godot_traces_the_same(port_cases, tmp_path):
+    cases, expected = port_cases
+    (tmp_path / "cases.json").write_text(json.dumps(cases))
+    out = subprocess.run(
+        [
+            GODOT,
+            "--headless",
+            "--path",
+            "godot",
+            "--script",
+            "../tools/godot_resonance.gd",
+            "--",
+            str(tmp_path / "cases.json"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    line = next((x for x in out.stdout.splitlines() if x.startswith("PL resonance ")), None)
+    assert line, out.stdout[-2000:] + out.stderr[-2000:]
+    _agrees(json.loads(line.removeprefix("PL resonance ")), expected)
+
+
+def test_the_niche_is_given_to_the_ports():
+    """The renderers name no place: they read the niche and the trigger's numbers from the
+    hall-window asset, which carries the core's own."""
+    manifest = json.loads(
+        (Path(__file__).parents[1] / "web/public/assets/manifest.json").read_text()
+    )
+    (window,) = (a for a in manifest["assets"] if a["id"] == "hall-window")
+    assert window["params"]["niche"] == resonance.port_params()
+    assert window["params"]["niche"]["star_points"] == 8

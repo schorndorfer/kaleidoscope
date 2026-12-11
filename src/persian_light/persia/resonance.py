@@ -19,6 +19,7 @@ from shapely.strtree import STRtree
 
 from persian_light.core.layout import Layout, Vec3
 from persian_light.core.sunlight import lit_through, sun_direction
+from persian_light.core.tilings import TILINGS
 from persian_light.persia.drafting import picture_x, window_strips
 from persian_light.persia.glass import (
     REFERENCE_PX_PER_M,
@@ -43,6 +44,26 @@ CENTRE_TOLERANCE = 0.10  # the star's centre within this of the circle's, m (in 
 STAR_POINTS = 8  # as the muqarnas: eight-fold
 SEEING_ELEVATION = 4.0  # the sun's height, degrees, below which nothing is seen by it
 LATITUDE = 29.6  # Shiraz, as persia/world.py rounds it
+
+
+def port_params() -> dict[str, float]:
+    """The niche and the trigger's numbers, for the renderers' ports (exported with the
+    hall-window asset): they trace in their own frame (z south) and name no place."""
+    return {
+        "back_x": NICHE_X,
+        "z": NICHE_Z,
+        "radius": NICHE_RADIUS,
+        "mouth_x": NICHE_MOUTH_X,
+        "hood_spring": HOOD_SPRING,
+        "lowest": LOWEST,
+        "highest": HIGHEST,
+        "height_step": HEIGHT_STEP,
+        "core_radius": CORE_RADIUS,
+        "ring_radius": RING_RADIUS,
+        "centre_tolerance": CENTRE_TOLERANCE,
+        "star_points": STAR_POINTS,
+        "seeing_elevation": SEEING_ELEVATION,
+    }
 
 
 def _on_wall(s: float, y: float) -> Vec3:
@@ -156,6 +177,8 @@ def star_at(said: str, px: tuple[float, float]) -> tuple[int, int] | None:
     (a rosette at its heart counts as the star's, a jewel in it); None in a tile's ground
     or the lead."""
     _, tiling, angle, _, scale = parse_sentence(said)
+    if tiling not in TILINGS:  # girih, Penrose, the Darb-i Imam: strapwork, no Hankin's stars
+        return None
     tree, polygons, _, points = _stars(tiling, angle, scale)
     q = Point(px)
     for j in tree.query(q):

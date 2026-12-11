@@ -1133,6 +1133,31 @@ static func _star_outline(s: Dictionary) -> Array:
 	return out
 
 
+## The Hankin stars draw_pattern makes for a design at `radius` round its largest polygons,
+## centred at `o`, on a canvas of `size`, in the order the core's star_pattern makes them; none
+## for the strapwork patterns (girih, Penrose, the Darb-i Imam). For light falling through them
+## (pl-0z9.4): each {"outline": PackedVector2Array, "centre", "points": its tile's sides,
+## "edge": the tiles' edge, px}.
+static func stars_in(draft: Dictionary, d: Dictionary, radius: float, o: Vector2, size: Vector2) -> Array:
+	var tiling: String = d["tiling"]
+	if tiling in [GIRIH, PENROSE, DARB] or not draft["tilings"].has(tiling):
+		return []
+	var tl: Dictionary = draft["tilings"][tiling]
+	var top := 0
+	var r1 := 1.0
+	for s in tl["shapes"]:
+		if int(s["sides"]) > top:
+			top = int(s["sides"])
+			r1 = float(s["circumradius"])
+	var k := radius * float(d.get("scale", 1.0)) / r1
+	var pen := {"k": k, "o": o}
+	var out := []
+	for tile in _tile_region(tl, -o.x / k, -(size.y - o.y) / k, (size.x - o.x) / k, o.y / k):
+		var star := hankin(tile["vertices"], float(d["angle"]))
+		out.append({"outline": _poly_px(_star_outline(star), pen), "centre": _px(tile["center"], pen), "points": tile["sides"], "edge": k})
+	return out
+
+
 ## Every whole tile overlapping the rectangle (core/tilings.py `tile_region`), unit edge.
 static func _tile_region(t: Dictionary, x0: float, y0: float, x1: float, y1: float) -> Array:
 	var a := _v(t["a"])

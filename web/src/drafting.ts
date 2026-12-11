@@ -194,6 +194,31 @@ function tileRegion(t: Tiling, x0: number, y0: number, x1: number, y1: number): 
   return out;
 }
 
+/** One of Hankin's stars as `draw` makes it, in the canvas's pixels (pl-0z9.4). */
+export interface DrawnStar {
+  outline: XY[];
+  centre: XY;
+  points: number; // its tile's sides
+  edge: number; // the tiles' edge, px
+}
+
+/** The Hankin stars `draw` makes for a design at `radius` round its largest polygons, centred
+ * at `at`, on a W × H canvas, in the order the core's `star_pattern` makes them; none for the
+ * strapwork patterns (girih, Penrose, the Darb-i Imam). For light that falls through them. */
+export function starsIn(data: DraftingData, d: Design, radius: number, at: XY, W: number, H: number): DrawnStar[] {
+  const tl = data.tilings[d.tiling];
+  if (!tl || d.tiling === GIRIH || d.tiling === PENROSE || d.tiling === DARB) return [];
+  const top = Math.max(...tl.shapes.map((s) => s.sides));
+  const k = (radius * (d.scale ?? 1)) / tl.shapes.find((s) => s.sides === top)!.circumradius;
+  const [ox, oy] = at;
+  const px = ([x, y]: XY): XY => [ox + x * k, oy - y * k];
+  return tileRegion(tl, -ox / k, -(H - oy) / k, (W - ox) / k, oy / k).map((tile) => {
+    const star = hankin(tile.vertices, d.angle);
+    const outline = star.midpoints.flatMap((m, i): XY[] => [px(m), px(star.inner[i])]);
+    return { outline, centre: px(tile.center), points: tile.sides, edge: k };
+  });
+}
+
 /** The largest difference between this port's stars and the core's reference ones. */
 export function portError(data: DraftingData): number {
   let worst = 0;

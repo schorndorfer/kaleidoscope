@@ -22,7 +22,15 @@ from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.mesh import Mesh
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
-from persian_light.persia import dastgah, dome_wall, drafting, hammam_wall, lamps, vestibule_wall
+from persian_light.persia import (
+    dastgah,
+    dome_wall,
+    drafting,
+    hammam_wall,
+    lamps,
+    resonance,
+    vestibule_wall,
+)
 from persian_light.persia import first_playable as fp
 from persian_light.persia.birds import SPECIES as BIRDS
 from persian_light.persia.birds import bird_mesh, wing_mesh
@@ -193,13 +201,15 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "reference_px_per_m": REFERENCE_PX_PER_M,
                 "star_radius_px": GlassDesign("", 0, "").star_radius_px,
                 "windows": drafting.window_strips(_layout()),
+                "niche": resonance.port_params(),  # the first resonance's (pl-0z9.4)
             },
             "note": "the hall's east windows without glass: draw a pattern centred at origin, "
             "its largest polygons star_radius_px × px_per_m / reference_px_per_m round, keep "
             "it where the mask is opaque, and lay the frame over it (or, for a window set at "
             "the table, head: the frame with its arch's head open, pl-0z9.4); windows: each "
             "one's strip of the picture (u0 to u1, left to right), north to south, to set one "
-            "at a time",
+            "at a time; niche: where the first resonance's light is traced to, in plan "
+            "(persia/resonance.py, z north: negate z in the renderers' frame)",
         }
     )
     drum = DOME.panel(px_per_m=DRUM_PX_PER_M)
