@@ -295,12 +295,25 @@ def to_json() -> dict[str, Any]:
 EAST_GLASS = "hall-east-glass"  # the opening the table sets
 
 
+def picture_x(x: float) -> float:
+    """The east glass picture's column, in the panel's metres, for the plan's wall position
+    `x`: mirrored, as the renderers show it (`window_strips`)."""
+    from persian_light.persia.windows import GLASS_HALL_PANEL as panel
+
+    return panel.x0 + panel.x1 - x
+
+
 def window_strips(layout: Layout) -> list[dict[str, float]]:
     """Which strip of the hall's east glass picture (``hall-window``) is which window, for
     setting one at a time (pl-0z9.2): ``u0`` to ``u1`` across the picture, from 0 to 1, each
     from halfway to the window before to halfway to the next; north to south. The arches stand
     side by side, so a strip holds one whole, its frame too, and the mask gives its shape. The
-    middle arch is the open door to the court: no glass, no strip."""
+    middle arch is the open door to the court: no glass, no strip.
+
+    The picture reads as authored from inside the hall: the renderers carry each wall into
+    their frame running the other way (core/frame.py) and lay the picture along it. So the
+    window at x along the plan's wall shows through the picture's column at `picture_x(x)`,
+    mirrored from where the plan's own axis would put it."""
     from persian_light.persia.windows import GLASS_HALL_PANEL as panel  # (it imports this)
 
     xs = sorted(w.center_x for i, w in enumerate(panel.windows) if i not in panel.doors)
@@ -310,7 +323,7 @@ def window_strips(layout: Layout) -> list[dict[str, float]]:
     (east,) = (w for w, os in hall.openings.items() if any(o.id == EAST_GLASS for o in os))
     plane = hall.wall_plane(east)
     strips = [
-        {"u0": (a - panel.x0) / span, "u1": (b - panel.x0) / span, "x": x}
+        {"u0": (picture_x(b) - panel.x0) / span, "u1": (picture_x(a) - panel.x0) / span, "x": x}
         for a, b, x in zip(cuts[:-1], cuts[1:], xs, strict=True)
     ]
     strips.sort(key=lambda s: -plane.to_world(s.pop("x"), 0.0)[2])

@@ -69,6 +69,7 @@ src/persian_light/
     first_playable.py   the first puzzle: the broken window
     drafting.py         the drafting table's mesh and data, and which strip of the glass is which window
     sentences.py        the hall's windows as sentences (east-3:6.6.6:30:Kashan), kept between visits
+    resonance.py        the first resonance's light test: a star of light in the Glass Hall's niche
     lamps.py            the hanging oil lamps (the Glass Hall, the dome chamber, the vestibule)
     dome_wall.py        the dome chamber's walls and outside, and the passages through the court's walls
     vestibule_wall.py   the vestibule's walls

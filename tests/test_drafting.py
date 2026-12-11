@@ -142,8 +142,9 @@ def test_each_east_window_has_its_own_strip_of_the_glass(layout):
         assert (
             cols.any() and not cols[0] and not cols[-1]
         )  # an arch's glass inside, none at the edges
-        x = GLASS_HALL_PANEL.x0 + (s["u0"] + s["u1"]) / 2 * (
-            GLASS_HALL_PANEL.x1 - GLASS_HALL_PANEL.x0
+        x = drafting.picture_x(  # the picture's column → the plan's wall (mirrored)
+            GLASS_HALL_PANEL.x0
+            + (s["u0"] + s["u1"]) / 2 * (GLASS_HALL_PANEL.x1 - GLASS_HALL_PANEL.x0)
         )
         norths.append(plane.to_world(x, 0.0)[2])
     assert norths == sorted(norths, reverse=True)  # the first is the northernmost
@@ -169,3 +170,21 @@ def test_the_head_shows_the_pattern():
     below = round((panel.y1 - win.spring + 0.1) * ppm)
     assert (h[below:] == f[below:]).all()
     assert (np.asarray(head)[..., 3] > 0).sum() < (f > 0).sum()  # less carpentry than before
+
+
+def test_the_strips_are_named_where_the_renderers_show_them(layout):
+    """The renderers carry the layout into their frame (z south, core/frame.py), each wall
+    running the other way, while its glass picture reads as authored. So a strip's place is
+    where the exported wall puts it: the first must be the northernmost there (north = -z)."""
+    from persian_light.core.frame import to_engine
+
+    engine = to_engine(layout)
+    hall = engine.room("hall")
+    (east,) = (w for w, os in hall.openings.items() if any(o.id == "hall-east-glass" for o in os))
+    (glass,) = (o for o in hall.openings[east] if o.id == "hall-east-glass")
+    plane, panel = hall.wall_plane(east), glass.panel
+    zs = []
+    for s in drafting.window_strips(layout):
+        x = panel.x0 + (s["u0"] + s["u1"]) / 2 * (panel.x1 - panel.x0)
+        zs.append(plane.to_world(x, 0.0)[2])
+    assert zs == sorted(zs)  # north (-z) first
