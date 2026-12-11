@@ -3,8 +3,9 @@
 The Persian is copied, never retyped or recalled, from the Qazvini–Ghani edition as Ganjoor
 publishes it (``texts/divan.json`` records where each poem came from). ``check`` guards what
 copying can't: every couplet two half-lines, Persian script only (letters, harakat,
-half-spaces), each couplet ending in the poem's refrain (radif). The text is to be checked
-by the expert reviewer (docs/expert-review.md).
+half-spaces, quotation marks), each couplet ending in the poem's refrain (radif), or in its
+rhyme where it has none. A ghazal with ``found_by`` is found in the world, not open in the
+Book from the start. The text is to be checked by the expert reviewer (docs/expert-review.md).
 
 Each ghazal's English is Gertrude Bell's (*Poems from the Divan of Hafiz*, 1897, public
 domain), extracted by script from Project Gutenberg's text, never retyped: her poem's number
@@ -18,7 +19,9 @@ import json
 import unicodedata
 from importlib import resources
 
-ALLOWED_OTHER = set(" !؟?،‌")  # space, punctuation, the half-space (ZWNJ)
+ALLOWED_OTHER = set(" !؟?،‌«»")  # space, punctuation, quotation marks, the half-space (ZWNJ)
+ENDING_MARKS = "؟?!» "  # what may follow a half-line's rhyme
+FINDERS = {"niche"}  # where in the world a found ghazal is found (persia/resonance.py)
 
 
 def load() -> dict:
@@ -32,6 +35,12 @@ def check(divan: dict) -> list[str]:
     problems = []
     for g in divan["ghazals"]:
         n = g["number"]
+        # A ghazal without a refrain (radif) ends each couplet on its rhyme alone.
+        ending = g["radif"] or g.get("rhyme") or ""
+        if not ending:
+            problems.append(f"ghazal {n}: neither a radif nor a rhyme")
+        if "found_by" in g and g["found_by"] not in FINDERS:
+            problems.append(f"ghazal {n}: found by {g['found_by']!r}, which finds nothing")
         if not g.get("source"):
             problems.append(f"ghazal {n}: no source")
         for i, couplet in enumerate(g["couplets"], 1):
@@ -48,8 +57,9 @@ def check(divan: dict) -> list[str]:
                     problems.append(
                         f"ghazal {n}, couplet {i}: characters outside Persian script {sorted(odd)}"
                     )
-            if not couplet[1].rstrip("؟?! ").endswith(g["radif"]):
-                problems.append(f"ghazal {n}, couplet {i}: doesn't end in the radif {g['radif']}")
+            if not couplet[1].rstrip(ENDING_MARKS).endswith(ending):
+                what = "radif" if g["radif"] else "rhyme"
+                problems.append(f"ghazal {n}, couplet {i}: doesn't end in the {what} {ending}")
         english = g.get("english")
         if english is not None:
             stanzas = english.get("stanzas") or []
@@ -61,7 +71,7 @@ def check(divan: dict) -> list[str]:
             if any("ARABIC" in unicodedata.name(c, "") for line in lines for c in line):
                 problems.append(f"ghazal {n}: English has Persian script in it")
         # The opening couplet of a ghazal rhymes in both half-lines.
-        first = g["couplets"][0][0].rstrip("؟?! ")
-        if not first.endswith(g["radif"]):
-            problems.append(f"ghazal {n}: its opening half-line doesn't end in the radif")
+        first = g["couplets"][0][0].rstrip(ENDING_MARKS)
+        if not first.endswith(ending):
+            problems.append(f"ghazal {n}: its opening half-line doesn't end in the radif or rhyme")
     return problems

@@ -53,6 +53,7 @@ Pictures to look at: the carpets in `docs/carpets/` (`border.png` is the latest)
 ## 6. Poetry
 
 - **Hafez**, *Divan*, ghazal 1 (Qazvini–Ghani), first hemistich *Alā yā ayyuha s-sāqī, adir ka'san wa nāwilhā*; its meter given as *hazaj-e mosamman-e sālem* (*mafāʿīlon* four times). **General**. Please check the meter, its name, our transliteration, and our gloss (in `prototypes/branching/branching.py`).
+- **Hafez**, *Divan*, ghazal 490 (Qazvini–Ghani, as Ganjoor numbers it), *Dar hame deyr-e moghān nist cho man sheydāyi*, with Bell's poem XXIV beside it. A player finds it in the world, when light falls a certain way (the first resonance, pl-0z9.4), and only then is it in the Book; the hall shows its first couplet. It has no radif, rhyming on *-āyi*. **General**. Please check the Persian we copied, and whether this ghazal suits a moment of light (we chose it for its second couplet, the heart as a dusty mirror of the King, and Bell's "one ray of light ... to pierce my night").
 
 ## 7. Calligraphy and the Book (planned, pl-eg7)
 
