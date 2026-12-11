@@ -950,7 +950,36 @@ a hall whose windows differ is one you have made.
   stands. The web uses a clip on the canvas; Godot passes the strip and the current glass to
   `window_compose.gdshader`. Then it hands the whole picture to the pane, so the light
   through every window follows.
-- For repeatable views: `?glass=3:6.6.6:30:Kashan` in the web viewer, and
-  `--glass 3:6.6.6:30:Kashan` in Godot (comma-separated there for more). Each gives the
-  window from the north (or `all`), the tiling, the angle and the palette.
-- What you set lasts until you leave. Keeping it between visits is pl-0z9.3.
+- For repeatable views: `?glass=east-3:6.6.6:30:Kashan` in the web viewer, and
+  `--glass east-3:6.6.6:30:Kashan` in Godot (comma-separated there for more): a sentence
+  (next section).
+
+## Keeping the windows you make (pl-0z9.3)
+
+The windows you set at the table are there when you come back, in both renderers. This is the
+design note's sixth principle: what you make stays.
+
+- **A sentence** describes one window: `east-3:6.6.6:30:Kashan` is the 3rd east window from
+  the north (`east` alone: all of them), the tiling, the contact angle and the palette. The
+  core's `persia/sentences.py` is the reference. `web/src/sentences.ts` and the static
+  functions in `godot/drafting.gd` are held to it case by case (`tests/test_sentences.py`).
+  It's the same form the `?glass=` and `--glass` views take.
+- **The record** is the list of sentences that rebuilds the hall from its built glass, oldest
+  first. A sentence for one window replaces any earlier one for that window; a sentence for
+  all of them replaces the whole list. So it never holds more than six, and setting a window
+  again doesn't grow it.
+- **Where it's kept:** the web uses the browser's `localStorage`
+  (`kaleidoscope/windows/<world>/<space>`); Godot uses `user://windows/<world>-<space>.json`.
+  Choosing a built design for the east windows in the glass picker clears it.
+- **Only when you're the one walking.** A run that's a picture, a recording, a tour or a test
+  neither reads nor writes it, so the owner's windows never reach a test. In Godot that's any
+  of `--shot`, `--frames_dir`, `--tour`, `--walk`, `--play`, `--glass`, `--drafting` or
+  `--to_frame`, or a `tools/` script running the scene. In the web, a `?glass=` view keeps
+  nothing. A test can name a record of its own: `--windows_record <file>`, or `?record=<name>`.
+- **On the way in,** each kept sentence is set again as at the table. One naming a tiling,
+  palette or window this build doesn't have is let go, with a warning. In the web the table's
+  data then loads before the far meshes, so the windows are in before you look round. The
+  built glass now applies only if nothing has been set since it was asked for, so a slow load
+  can't paint over your windows.
+- Not yet: undoing (going back to the built glass is the picker, for now), a sketchbook of
+  every sentence you've set, and sharing them. These are the design note's open questions.

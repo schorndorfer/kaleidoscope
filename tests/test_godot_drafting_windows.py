@@ -36,3 +36,27 @@ def test_setting_one_window_leaves_the_others(tmp_path):
             assert diff > 4, "the window set"  # (the clear wall between arches is in the strip)
         else:
             assert diff < 1, f"window {k + 1} from the north changed"
+
+
+def test_the_window_you_set_is_there_next_time(tmp_path):
+    """pl-0z9.3: what you set is kept (here in a record of the test's own) and set again when
+    you come back."""
+    if not GODOT.exists():
+        pytest.skip("Godot isn't installed")
+    record = tmp_path / "windows.json"
+    after, restored = tmp_path / "after.png", tmp_path / "restored.png"
+    base = [GODOT, "--path", ROOT / "godot", "--resolution", "320x180", "--fixed-fps", "30"]
+    base += ["--script", ROOT / "tools" / "godot_drafting.gd", "--", "--mute"]
+    base += ["--windows_record", record]
+    for extra in (
+        ["--before", tmp_path / "before.png", "--after", after],
+        ["--restored", restored],
+    ):
+        run = subprocess.run(
+            [str(c) for c in base + extra], capture_output=True, text=True, timeout=90
+        )
+        assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
+    assert json.loads(record.read_text()) == ["east-3:6.6.6:30:Kashan"]
+    a = np.asarray(Image.open(after).convert("RGBA"), float)
+    b = np.asarray(Image.open(restored).convert("RGBA"), float)
+    assert np.abs(a - b).mean() < 1

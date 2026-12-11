@@ -75,6 +75,11 @@ var _glass_vp: SubViewport
 var _assets_by_id := {}
 var _assets_dir := ""
 var quiet := false  # in a tour: no prompt on screen
+# The windows you've set, as sentences, kept between visits in record_path (pl-0z9.3): "" for
+# a run that keeps nothing (tests, tours). restoring: still setting them again at the start.
+var record: Array = []
+var record_path := ""
+var restoring := false
 var skipping := false  # a tour fast-forwarding to its first frame: keep time, don't draw
 
 
@@ -469,20 +474,54 @@ func set_in_windows(window: int = -1) -> void:
 	pattern_vp.queue_free()
 	image.generate_mipmaps()
 	_window_glass(ImageTexture.create_from_image(image))
+	if record_path != "":
+		record = kept(record, sentence(window, design["tiling"], design["angle"], design["palette"]))
+		_save_record()
 	var where: String = "all the east windows" if window < 0 else (WINDOW_NAMES[window] if window < WINDOW_NAMES.size() else "window %d" % (window + 1))
 	print("PL drafting: set %s at %.1f° (%s) in %s" % [design["tiling"], design["angle"], design["palette"], where])
 
 
-## Set windows as at the table, one after another: each "3:4.8.8:62:Shiraz" (the window from
-## the north, or "all"; the tiling, the angle, the palette). For repeatable views (--glass).
-func set_sentences(sentences: PackedStringArray) -> void:
-	for sentence in sentences:
-		var p := sentence.split(":")
-		if p.size() != 4:
-			push_warning("--glass %s: want window:tiling:angle:palette" % sentence)
+## Keep the windows set from now on in `path`, and set again the ones kept there before. What
+## doesn't read as a sentence, or names a tiling or palette this build hasn't, is let go.
+func restore(path: String) -> void:
+	record_path = path
+	if _windows.is_empty() or not FileAccess.file_exists(path):
+		return
+	var kept_before: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not kept_before is Array:
+		push_warning("the windows kept in %s don't read as a list; starting afresh" % path)
+		return
+	restoring = true
+	for s in kept_before:
+		var said := parse_sentence(str(s))
+		var known: bool = not said.is_empty() and (data["tilings"].has(said["tiling"]) or said["tiling"] == PENROSE)
+		if not known or not data["palettes"].has(said["palette"]) or said["window"] >= (_windows["strips"] as Array).size():
+			push_warning("let go of the window kept as %s" % s)
 			continue
-		choose(p[1], float(p[2]), p[3])
-		await set_in_windows(-1 if p[0] == "all" else int(p[0]) - 1)
+		choose(said["tiling"], said["angle"], said["palette"])
+		await set_in_windows(said["window"])
+	restoring = false
+
+
+func _save_record() -> void:
+	DirAccess.make_dir_recursive_absolute(record_path.get_base_dir())
+	var f := FileAccess.open(record_path, FileAccess.WRITE)
+	if f == null:
+		push_warning("the windows you set could not be kept in %s (%s)" % [record_path, error_string(FileAccess.get_open_error())])
+		return
+	f.store_string(JSON.stringify(record))
+
+
+## Set windows as at the table, one after another: each a sentence, "east-3:4.8.8:62:Shiraz".
+## For repeatable views (--glass).
+func set_sentences(sentences: PackedStringArray) -> void:
+	for s in sentences:
+		var said := parse_sentence(s)
+		if said.is_empty():
+			push_warning("--glass %s: want a sentence, east-3:4.8.8:62:Shiraz" % s)
+			continue
+		choose(said["tiling"], said["angle"], said["palette"])
+		await set_in_windows(said["window"])
 
 
 ## The hall's east windows glazed with `tex`: the glass itself, and the pane every surface's
@@ -503,6 +542,48 @@ func set_window_glass(id: String) -> void:
 	var image := Image.load_from_file(_assets_dir + _assets_by_id[id]["path"])
 	image.generate_mipmaps()
 	_window_glass(ImageTexture.create_from_image(image))
+
+
+# --------------------------------------------------------------------------- sentences
+
+# The hall's windows as sentences (docs/making-the-glass.md, pl-0z9.3), as the core's
+# persia/sentences.py writes them: "east-3:6.6.6:30:Kashan" is the 3rd east window from the
+# north ("east" alone: all of them), the tiling, the contact angle and the palette. A visit's
+# record is the list that rebuilds the hall from its built glass, oldest first.
+# tests/test_sentences.py holds these to the core's.
+const ALL := "east"
+
+
+## `window` from 0 at the northernmost; -1 all the east windows.
+static func sentence(window: int, tiling: String, angle: float, palette: String) -> String:
+	var where := ALL if window < 0 else "%s-%d" % [ALL, window + 1]
+	var a := String.num(snappedf(angle, 0.01), 2).trim_suffix(".0")  # 30, 62.5: as the core writes it
+	return "%s:%s:%s:%s" % [where, tiling, a, palette]
+
+
+## {window, tiling, angle, palette} (window -1 for all), or {} if it isn't a sentence.
+static func parse_sentence(s: String) -> Dictionary:
+	var p := s.split(":")
+	if p.size() != 4 or "" in p or not p[2].is_valid_float():
+		return {}
+	var window := -1
+	if p[0] != ALL:
+		var n := p[0].trim_prefix(ALL + "-")
+		if not p[0].begins_with(ALL + "-") or not n.is_valid_int() or int(n) < 1:
+			return {}
+		window = int(n) - 1
+	return {"window": window, "tiling": p[1], "angle": float(p[2]), "palette": p[3]}
+
+
+## The record once `said` is set: it replaces what was said of its window before; said of all
+## the windows, everything.
+static func kept(record: Array, said: String) -> Array:
+	var window: int = parse_sentence(said).get("window", -1)
+	if window < 0:
+		return [said]
+	var out := record.filter(func(s: String) -> bool: return parse_sentence(s).get("window", -2) != window)
+	out.append(said)
+	return out
 
 
 # --------------------------------------------------------------------------- drawing

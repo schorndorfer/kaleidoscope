@@ -67,7 +67,8 @@ src/persian_light/
     hammam.py           the sunken bath: stair, cold hall, hot hall
     nasir_al_mulk.py    the connected spaces as one layout
     first_playable.py   the first puzzle: the broken window
-    drafting.py         the drafting table's mesh and data
+    drafting.py         the drafting table's mesh and data, and which strip of the glass is which window
+    sentences.py        the hall's windows as sentences (east-3:6.6.6:30:Kashan), kept between visits
     lamps.py            the hanging oil lamps (the Glass Hall, the dome chamber, the vestibule)
     dome_wall.py        the dome chamber's walls and outside, and the passages through the court's walls
     vestibule_wall.py   the vestibule's walls

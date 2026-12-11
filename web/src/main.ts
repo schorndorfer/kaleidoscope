@@ -57,7 +57,8 @@ import {
   windowsOf,
 } from './layout';
 import { Puzzle } from './puzzle';
-import { DraftingTable, draw as drawPattern, type DraftingData, type Design } from './drafting';
+import { DraftingTable, PENROSE, draw as drawPattern, type DraftingData, type Design } from './drafting';
+import { kept, loadRecord, parseSentence, saveRecord, sentence } from './sentences';
 import { LoadingScreen } from './loading';
 import { LightShafts } from './shafts';
 import { DustMotes } from './dust';
@@ -603,6 +604,7 @@ function showGlass(index: number, id: string): void {
   if (!asset) return;
   const { opening, plane } = windows[index];
   loader.load(`${import.meta.env.BASE_URL}assets/${asset.path}`, (tex) => {
+    if (chosen[index] !== id) return tex.dispose(); // chosen again since (the table, say)
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.getMaxAnisotropy();
     const pane = glassLight.panes[index];
@@ -676,8 +678,11 @@ async function streamTheRest(): Promise<void> {
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) await placeObject(p).catch((e) => console.error('streaming', p.asset.id, e));
   };
+  // The table first if it has windows to set again, so they're in before you look round.
+  const early = record.length > 0;
+  if (early) await setUpDrafting();
   await Promise.all([worker(), worker()]);
-  await setUpDrafting();
+  if (!early) await setUpDrafting();
   if (import.meta.env.DEV) console.info(`streamed ${farObjects.length} far meshes after the first frame`);
 }
 
@@ -970,15 +975,19 @@ async function setUpDrafting(): Promise<void> {
     pause: (on) => (walker.paused = on),
   });
   if (import.meta.env.DEV) Object.assign(window, { __drafting: drafting });
-  // ?glass=3:4.8.8:62:Shiraz sets the 3rd east window from the north (or "all") so, as if at
-  // the table, for repeatable views (pl-0z9.2); give it more than once for more windows.
-  for (const sentence of query.getAll('glass')) {
-    const [which, tiling, angle, palette] = sentence.split(':');
-    if (!setter || !(tiling in data.tilings || tiling === 'penrose') || !(palette in data.palettes)) {
-      console.error(`?glass=${sentence}: no such window, tiling or palette`);
+  // The windows kept from before, then ?glass=east-3:4.8.8:62:Shiraz (a sentence: the 3rd east
+  // window from the north, or "east" for all, set as if at the table), for repeatable views;
+  // give it more than once for more windows. What names a tiling, palette or window this build
+  // hasn't is let go.
+  for (const said of [...record, ...query.getAll('glass')]) {
+    const s = parseSentence(said);
+    const known = s && (s.tiling in data.tilings || s.tiling === PENROSE) && s.palette in data.palettes;
+    if (!setter || !s || !known || (s.window !== null && s.window >= setter.names.length)) {
+      console.error(`let go of the window ${said}: no such window, tiling or palette`);
+      if (keeping) saveRecord(localStorage, recordKey, (record = record.filter((r) => r !== said)));
       continue;
     }
-    setter.set({ tiling, angle: Number(angle), palette, construction: false }, which === 'all' ? null : Number(which) - 1);
+    setter.set({ tiling: s.tiling, angle: s.angle, palette: s.palette, construction: false }, s.window);
   }
 }
 
@@ -988,6 +997,12 @@ async function setUpDrafting(): Promise<void> {
  * what colours the light through it, so the light follows. Into all of them, or one
  * (pl-0z9.2): its strip of the picture (persia/drafting.py `window_strips`), the others
  * keeping the glass they have. */
+// The windows you set are kept between visits (pl-0z9.3), in this browser, as sentences
+// (sentences.ts). A ?glass= view shows what it says and keeps nothing, unless it names a record
+// of its own (?record=, for tests).
+const keeping = !query.has('glass') || query.has('record');
+const recordKey = query.has('record') ? `kaleidoscope/record/${query.get('record')}` : `kaleidoscope/windows/${world.id}/${layout.id}`;
+let record: string[] = keeping ? loadRecord(localStorage, recordKey) : [];
 interface WindowStrip {
   u0: number;
   u1: number;
@@ -1009,9 +1024,12 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
     await img.decode();
     return img;
   };
-  let frame: HTMLImageElement, mask: HTMLImageElement;
+  // The east glass as built, to start from: loaded here, as the pane's own may not be in yet.
+  const builtId = chosen[index];
+  const built = assetById.get(builtId) as GlassAsset | undefined;
+  let frame: HTMLImageElement, mask: HTMLImageElement, builtImage: HTMLImageElement | null;
   try {
-    [frame, mask] = await Promise.all([image(asset.path), image(asset.mask)]);
+    [frame, mask, builtImage] = await Promise.all([image(asset.path), image(asset.mask), built ? image(built.path) : null]);
   } catch (e) {
     console.error('drafting: the hall window frame or mask did not load; no setting patterns in the windows', e);
     return undefined;
@@ -1036,9 +1054,10 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
   const set = (design: Design, window: number | null) => {
     const g = glass.getContext('2d')!;
     if (chosen[index] !== 'drafted') {
-      // The picker's design, as the starting glass for the windows not set here.
+      // The built design (or the picker's since), as the starting glass for the windows not set here.
       g.clearRect(0, 0, W, H);
-      g.drawImage(glassLight.panes[index].glass.value.image as CanvasImageSource, 0, 0, W, H);
+      const start = chosen[index] === builtId && builtImage ? builtImage : (glassLight.panes[index].glass.value.image as CanvasImageSource);
+      g.drawImage(start, 0, 0, W, H);
     }
     const strip = window === null ? { u0: 0, u1: 1 } : strips[window];
     const x0 = Math.floor(strip.u0 * W);
@@ -1065,6 +1084,7 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
     pane.set(tex, opening.panel, plane);
     updateSun(); // the bounce light depends on the glass colour
     chosen[index] = 'drafted';
+    if (keeping) saveRecord(localStorage, recordKey, (record = kept(record, sentence({ window, tiling: design.tiling, angle: design.angle, palette: design.palette }))));
     const where = window === null ? 'all the east windows' : WINDOW_NAMES[window] ?? `window ${window + 1}`;
     if (index === picked) status.textContent = `Drawn at the table, in ${where}: ${design.tiling} tiling · contact angle ${design.angle}° · ${design.palette} · ${backendName}`;
   };
@@ -1116,7 +1136,11 @@ if (windows.length) {
   windows.forEach((w, i) => showGlass(i, w.opening.glass[0]));
   picker.hidden = choosable.length === 0; // nothing to choose between
   if (choosable.length) pickWindow(choosable[0]);
-  picker.addEventListener('change', () => showGlass(picked, picker.value));
+  picker.addEventListener('change', () => {
+    // A built design over the east windows covers what the table set in them.
+    if (windows[picked].opening.id === 'hall-east-glass' && keeping) saveRecord(localStorage, recordKey, (record = []));
+    showGlass(picked, picker.value);
+  });
   if (choosable.length > 1) {
     setInterval(() => {
       const i = windowInView();

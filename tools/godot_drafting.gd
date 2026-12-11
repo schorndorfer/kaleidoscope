@@ -13,7 +13,7 @@ var args := {}
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	for i in range(a.size() - 1):
-		if a[i] in ["--before", "--after"]:
+		if a[i] in ["--before", "--after", "--restored"]:
 			args[a[i].trim_prefix("--")] = a[i + 1]
 	scene = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
@@ -32,6 +32,14 @@ func _glass() -> Image:
 
 
 func _run() -> void:
+	if args.has("restored"):  # the glass once the kept windows are set again
+		while scene.drafting.restoring or scene.drafting.record_path == "":
+			await process_frame
+		var restored := _glass()
+		restored.clear_mipmaps()
+		restored.save_png(args["restored"])
+		quit()
+		return
 	var before := _glass()
 	before.decompress()
 	before.clear_mipmaps()

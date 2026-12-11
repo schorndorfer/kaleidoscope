@@ -16,7 +16,8 @@
 # The drafting table in the Glass Hall (drafting.gd): E near it opens it, to draw star patterns
 # and set them in the east windows; --drafting <tiling>[,angle[,palette]] opens it at the
 # start (--drafting_t <0-1> holds that moment of the drawing, --drafting_set sets it in the
-# windows; --glass <window>:<tiling>:<angle>:<palette>[,...] sets windows as at the table).
+# windows; --glass <sentence>[,...] sets windows as at the table, e.g. east-3:6.6.6:30:Kashan;
+# the windows you set are kept in user://windows/, or in --windows_record <file>).
 #
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
 # long, --shot <png> saves a frame and quits, --mute starts with the sound off (M toggles it; shots
@@ -196,7 +197,16 @@ func _ready() -> void:
 			if args.has("drafting_set"):
 				drafting.set_in_windows()
 				drafting.show_panel(false)
-		if args.has("glass"):  # --glass 3:6.6.6:30:Kashan,4:4.8.8:70:Isfahan (pl-0z9.2)
+		# The windows you set are kept between visits (pl-0z9.3), when you're the one walking:
+		# not in a shot, a recording, a tour or a test, unless it names a record of its own.
+		var driven := get_tree().get_script() != null  # a tools/ script runs the scene
+		for a in ["shot", "frames_dir", "tour", "walk", "play", "glass", "drafting", "to_frame"]:
+			driven = driven or args.has(a)
+		if args.has("windows_record"):
+			drafting.restore(String(args["windows_record"]))
+		elif not driven:
+			drafting.restore("user://windows/%s-%s.json" % [id, space])
+		if args.has("glass"):  # --glass east-3:6.6.6:30:Kashan,east-4:4.8.8:70:Isfahan (pl-0z9.2)
 			drafting.set_sentences(String(args["glass"]).split(","))
 	else:
 		drafting.queue_free()

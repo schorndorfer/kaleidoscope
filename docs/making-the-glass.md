@@ -34,7 +34,7 @@ To make it a language, I'd add:
 - **A colour for each part of the design** (star, rosette, ground) from the palette, not only a whole palette, so colour placement becomes something you decide.
 - Later, perhaps: **scale**, and **a centre** (where the pattern's middle sits in the arch), both of which move where the light lands.
 
-**A sentence** is then written as a short string, for example `east-3: 4.8.8 / 62.5° / isfahan (star rose, rosette cobalt, ground amber)`. Strings make designs easy to save, share between friends, list in the hub's record, and compare. But principle 5 holds: a string describes a window, it doesn't unlock anything. The light does.
+**A sentence** is then written as a short string, for example `east-3:4.8.8:62.5:Isfahan` (the form the renderers keep, pl-0z9.3; colours for each part would join it). Strings make designs easy to save, share between friends, list in the hub's record, and compare. But principle 5 holds: a string describes a window, it doesn't unlock anything. The light does.
 
 ## What a resonance can be
 
