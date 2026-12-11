@@ -67,6 +67,8 @@ var _tiling: OptionButton
 var _palette: OptionButton
 var _angle_out: Label
 var _set_in: Button
+var _window_choice: OptionButton  # all the east windows (0), or one: 1 the northernmost, ...
+const WINDOW_NAMES := ["the northernmost", "the 2nd from the north", "the 3rd from the north", "the 3rd from the south", "the 2nd from the south", "the southernmost"]
 var _windows := {}  # the hall's east windows: frame, mask, origin, scale, pane index, glass material
 var _materials: Array = []  # every surface's material, for the windows' new glass
 var _glass_vp: SubViewport
@@ -285,9 +287,21 @@ func _build_panel() -> void:
 	var watch_b := Button.new()
 	watch_b.text = "Watch it drawn"
 	row.add_child(watch_b)
+	_window_choice = OptionButton.new()
+	_window_choice.add_item("all the east windows")
+	var strips: Array = _windows.get("strips", [])
+	for k in range(strips.size()):
+		_window_choice.add_item(WINDOW_NAMES[k] if k < WINDOW_NAMES.size() else "window %d" % (k + 1))
+	_window_choice.select(int(_windows.get("nearest", -1)) + 1)
+	var window_row := _labelled("Window", _window_choice)
+	window_row.visible = not _windows.is_empty() and not strips.is_empty()
+	row.add_child(window_row)
 	_set_in = Button.new()
-	_set_in.text = "Set it in the windows"
 	_set_in.visible = not _windows.is_empty()
+	var set_label := func() -> void:
+		_set_in.text = "Set it in the windows" if _window_choice.selected == 0 else "Set it in the window"
+	set_label.call()
+	_window_choice.item_selected.connect(func(_i: int) -> void: set_label.call())
 	row.add_child(_set_in)
 	var close := Button.new()
 	close.text = "Close (E)"
@@ -309,6 +323,7 @@ func _build_panel() -> void:
 		_angle_out.text = ("%d°" % int(data["girih"]["strap_angle"])) if g else ("%.1f°" % design["angle"])
 		_caption.text = _caption_for(design["tiling"])
 		_set_in.disabled = g
+		_window_choice.disabled = g
 		drawing_since = -1.0
 		t = 1.0
 		redraw()
@@ -323,7 +338,7 @@ func _build_panel() -> void:
 	palette.item_selected.connect(func(_i: int) -> void: update.call())
 	constr.toggled.connect(func(_b: bool) -> void: update.call())
 	watch_b.pressed.connect(watch)
-	_set_in.pressed.connect(func() -> void: set_in_windows())
+	_set_in.pressed.connect(func() -> void: set_in_windows(_window_choice.selected - 1))
 	close.pressed.connect(func() -> void: show_panel(false))
 	update.call()
 
@@ -368,12 +383,16 @@ func _windows_from(layout: Dictionary, assets: String, by_id: Dictionary, scene:
 		return
 	var pane := -1
 	var i := 0
+	var plane := {}
+	var panel := {}
 	for room in layout["rooms"]:  # in space.gd's order: windows room by room, then skylights
 		for wall in room["walls"]:
 			for o in wall["openings"]:
 				if o["kind"] == "window" and o.has("glass") and o.has("panel"):
 					if o["id"] == "hall-east-glass":
 						pane = i
+						plane = wall["plane"]
+						panel = o["panel"]
 					i += 1
 		if room.has("skylight"):
 			i += 1
@@ -387,7 +406,22 @@ func _windows_from(layout: Dictionary, assets: String, by_id: Dictionary, scene:
 			if sm and sm.shader.resource_path.ends_with("glass.gdshader"):
 				glass_mat = sm
 	var a: Dictionary = by_id["hall-window"]
+	# Each window's strip of the picture, north to south (persia/drafting.py window_strips), and
+	# the one nearest the table, which the panel offers first (pl-0z9.2).
+	var strips: Array = a["params"].get("windows", [])
+	var nearest := 0
+	var best := INF
+	for k in range(strips.size()):
+		var x := float(panel["x0"]) + (float(strips[k]["u0"]) + float(strips[k]["u1"])) / 2.0 * (float(panel["x1"]) - float(panel["x0"]))
+		var o3 := Vector3(plane["origin"][0], plane["origin"][1], plane["origin"][2])
+		var u3 := Vector3(plane["u"][0], plane["u"][1], plane["u"][2])
+		var dist := (o3 + u3 * x).distance_to(at)
+		if dist < best:
+			best = dist
+			nearest = k
 	_windows = {
+		"strips": strips,
+		"nearest": nearest,
 		"pane": pane,
 		"glass": glass_mat,
 		"frame": ImageTexture.create_from_image(Image.load_from_file(assets + a["path"])),
@@ -399,8 +433,9 @@ func _windows_from(layout: Dictionary, assets: String, by_id: Dictionary, scene:
 
 ## Draw the design into the hall's east windows: at the glass's origin and scale, kept inside
 ## the arches, the frame over it (as the core's render_glass), on the GPU; the pane's texture
-## colours the light through it in every surface's shader, so the light follows.
-func set_in_windows() -> void:
+## colours the light through it in every surface's shader, so the light follows. `window`: -1
+## all of them, or one by its place north to south (pl-0z9.2), the rest keeping their glass.
+func set_in_windows(window: int = -1) -> void:
 	if _windows.is_empty() or design["tiling"] in [GIRIH, DARB]:
 		return
 	var frame: ImageTexture = _windows["frame"]
@@ -420,6 +455,12 @@ func set_in_windows() -> void:
 	sm.shader = load("res://window_compose.gdshader")
 	sm.set_shader_parameter("mask", _windows["mask"])
 	sm.set_shader_parameter("frame", frame)
+	var strips: Array = _windows["strips"]
+	var now: Texture2D = _windows["glass"].get_shader_parameter("glass") if _windows["glass"] else null
+	if window >= 0 and window < strips.size() and now:
+		sm.set_shader_parameter("base", now)
+		sm.set_shader_parameter("u0", float(strips[window]["u0"]))
+		sm.set_shader_parameter("u1", float(strips[window]["u1"]))
 	compose.material = sm
 	_glass_vp.add_child(compose)
 	await RenderingServer.frame_post_draw
@@ -428,7 +469,20 @@ func set_in_windows() -> void:
 	pattern_vp.queue_free()
 	image.generate_mipmaps()
 	_window_glass(ImageTexture.create_from_image(image))
-	print("PL drafting: set %s at %.1f° (%s) in the windows" % [design["tiling"], design["angle"], design["palette"]])
+	var where: String = "all the east windows" if window < 0 else (WINDOW_NAMES[window] if window < WINDOW_NAMES.size() else "window %d" % (window + 1))
+	print("PL drafting: set %s at %.1f° (%s) in %s" % [design["tiling"], design["angle"], design["palette"], where])
+
+
+## Set windows as at the table, one after another: each "3:4.8.8:62:Shiraz" (the window from
+## the north, or "all"; the tiling, the angle, the palette). For repeatable views (--glass).
+func set_sentences(sentences: PackedStringArray) -> void:
+	for sentence in sentences:
+		var p := sentence.split(":")
+		if p.size() != 4:
+			push_warning("--glass %s: want window:tiling:angle:palette" % sentence)
+			continue
+		choose(p[1], float(p[2]), p[3])
+		await set_in_windows(-1 if p[0] == "all" else int(p[0]) - 1)
 
 
 ## The hall's east windows glazed with `tex`: the glass itself, and the pane every surface's

@@ -115,3 +115,35 @@ def test_window_mask_and_frame_match_the_glass():
     assert glass[..., 3][(m > 0) & (f == 0)].min() == 255
     assert glass[..., 3][(m == 0) & (f == 0)].max() == 0
     assert f.max() == 255  # the frame is there
+
+
+def test_each_east_window_has_its_own_strip_of_the_glass(layout):
+    """pl-0z9.2: the table sets one window at a time. The core says which strip of the panel's
+    picture is which window, north to south; each holds one arch's glass whole."""
+    from persian_light.persia.glass import window_mask_and_frame
+    from persian_light.persia.nasir_al_mulk import HALL_EAST
+    from persian_light.persia.windows import GLASS_HALL_PANEL
+
+    strips = drafting.window_strips(layout)
+    assert len(strips) == len(GLASS_HALL_PANEL.windows) - len(GLASS_HALL_PANEL.doors) == 6
+    across = sorted(strips, key=lambda s: s["u0"])
+    assert across[0]["u0"] == 0 and across[-1]["u1"] == 1
+    for a, b in zip(across, across[1:], strict=False):
+        assert a["u1"] == pytest.approx(b["u0"])  # side by side, the whole panel between them
+    mask, _ = window_mask_and_frame(GLASS_HALL_PANEL)
+    glass = np.asarray(mask)[..., 3] > 0  # (the orosi's woodwork runs on between them: the
+    # same frame goes back over every strip)
+    w = glass.shape[1]
+    plane = layout.room("hall").wall_plane(HALL_EAST)
+    norths = []
+    for s in strips:
+        i0, i1 = round(s["u0"] * w), round(s["u1"] * w)
+        cols = glass[:, i0:i1].any(axis=0)
+        assert (
+            cols.any() and not cols[0] and not cols[-1]
+        )  # an arch's glass inside, none at the edges
+        x = GLASS_HALL_PANEL.x0 + (s["u0"] + s["u1"]) / 2 * (
+            GLASS_HALL_PANEL.x1 - GLASS_HALL_PANEL.x0
+        )
+        norths.append(plane.to_world(x, 0.0)[2])
+    assert norths == sorted(norths, reverse=True)  # the first is the northernmost

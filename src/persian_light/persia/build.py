@@ -190,10 +190,12 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
                 "px_per_m": panel.px_per_m,
                 "reference_px_per_m": REFERENCE_PX_PER_M,
                 "star_radius_px": GlassDesign("", 0, "").star_radius_px,
+                "windows": drafting.window_strips(_layout()),
             },
             "note": "the hall's east windows without glass: draw a pattern centred at origin, "
             "its largest polygons star_radius_px × px_per_m / reference_px_per_m round, keep "
-            "it where the mask is opaque, and lay the frame over it",
+            "it where the mask is opaque, and lay the frame over it; windows: each one's strip "
+            "of the picture (u0 to u1, left to right), north to south, to set one at a time",
         }
     )
     drum = DOME.panel(px_per_m=DRUM_PX_PER_M)

@@ -16,7 +16,7 @@
 # The drafting table in the Glass Hall (drafting.gd): E near it opens it, to draw star patterns
 # and set them in the east windows; --drafting <tiling>[,angle[,palette]] opens it at the
 # start (--drafting_t <0-1> holds that moment of the drawing, --drafting_set sets it in the
-# windows).
+# windows; --glass <window>:<tiling>:<angle>:<palette>[,...] sets windows as at the table).
 #
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
 # long, --shot <png> saves a frame and quits, --mute starts with the sound off (M toggles it; shots
@@ -196,6 +196,8 @@ func _ready() -> void:
 			if args.has("drafting_set"):
 				drafting.set_in_windows()
 				drafting.show_panel(false)
+		if args.has("glass"):  # --glass 3:6.6.6:30:Kashan,4:4.8.8:70:Isfahan (pl-0z9.2)
+			drafting.set_sentences(String(args["glass"]).split(","))
 	else:
 		drafting.queue_free()
 		drafting = null

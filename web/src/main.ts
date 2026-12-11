@@ -957,9 +957,12 @@ async function setUpDrafting(): Promise<void> {
   const draftingAsset = assetById.get('drafting-data') as { path: string } | undefined;
   if (!tableAt || !draftingAsset) return;
   const data = await fetchJSON<DraftingData>(`${import.meta.env.BASE_URL}assets/${draftingAsset.path}`);
+  const setter = await windowSetter(data, tableAt.position);
   drafting = new DraftingTable({
     data,
-    setInWindows: await windowSetter(data),
+    setInWindows: setter?.set,
+    windows: setter?.names,
+    nearestWindow: setter?.nearest,
     light: glassLight,
     scene,
     position: tableAt.position,
@@ -967,15 +970,36 @@ async function setUpDrafting(): Promise<void> {
     pause: (on) => (walker.paused = on),
   });
   if (import.meta.env.DEV) Object.assign(window, { __drafting: drafting });
+  // ?glass=3:4.8.8:62:Shiraz sets the 3rd east window from the north (or "all") so, as if at
+  // the table, for repeatable views (pl-0z9.2); give it more than once for more windows.
+  for (const sentence of query.getAll('glass')) {
+    const [which, tiling, angle, palette] = sentence.split(':');
+    if (!setter || !(tiling in data.tilings || tiling === 'penrose') || !(palette in data.palettes)) {
+      console.error(`?glass=${sentence}: no such window, tiling or palette`);
+      continue;
+    }
+    setter.set({ tiling, angle: Number(angle), palette, construction: false }, which === 'all' ? null : Number(which) - 1);
+  }
 }
 
 /** Drawing a pattern from the table into the hall's east windows (pl-aul.3): drawn at the
  * glass's own origin and scale, kept inside the arches, the wooden frame laid over it, as
  * the core renders glass (persia/glass.py `window_mask_and_frame`). The pane's texture is
- * what colours the light through it, so the light follows. */
-async function windowSetter(data: DraftingData): Promise<((d: Design) => void) | undefined> {
+ * what colours the light through it, so the light follows. Into all of them, or one
+ * (pl-0z9.2): its strip of the picture (persia/drafting.py `window_strips`), the others
+ * keeping the glass they have. */
+interface WindowStrip {
+  u0: number;
+  u1: number;
+}
+const WINDOW_NAMES = ['the northernmost', 'the 2nd from the north', 'the 3rd from the north', 'the 3rd from the south', 'the 2nd from the south', 'the southernmost'];
+async function windowSetter(data: DraftingData, table: [number, number, number]): Promise<{ set: (d: Design, window: number | null) => void; names: string[]; nearest: number } | undefined> {
   const asset = assetById.get('hall-window') as
-    | { path: string; mask: string; params: { origin: [number, number]; px_per_m: number; reference_px_per_m: number; star_radius_px: number } }
+    | {
+        path: string;
+        mask: string;
+        params: { origin: [number, number]; px_per_m: number; reference_px_per_m: number; star_radius_px: number; windows?: WindowStrip[] };
+      }
     | undefined;
   const index = windows.findIndex((w) => w.opening.id === 'hall-east-glass');
   if (!asset || index < 0) return undefined;
@@ -993,27 +1017,58 @@ async function windowSetter(data: DraftingData): Promise<((d: Design) => void) |
     return undefined;
   }
   const { origin, px_per_m, reference_px_per_m, star_radius_px } = asset.params;
-  return (design) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = frame.naturalWidth;
-    canvas.height = frame.naturalHeight;
-    const ctx = canvas.getContext('2d')!;
+  const strips = asset.params.windows ?? [];
+  const { opening, plane } = windows[index];
+  // The window nearest the table, where it's set first: each strip's middle on the wall.
+  const panel = opening.panel!;
+  const at = (s: WindowStrip) => {
+    const x = panel.x0 + ((s.u0 + s.u1) / 2) * (panel.x1 - panel.x0);
+    return new THREE.Vector3(...plane.origin).addScaledVector(new THREE.Vector3(...plane.u), x);
+  };
+  const here = new THREE.Vector3(...table);
+  const nearest = strips.reduce((best, s, i) => (at(s).distanceTo(here) < at(strips[best]).distanceTo(here) ? i : best), 0);
+  const W = frame.naturalWidth;
+  const H = frame.naturalHeight;
+  // The east glass as it stands: what the picker chose, then what the table set in it.
+  const glass = document.createElement('canvas');
+  glass.width = W;
+  glass.height = H;
+  const set = (design: Design, window: number | null) => {
+    const g = glass.getContext('2d')!;
+    if (chosen[index] !== 'drafted') {
+      // The picker's design, as the starting glass for the windows not set here.
+      g.clearRect(0, 0, W, H);
+      g.drawImage(glassLight.panes[index].glass.value.image as CanvasImageSource, 0, 0, W, H);
+    }
+    const strip = window === null ? { u0: 0, u1: 1 } : strips[window];
+    const x0 = Math.floor(strip.u0 * W);
+    const x1 = Math.ceil(strip.u1 * W);
+    const pattern = document.createElement('canvas');
+    pattern.width = W;
+    pattern.height = H;
+    const ctx = pattern.getContext('2d')!;
+    ctx.beginPath();
+    ctx.rect(x0, 0, x1 - x0, H);
+    ctx.clip();
     drawPattern(ctx, data, design, (star_radius_px * px_per_m) / reference_px_per_m, 1, origin);
     ctx.globalCompositeOperation = 'destination-in';
     ctx.drawImage(mask, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(frame, 0, 0);
-    const tex = new THREE.CanvasTexture(canvas);
+    g.clearRect(x0, 0, x1 - x0, H);
+    g.drawImage(pattern, x0, 0, x1 - x0, H, x0, 0, x1 - x0, H);
+    const tex = new THREE.CanvasTexture(glass);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.getMaxAnisotropy();
-    const { opening, plane } = windows[index];
     const pane = glassLight.panes[index];
-    pane.glass.value.dispose();
+    if (chosen[index] === 'drafted') pane.glass.value.dispose();
     pane.set(tex, opening.panel, plane);
     updateSun(); // the bounce light depends on the glass colour
     chosen[index] = 'drafted';
-    if (index === picked) status.textContent = `Drawn at the table: ${design.tiling} tiling · contact angle ${design.angle}° · ${design.palette} · ${backendName}`;
+    const where = window === null ? 'all the east windows' : WINDOW_NAMES[window] ?? `window ${window + 1}`;
+    if (index === picked) status.textContent = `Drawn at the table, in ${where}: ${design.tiling} tiling · contact angle ${design.angle}° · ${design.palette} · ${backendName}`;
   };
+  return { set, names: strips.map((_, i) => WINDOW_NAMES[i] ?? `window ${i + 1}`), nearest };
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.

@@ -932,3 +932,25 @@ It needed these edits outside its own file, each a place where Persia was still 
 - **Lamps:** two in the cold hall, either side of the pool across the way in, hung from the dome; four in the hot hall, on the arches round the middle bay, clear of every oculus. Godot's shader now takes lamps in six rooms (`MAX_LAMP_ROOMS`). The web viewer lit lamps' rooms only above ground level; a lamp room now has its floor's height.
 - **Godot's beams in the hot hall:** `haze` 3 (from 1), since its stars are only 0.64 m across. The web's shafts are its own and unchanged; they stand out a little less against the paler walls.
 - **Godot's shadow casters:** the earth behind the baths' walls was 1 m deep, so through the new 0.6 m walls it stood in the next room and threw a hard-edged shadow from the lamps. Now a wall's earth stops short of any room behind it and round its corners, and the passages have none of their own. The bent passage got a lid against sun along its ceiling's edges, as the vestibule did (`tests/test_godot_hammam_light.py`).
+
+## One window at a time (pl-0z9.2)
+
+The drafting table set its pattern in all six east windows at once. Now its panel asks which one:
+all of them, or one of the six, counted from the north. It starts on the window nearest the
+table, the southernmost. The other five keep the glass they have, whether from the picker or
+from the table earlier. This is the first step in making the glass (`docs/making-the-glass.md`):
+a hall whose windows differ is one you have made.
+
+- The core says which strip of the east glass picture is which window
+  (`persia/drafting.py` `window_strips`, in the `hall-window` asset's `params.windows`). The
+  arches stand side by side, so each strip runs from halfway to the window before to halfway
+  to the next, and holds one arch's glass whole. The middle arch is the open door: it has no
+  glass and no strip.
+- Each renderer draws the pattern only inside the strip, over a copy of the glass as it
+  stands. The web uses a clip on the canvas; Godot passes the strip and the current glass to
+  `window_compose.gdshader`. Then it hands the whole picture to the pane, so the light
+  through every window follows.
+- For repeatable views: `?glass=3:6.6.6:30:Kashan` in the web viewer, and
+  `--glass 3:6.6.6:30:Kashan` in Godot (comma-separated there for more). Each gives the
+  window from the north (or `all`), the tiling, the angle and the palette.
+- What you set lasts until you leave. Keeping it between visits is pl-0z9.3.

@@ -903,8 +903,12 @@ export interface TableContext {
   position: [number, number, number]; // the table's, on the floor under the board's centre
   rotationY: number; // degrees
   pause: (paused: boolean) => void;
-  // Set a drawn pattern in the hall's windows (pl-aul.3): main.ts draws it into the glass.
-  setInWindows?: (design: Design) => void;
+  // Set a drawn pattern in the hall's windows (pl-aul.3): main.ts draws it into the glass, in
+  // all the east windows (null) or one of them (pl-0z9.2), by its place in `windows`.
+  setInWindows?: (design: Design, window: number | null) => void;
+  // The east windows, north to south, by name; and the one nearest the table, chosen first.
+  windows?: string[];
+  nearestWindow?: number;
 }
 
 export class DraftingTable {
@@ -974,11 +978,19 @@ export class DraftingTable {
     const watch = document.createElement('button');
     watch.textContent = 'Watch it drawn';
     const setIn = document.createElement('button');
-    setIn.textContent = 'Set it in the windows';
-    setIn.hidden = !ctx.setInWindows;
+    const names = ctx.windows ?? [];
+    const windowSel = select(
+      [['all', 'all the east windows'], ...names.map((n, i): [string, string] => [String(i), n])],
+      ctx.nearestWindow !== undefined ? String(ctx.nearestWindow) : 'all',
+    );
+    const setLabel = () => (windowSel.value === 'all' ? 'Set it in the windows' : 'Set it in the window');
+    setIn.textContent = setLabel();
+    windowSel.addEventListener('change', () => (setIn.textContent = setLabel()));
+    const windowLabel = label('Window', windowSel);
+    setIn.hidden = windowLabel.hidden = !ctx.setInWindows || names.length === 0;
     const close = document.createElement('button');
     close.textContent = 'Close (E)';
-    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Palette', paletteSel), label('Construction', constr), watch, setIn, close);
+    controls.append(label('Tiling', tilingSel), label('Contact angle', angle, angleOut), label('Palette', paletteSel), label('Construction', constr), watch, windowLabel, setIn, close);
     const caption = document.createElement('p');
     caption.className = 'caption';
     this.panel.append(this.view, controls, caption);
@@ -988,7 +1000,7 @@ export class DraftingTable {
       this.design = { tiling: tilingSel.value, angle: Number(angle.value), palette: paletteSel.value, construction: constr.checked };
       angle.disabled = girih; // girih's straps leave at its own 54°
       // Girih's patch covers the sheet, not the windows: its windows are the picker's.
-      setIn.disabled = girih;
+      setIn.disabled = windowSel.disabled = girih;
       setIn.title = girih ? 'Girih windows are among the designs in the glass picker' : '';
       angleOut.textContent = girih ? `${data.girih.strap_angle}°` : `${this.design.angle.toFixed(1)}°`;
       caption.textContent =
@@ -1003,9 +1015,9 @@ export class DraftingTable {
     });
     watch.addEventListener('click', () => this.watch());
     setIn.addEventListener('click', () => {
-      ctx.setInWindows?.({ ...this.design, construction: false });
-      setIn.textContent = 'Set in the windows ✓';
-      setTimeout(() => (setIn.textContent = 'Set it in the windows'), 1500);
+      ctx.setInWindows?.({ ...this.design, construction: false }, windowSel.value === 'all' ? null : Number(windowSel.value));
+      setIn.textContent = `${setLabel().replace('Set it', 'Set')} ✓`;
+      setTimeout(() => (setIn.textContent = setLabel()), 1500);
     });
     for (const el of [angle, paletteSel, constr]) el.addEventListener('input', update);
     close.addEventListener('click', () => this.show(false));
