@@ -22,6 +22,8 @@ export interface LampRoom {
   passages: DaylightZone[];
   lamps: LampJSON[];
   columns: Column[];
+  /** Its floor's height: the lamps light nothing below it (the baths are sunk 3 m). */
+  floor: number;
 }
 
 const FLAME = new THREE.Color().setRGB(1.0, 0.62, 0.3, THREE.LinearSRGBColorSpace);
@@ -44,10 +46,11 @@ export class Lamps {
   private readonly rooms;
 
   constructor(rooms: LampRoom[]) {
-    this.rooms = rooms.map(({ zone, passages, lamps, columns }) => ({
+    this.rooms = rooms.map(({ zone, passages, lamps, columns, floor }) => ({
       zones: [zone, ...passages],
       at: lamps.map((l) => new THREE.Vector3(...l.flame)),
       rows: columnRows(columns, 'x').rows,
+      floor,
     }));
     this.haze = this.makeHaze();
   }
@@ -58,9 +61,9 @@ export class Lamps {
     return Fn(() => {
       const sum = vec3(0).toVar();
       const P = intoRoom(positionWorld);
-      for (const { zones, at, rows } of this.rooms) {
+      for (const { zones, at, rows, floor } of this.rooms) {
         const inside = zones.map((z) => inZoneBox(P, z)).reduce((a, b) => a.or(b));
-        If(this.lit.greaterThan(0).and(inside).and(P.y.greaterThan(-0.1)), () => {
+        If(this.lit.greaterThan(0).and(inside).and(P.y.greaterThan(floor - 0.1)), () => {
           const flames = uniformArray(at, 'vec3');
           const total = float(0).toVar();
           Loop(at.length, ({ i }) => {

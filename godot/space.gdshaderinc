@@ -115,7 +115,7 @@ vec3 sky(vec3 N) {
 // about each room they hang in (x0, x1, z0, z1), and a lamp's own bowl, glowing.
 uniform vec3 lamplight = vec3(0.0);
 uniform float lamp_fill = 0.0;
-const int MAX_LAMP_ROOMS = 4;
+const int MAX_LAMP_ROOMS = 6; // the hall, the dome chamber, the vestibule and the baths' two halls
 uniform int lamp_rooms = 0;
 uniform vec4 lamp_zone[MAX_LAMP_ROOMS];
 uniform float lamp_bowl = 0.0;

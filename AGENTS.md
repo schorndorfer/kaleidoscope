@@ -71,6 +71,7 @@ src/persian_light/
     lamps.py            the hanging oil lamps (the Glass Hall, the dome chamber, the vestibule)
     dome_wall.py        the dome chamber's walls and outside, and the passages through the court's walls
     vestibule_wall.py   the vestibule's walls
+    hammam_wall.py      the baths' walls (the cold hall's and the hot hall's)
     dastgah.py          the dastgāh modes; tar, setar, santur and daf
     divan.py            the Book's text, with checks on it
     manuscript.py       the Book's pages

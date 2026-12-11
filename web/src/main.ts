@@ -291,7 +291,8 @@ for (const lamp of query.has('nolamps') ? [] : (layout.lamps ?? [])) {
   const columns = layout.columns.filter((c) => glassLight.zoneAt(c.center[0], c.center[1]) === at);
   const leadsHere = (r: (typeof layout.rooms)[number]) => r.walls.some((w) => w.openings.some((o) => o.kind === 'door' && o.to === lamp.room));
   const passages = zones.filter((_, i) => layout.rooms[i].ceiling === 'shell' && leadsHere(layout.rooms[i]));
-  if (!lampRooms.has(at)) lampRooms.set(at, { zone: zones[at], passages, lamps: [], columns });
+  const floor = layout.rooms.find((r) => r.id === lamp.room)?.level ?? 0;
+  if (!lampRooms.has(at)) lampRooms.set(at, { zone: zones[at], passages, lamps: [], columns, floor });
   lampRooms.get(at)!.lamps.push(lamp);
 }
 const lamps = lampRooms.size ? new Lamps([...lampRooms.values()]) : null;

@@ -194,23 +194,33 @@ LAP = 0.012  # m past each face: the exported walls stand 1 cm into their rooms 
 PASSAGE = {"stone": HALL_WALL["skirting"], "brick": HALL_WALL["brick"], "edge": FLORAL["crown"]}
 
 
-def passage_mesh(outline, depth: float, d: WallDesign = DESIGN) -> Mesh:
+def passage_mesh(
+    outline,
+    depth: float,
+    d: WallDesign = DESIGN,
+    colours: dict[str, str] = PASSAGE,
+    skirting: float | None = None,
+    edge: float | None = None,
+) -> Mesh:
     """The lining of the door through the wall's thickness: its sides and the underside of its
     arch. ``outline`` is the door's, from its foot up and over; in plan coordinates, x along the
     wall, y from 0 at the chamber's face to ``-depth`` at the court's, z up. Stone as high as the
-    skirting, then brick, with the arch's cobalt edge turning the corner at each face."""
+    skirting, then brick, with the arch's cobalt edge turning the corner at each face; another
+    room's walls give their own ``colours`` (for "stone", "brick" and "edge") and heights."""
+    skirting = d.skirting if skirting is None else skirting
+    e = d.edge if edge is None else edge
     points = [tuple(map(float, q)) for q in outline]
     (xl, _), (xr, _) = points[0], points[-1]
-    points = [points[0], (xl, d.skirting), *points[1:-1], (xr, d.skirting), points[-1]]
-    ys = (LAP, -d.edge, d.edge - depth, -depth - LAP)
+    points = [points[0], (xl, skirting), *points[1:-1], (xr, skirting), points[-1]]
+    ys = (LAP, -e, e - depth, -depth - LAP)
     verts, faces, colors, parts = [], [], [], []
     for (x0, z0), (x1, z1) in zip(points[:-1], points[1:], strict=True):
         for k, (y0, y1) in enumerate(zip(ys[:-1], ys[1:], strict=True)):
-            part = "edge" if k != 1 else "stone" if max(z0, z1) <= d.skirting + 1e-9 else "brick"
+            part = "edge" if k != 1 else "stone" if max(z0, z1) <= skirting + 1e-9 else "brick"
             n = len(verts)
             verts += [(x0, y0, z0), (x1, y0, z1), (x1, y1, z1), (x0, y1, z0)]
             faces += [(n, n + 1, n + 2), (n, n + 2, n + 3)]  # looking into the passage
-            colors += [rgba(PASSAGE[part])] * 4
+            colors += [rgba(colours[part])] * 4
             parts += [part] * 2
     return Mesh(
         np.array(verts), np.array(faces, dtype=np.int64), np.array(colors, dtype=np.uint8), parts

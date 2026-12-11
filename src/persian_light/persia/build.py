@@ -22,7 +22,7 @@ from persian_light.core.layout import COLUMN_RADIUS, Layout
 from persian_light.core.mesh import Mesh
 from persian_light.core.stairs import stair_mesh
 from persian_light.core.tilings import TILINGS
-from persian_light.persia import dastgah, dome_wall, drafting, lamps, vestibule_wall
+from persian_light.persia import dastgah, dome_wall, drafting, hammam_wall, lamps, vestibule_wall
 from persian_light.persia import first_playable as fp
 from persian_light.persia.birds import SPECIES as BIRDS
 from persian_light.persia.birds import bird_mesh, wing_mesh
@@ -72,6 +72,7 @@ from persian_light.persia.glass_hall import (
 )
 from persian_light.persia.haft_rangi import render_hall_wall
 from persian_light.persia.hammam import (
+    COLD_APART,
     COLD_DOME_ASSET,
     COLD_GLASS,
     COLUMN_COLORS,
@@ -80,8 +81,18 @@ from persian_light.persia.hammam import (
     OCULI_GLASS,
     STAIR_ASSET,
     VAULT_COLORS,
+    chain_to_arch,
     oculus,
     render_oculi,
+)
+from persian_light.persia.hammam import (
+    PASSAGE_ASSET as HAMMAM_PASSAGE_ASSET,
+)
+from persian_light.persia.hammam import (
+    WALL as HAMMAM_WALL,
+)
+from persian_light.persia.hammam import (
+    door as hammam_door,
 )
 from persian_light.persia.iwan import build_iwan, dims, iwan_tiles
 from persian_light.persia.manuscript import PageDesign, render_page
@@ -236,6 +247,13 @@ def _hammam_meshes() -> dict[str, Any]:
         ),
         STAIR_ASSET: stair_mesh(layout.room("stair")),
         COLD_DOME_ASSET: build_dome(layout.room("sarbineh").dome),
+        HAMMAM_PASSAGE_ASSET: dome_wall.passage_mesh(
+            hammam_door(0.0),
+            HAMMAM_WALL,
+            colours=hammam_wall.PASSAGE,
+            skirting=hammam_wall.HOT.dado,
+            edge=hammam_wall.HOT.edge,
+        ),
     }
 
 
@@ -248,6 +266,8 @@ def _build_hammam(out_dir: Path) -> list[dict[str, Any]]:
         "place at the origin",
         COLD_DOME_ASSET: "the cold hall's pendentives, drum and dome, open at the crown, in world "
         "position from its floor: place at its level",
+        HAMMAM_PASSAGE_ASSET: "the lining of each door through the walls between the baths' rooms, "
+        "as dome-passage: placed at each passage's east face, turned to run west",
     }
     out = []
     for asset, mesh in _hammam_meshes().items():
@@ -638,6 +658,10 @@ def _lamps() -> dict[str, Mesh]:
         lamps.ASSET: lamps.lamp_mesh(HALL_BAYS.crown() - lamps.FLAME_HEIGHT),
         lamps.DOME_ASSET: lamps.lamp_mesh(lamps.dome_chain(DOME)),
         lamps.VESTIBULE_ASSET: lamps.lamp_mesh(VESTIBULE_HEIGHT - lamps.VESTIBULE_FLAME),
+        lamps.HAMMAM_COLD_ASSET: lamps.lamp_mesh(
+            lamps.dome_chain(_layout().room("sarbineh").dome, COLD_APART)
+        ),
+        lamps.HAMMAM_HOT_ASSET: lamps.lamp_mesh(chain_to_arch(_layout().room("hammam").bays)),
     }
 
 
@@ -754,6 +778,11 @@ def _wall_textures(out_dir: Path) -> dict[str, tuple[Image.Image, tuple[float, f
         HALL_WALL_ASSET: (hall, HALL_WALL_PERIOD),
         dome_wall.ASSET: (dome_wall.render_wall(), DOME_WALL_PERIOD),
         vestibule_wall.ASSET: (vestibule_wall.render_wall(), VESTIBULE_WALL_PERIOD),
+        hammam_wall.COLD_ASSET: (
+            hammam_wall.render_wall(hammam_wall.COLD),
+            _period(hammam_wall.COLD),
+        ),
+        hammam_wall.HOT_ASSET: (hammam_wall.render_wall(hammam_wall.HOT), _period(hammam_wall.HOT)),
     }
 
 
@@ -786,6 +815,35 @@ def _dome_passage() -> Mesh:
 
 def _dome_base() -> Mesh:
     return dome_wall.base_mesh(DOME, COURT_WALL, _layout().room("court").height - 0.5)
+
+
+def _period(d: hammam_wall.BathWall) -> tuple[float, float]:
+    return (2 * d.half, d.height)
+
+
+def _build_hammam_walls(out_dir: Path) -> list[dict[str, Any]]:
+    """The baths' walls (persia/hammam_wall.py), and the masks of their niches."""
+    (out_dir / "hammam").mkdir(parents=True, exist_ok=True)
+    out = []
+    for asset, d, hall in (
+        (hammam_wall.COLD_ASSET, hammam_wall.COLD, "cold hall"),
+        (hammam_wall.HOT_ASSET, hammam_wall.HOT, "hot hall"),
+    ):
+        rel, mask_rel = f"hammam/{asset}.png", f"hammam/{asset}-recess.png"
+        hammam_wall.render_wall(d).save(out_dir / rel, optimize=True)
+        hammam_wall.render_mask(d).save(out_dir / mask_rel, optimize=True)
+        out.append(
+            {
+                "id": asset,
+                "kind": "wall-texture",
+                "path": rel,
+                "params": {"period": list(_period(d))},
+                "recess": {"albedo": rel, "mask": mask_rel, "depth": d.depth},
+                "note": f"a whole wall of the baths' {hall}, corner to corner; recess: "
+                "the niches set back recess.depth m, as the vestibule's",
+            }
+        )
+    return out
 
 
 def _build_vestibule_wall(out_dir: Path) -> list[dict[str, Any]]:
@@ -919,6 +977,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_dome(out_dir)
         + _build_dome_wall(out_dir)
         + _build_vestibule_wall(out_dir)
+        + _build_hammam_walls(out_dir)
         + _build_iwan(out_dir)
         + _build_hammam(out_dir)
         + _build_columns(out_dir)

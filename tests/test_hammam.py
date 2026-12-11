@@ -6,7 +6,7 @@ from shapely.geometry import Point, Polygon
 
 from persian_light.core.space_gltf import space_scene
 from persian_light.core.stairs import stair_mesh
-from persian_light.persia.hammam import LEVEL, STAIR, oculus, render_oculi
+from persian_light.persia.hammam import LEVEL, STAIR, WALL, oculus, render_oculi
 from persian_light.persia.nasir_al_mulk import nasir_al_mulk
 from persian_light.persia.vaults import build_vaults
 
@@ -135,10 +135,10 @@ def test_the_way_in_bends_through_a_cold_hall(complex_):
     doors = {
         r.id: {o.to for os in r.openings.values() for o in os} for r in (stair, cold, passage, hot)
     }
-    assert doors["stair"] == {"sarbineh", "vestibule"}
-    assert doors["sarbineh"] == {"stair", "dalan"}
-    assert doors["dalan"] == {"sarbineh", "hammam"}
-    assert doors["hammam"] == {"dalan"}
+    assert doors["stair"] == {"stair-sarbineh", "vestibule"}
+    assert doors["sarbineh"] == {"stair-sarbineh", "sarbineh-dalan"}
+    assert doors["dalan"] == {"sarbineh-dalan", "dalan-hammam"}
+    assert doors["hammam"] == {"dalan-hammam"}
 
     # The passage is entered and left at opposite ends, on opposite walls: two turns.
     def centre(room, wall):
@@ -161,3 +161,38 @@ def test_the_cold_hall_is_domed_with_an_eye_and_a_pool(complex_):
     r = max(math.hypot(x - cold.dome.center[0], z - cold.dome.center[1]) for x, z in ring)
     assert r == pytest.approx(cold.dome.oculus, abs=1e-6)  # the glass fills the eye
     assert any(cold.polygon.covers(p.footprint) for p in complex_.pools)
+
+
+def test_the_doors_between_its_rooms_go_through_thick_walls(complex_):
+    """pl-se8: each door is a passage through a wall WALL thick, lined (no sheet cut-outs)."""
+    rooms = [complex_.room(r) for r in ("stair", "sarbineh", "dalan", "hammam")]
+    for a, b in zip(rooms, rooms[1:], strict=False):
+        gap = b.polygon.bounds[0] - a.polygon.bounds[2]
+        assert gap == pytest.approx(WALL)
+        way = complex_.room(f"{a.id}-{b.id}")
+        assert way.shell and way.level == LEVEL
+        x0, _, x1, _ = way.polygon.bounds
+        assert (x0, x1) == pytest.approx((a.polygon.bounds[2], b.polygon.bounds[0]))
+        leads = {o.to for os in way.openings.values() for o in os}
+        assert leads == {a.id, b.id}
+    assert sum(o.asset == "hammam-passage" for o in complex_.objects) == 3
+
+
+def test_lamps_hang_in_both_halls_clear_of_the_skylights(complex_):
+    """pl-g4d: lit at night like the rooms above; none under an oculus, whose light they'd block."""
+    cold, hot = complex_.room("sarbineh"), complex_.room("hammam")
+    by_room = {r.id: [lamp for lamp in complex_.lamps if lamp.room == r.id] for r in (cold, hot)}
+    assert len(by_room["sarbineh"]) == 2 and len(by_room["hammam"]) == 4
+    for room_id, hung in by_room.items():
+        room = complex_.room(room_id)
+        for lamp in hung:
+            x, y, z = lamp.flame
+            assert room.polygon.contains(Point(x, z))
+            assert LEVEL + 2.4 < y < LEVEL + 3.2
+            for ring in room.skylight.oculi:
+                assert not Polygon(ring).buffer(0.3).contains(Point(x, z))
+
+
+def test_the_halls_walls_are_patterned(complex_):
+    assert complex_.room("sarbineh").wall_texture == "hammam-cold-wall"
+    assert complex_.room("hammam").wall_texture == "hammam-hot-wall"

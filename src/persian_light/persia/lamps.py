@@ -23,6 +23,8 @@ ASSET = "hanging-lamp"
 # The same lamp on other lengths of chain (renderers know them by how their names start).
 DOME_ASSET = "hanging-lamp-dome"
 VESTIBULE_ASSET = "hanging-lamp-vestibule"
+HAMMAM_COLD_ASSET = "hanging-lamp-sarbineh"  # the baths' cold hall, from its dome
+HAMMAM_HOT_ASSET = "hanging-lamp-hammam"  # the hot hall, from its arches
 APART = 2.2  # the dome chamber's pair: each this far from the middle, m
 FLAME_HEIGHT = 2.75  # m above the floor
 VESTIBULE_FLAME = 3.0  # higher, clear of the first view: out through the door to the court
@@ -56,9 +58,9 @@ def dome_lamps(dome: Dome, room: str) -> tuple[Lamp, ...]:
     return tuple(Lamp((cx + s * APART, FLAME_HEIGHT, cz), room) for s in (-1, 1))
 
 
-def dome_chain(dome: Dome) -> float:
-    """From a flame of ``dome_lamps`` up to the dome above it."""
-    t = math.acos(APART / dome.half) / (math.pi / 2)
+def dome_chain(dome: Dome, apart: float = APART) -> float:
+    """From a flame of ``dome_lamps`` (or one ``apart`` from the middle) up to the dome above."""
+    t = math.acos(apart / dome.half) / (math.pi / 2)
     return float(dome.dome_point(0.0, t)[1]) - FLAME_HEIGHT
 
 

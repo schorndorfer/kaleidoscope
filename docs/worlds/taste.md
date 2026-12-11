@@ -32,6 +32,7 @@
 - 10 Dec 2026: The dome chamber, walking it in Godot with its new walls and beams: "generally I'm really happy with how this is turing out". To improve: a white seam where the floor meets the wall, and a door that "feels a bit like a 2-dimensional cutout". With both fixed, and lamps at night: "I like the after pictures".
 - 10 Dec 2026: The vestibule: brick walls with a patterned panel and two pale niches, a door through a thick wall, and one lamp at night: "I'm very happy!" Wondering next whether the lamps could be dimmed and brightened, "perhaps under the player's control, perhaps sort of randomly by day".
 - 10 Dec 2026: Lamp levels (each night its own, and the player's keys). Shown that eyes which adjust to the lamps hid most of the change, chose "B": the eyes don't make up for the level, so a turn of the keys plainly shows.
+- 10 Dec 2026: The baths: tiled panels, niches and a stone dado, doors through thick walls, stronger beams in Godot's hot hall, and lamps at night: approved from the before and after pictures ("yes").
 
 ## Rejected
 —

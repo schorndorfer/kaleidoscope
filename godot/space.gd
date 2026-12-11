@@ -285,14 +285,21 @@ static func _thicken_roofs(scene: Node3D, layout: Dictionary) -> void:
 		m.get_parent().add_child(twin)
 static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
 	var above := {}  # rooms at ground level, on the plan: no earth there
+	var floors := {}  # every room's, for the earth behind a wall to stop short of the next room
 	for room in layout["rooms"]:
+		var f := PackedVector2Array(room["floor"].map(func(q: Array) -> Vector2: return Vector2(q[0], q[1])))
+		floors[room["id"]] = f
 		if float(room.get("level", 0.0)) >= 0.0:
-			above[room["id"]] = PackedVector2Array(room["floor"].map(func(q: Array) -> Vector2: return Vector2(q[0], q[1])))
+			above[room["id"]] = f
 	for room in layout["rooms"]:
 		if room["ceiling"] in ["dome", "flat"] and float(room.get("level", 0.0)) >= 0.0:
 			_thicken_walls(scene, room)
-		if float(room.get("level", 0.0)) >= 0.0:
+		# A shell room below ground is a door through a wall (the baths' passages): the rooms
+		# either side have the earth.
+		if float(room.get("level", 0.0)) >= 0.0 or room["ceiling"] == "shell":
 			continue
+		if room["ceiling"] == "flat":
+			_add_lid(scene, room)  # the bent passage: sun crept along its ceiling's edges, as the vestibule's
 		for wall in room["walls"]:
 			# The stair's top wall is the vestibule's too: its earth would stand in that room.
 			if wall["openings"].any(func(o: Dictionary) -> bool: return above.has(o.get("to"))):
@@ -310,19 +317,35 @@ static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
 			var pl: Dictionary = wall["plane"]
 			var u := _v3(pl["u"]); var v := _v3(pl["v"]); var n := _v3(pl["normal"])
 			var length := float(wall["length"])
-			# Past each end, round the corner, unless a room at ground level is there.
+			# As deep as the earth goes before the next room (the baths' walls are 0.6 m, pl-se8).
+			var in_another := func(at: Vector3) -> bool:
+				var p2 := Vector2(at.x, at.z)
+				return floors.keys().any(func(k: String) -> bool: return k != room["id"] and Geometry2D.is_point_in_polygon(p2, floors[k]))
+			var deep := WALL_BAND
+			for along in [-0.45, 0.0, 0.45]:
+				for d in range(1, 21):
+					if in_another.call(_v3(pl["origin"]) + u * along * length - n * (WALL_BAND * d / 20.0)):
+						deep = minf(deep, WALL_BAND * (d - 1) / 20.0)
+						break
+			if deep <= 0.0:
+				continue
+			# Past each end, round the corner, as far as the earth goes before another room.
 			var ends := [-length / 2.0, length / 2.0]
 			for side: int in [-1, 1]:
-				var past: Vector3 = _v3(pl["origin"]) + u * side * (length + WALL_BAND) / 2.0 - n * WALL_BAND / 2.0
-				if not above.values().any(func(f: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(Vector2(past.x, past.z), f)):
-					ends[(side + 1) / 2] += side * WALL_BAND
+				var reach := 0.0
+				for d in range(1, 21):
+					var past: Vector3 = _v3(pl["origin"]) + u * side * (length / 2.0 + WALL_BAND * d / 20.0)
+					if in_another.call(past - n * 0.02) or in_another.call(past - n * deep):
+						break
+					reach = WALL_BAND * d / 20.0
+				ends[(side + 1) / 2] += side * reach
 			var box := BoxMesh.new()
-			box.size = Vector3(ends[1] - ends[0], top + WALL_BAND - bottom, WALL_BAND)
+			box.size = Vector3(ends[1] - ends[0], top + WALL_BAND - bottom, deep)
 			var band := MeshInstance3D.new()
 			band.mesh = box
 			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			band.transform = Transform3D(Basis(u, v, n), _v3(pl["origin"])  # the outline is centred on it
-				+ u * ((ends[0] + ends[1]) / 2.0) + v * ((bottom + top + WALL_BAND) / 2.0) - n * (WALL_BAND / 2.0))
+				+ u * ((ends[0] + ends[1]) / 2.0) + v * ((bottom + top + WALL_BAND) / 2.0) - n * (deep / 2.0))
 			scene.add_child(band)
 
 

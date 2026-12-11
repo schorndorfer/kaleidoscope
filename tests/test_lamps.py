@@ -86,7 +86,7 @@ def godot(built_manifest):
 
 def test_godot_lights_them_after_dark(godot):
     noon, night, *_ = godot["lamps"]
-    assert len(noon) == len(night) == 10
+    assert len(noon) == len(night) == 16  # the hall's 7, the dome's 2, 1, and the baths' 6
     assert not any(lamp["on"] for lamp in noon)
     assert all(lamp["on"] and lamp["energy"] > 0 for lamp in night)
     hall = [lamp["at"][2] for lamp in night if abs(lamp["at"][0]) < 1]
@@ -104,7 +104,12 @@ def test_godot_burns_them_at_the_nights_level_and_the_player_turns_them(godot):
 
 
 def test_godot_bounces_their_light_about_each_room_that_has_them(godot):
-    (vestibule, dome, hall) = sorted(godot["lampzones"], key=lambda z: (z[0] < 10, z[2]))
+    zones = godot["lampzones"]
+    baths = [z for z in zones if z[0] > 25]  # the cold and hot halls, east of the vestibule
+    assert len(baths) == 2
+    (vestibule, dome, hall) = sorted(
+        (z for z in zones if z not in baths), key=lambda z: (z[0] < 10, z[2])
+    )
     cx, cz = DOME.center
     h = DOME.half
     assert dome == pytest.approx([cx - h, cx + h, -cz - h, -cz + h])
