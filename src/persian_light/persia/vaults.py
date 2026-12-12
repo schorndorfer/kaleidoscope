@@ -25,7 +25,7 @@ import math
 import numpy as np
 from shapely.geometry import LineString, Polygon
 
-from persian_light.core.bays import BayGrid, arch_rise
+from persian_light.core.bays import VAULT_SEGMENTS, BayGrid, arch_rise
 from persian_light.core.mesh import Mesh, rgba
 from persian_light.persia.tiles import TileDesign
 
@@ -79,7 +79,7 @@ def oculus_radii(oculus: tuple[tuple[float, float], ...], spokes: int) -> np.nda
 
 def build_vaults(
     grid: BayGrid,
-    n: int = 24,
+    n: int = VAULT_SEGMENTS,
     oculus: tuple[tuple[float, float], ...] | None = None,
     colors: dict[str, str] | None = None,
     spokes: int = 128,

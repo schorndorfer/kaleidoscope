@@ -47,6 +47,7 @@ nothing is imported or copied into this folder.
 | `space.gdshader`, `space_two_sided.gdshader`, `space.gdshaderinc` | Godot's shadow maps stop the sun; the shader tints it by the stained glass it passes (windows, skylights, the dome's drum) and adds the baked indirect light, blending up to three moments and the sky on the GPU. The body is in the include; the two-sided variant draws double-sided glTF materials (the dome's shell, seen from the court) and lights a back face as outside |
 | `space_swaying.gdshader`, `space_two_sided_swaying.gdshader` | The same for the trees and flowers, which the wind moves. Kept apart because Godot redraws a lamp's shadows every frame if anything near it might move |
 | `glass.gdshader` | Stained glass lit by what's behind it: the screen behind each pixel seen through the glass's colour, as the path tracer treats it |
+| `orosi_glass.gdshader` | East hall glass adds diffuse daylight and shadowed backlighting to the view of the court |
 | `glass_light.gdshaderinc`, `light_shafts.gdshader` | The glass tint, shared by the surfaces and the air: each roofed room's air is a thin fog that Godot lights with the sun and its shadows, coloured by the glass it came through |
 | `walker.gd` | First-person walking on the layout's walkable area, at its floor's height (levels, the stair), as the web viewer's walker |
 | `aerial.gd` | The bird's-eye view (V): orbiting above the complex, the roofs cut away (sunlit, or with their shadows kept: L) |

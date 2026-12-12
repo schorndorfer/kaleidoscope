@@ -238,3 +238,36 @@ def test_a_mesh_placed_twice_names_each_roof():
     expected = [{"node": "shell#2", "cutaway": False}, {"node": "shell#2/vault", "cutaway": False}]
     assert layout.to_json()["roofs"] == expected
     assert to_engine(layout).to_json()["roofs"] == expected
+
+
+def test_orosi_returns_meet_each_glass_outline_and_keep_passage_clear(hall):
+    from persian_light.persia.glass_hall import REVEAL_DEPTH, hall_masonry
+
+    wall = hall_masonry()
+    faces = wall.vertices[wall.faces]
+    normals = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
+    assert np.all(np.linalg.norm(normals, axis=1) > 1e-9)
+    assert np.all(normals[:, 0] <= 0)
+    assert np.allclose(np.ptp(wall.vertices[:, 0]), REVEAL_DEPTH)
+    back = wall.vertices[wall.vertices[:, 0] == 6.5]
+    edges = set(zip(-back[:, 1], back[:, 2], strict=True))
+    for w in GLASS_HALL_PANEL.windows:
+        outline = w.outline().round(6)
+        outline[[0, -1], 1] = 0
+        assert all(tuple(point) in edges for point in outline)
+    area = hall.walkable(margin=0.05)
+    assert area.contains(Point(6.25, 0))
+    for z in range(-14, 15, 4):
+        assert not area.contains(Point(6.25, z))
+
+
+def test_wall_covers_every_vault_edge_vertex(hall):
+    from persian_light.persia.vaults import build_vaults
+
+    room = hall.room("hall")
+    roof = build_vaults(room.bays)
+    wall = Polygon(room.wall_outline(1))
+    # Plan y is north and plan z is height. The east wall runs along north.
+    for x, y, height in roof.vertices:
+        if np.isclose(x, 6.5):
+            assert wall.buffer(1e-6).covers(Point(y, height))

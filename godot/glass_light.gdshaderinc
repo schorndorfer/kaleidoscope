@@ -12,6 +12,7 @@ uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0); // unit, toward the sun, world space
 
 const int MAX_PANES = 4;
 uniform int pane_count = 0;
+uniform int orosi_pane = -1;
 uniform vec3 pane_origin[MAX_PANES];
 uniform vec3 pane_u[MAX_PANES];
 uniform vec3 pane_v[MAX_PANES];
@@ -27,7 +28,19 @@ uniform vec4 drum = vec4(0.0); // centre x, centre z, radius, foot y
 uniform float drum_top = 0.0;
 uniform sampler2D drum_glass : source_color, filter_linear_mipmap, repeat_enable;
 
-vec4 glass_at(int i, vec2 uv) {
+vec4 glass_at(int i, vec2 uv, vec2 footprint) {
+#ifndef GLASS_LOD
+	// Match the half-degree solar disc in blender/reference_render.py.
+	// Keep the screen pixel footprint when it already covers more glass.
+	if (i == orosi_pane) {
+		vec2 span = max(footprint, max(abs(dFdx(uv)), abs(dFdy(uv))));
+		vec2 dx = vec2(span.x, 0.0), dy = vec2(0.0, span.y);
+		if (i == 0) return textureGrad(pane_glass_0, uv, dx, dy);
+		if (i == 1) return textureGrad(pane_glass_1, uv, dx, dy);
+		if (i == 2) return textureGrad(pane_glass_2, uv, dx, dy);
+		return textureGrad(pane_glass_3, uv, dx, dy);
+	}
+#endif
 	if (i == 0) return GLASS_TEX(pane_glass_0, uv);
 	if (i == 1) return GLASS_TEX(pane_glass_1, uv);
 	if (i == 2) return GLASS_TEX(pane_glass_2, uv);
@@ -49,7 +62,8 @@ vec3 glass_tint(vec3 P) {
 		vec4 r = pane_rect[i];
 		vec2 uv = vec2((dot(q, pane_u[i]) - r.x) / (r.y - r.x), (dot(q, pane_v[i]) - r.z) / (r.w - r.z));
 		if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) continue;
-		tint *= tint_of(glass_at(i, vec2(uv.x, 1.0 - uv.y)));
+		vec2 footprint = (t * radians(0.53)) / vec2(r.y - r.x, r.w - r.z);
+		tint *= tint_of(glass_at(i, vec2(uv.x, 1.0 - uv.y), footprint));
 	}
 	if (has_drum) {
 		// Toward the sun, where the ray leaves the drum's cylinder (its far crossing). The room

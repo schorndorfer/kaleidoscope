@@ -39,7 +39,7 @@ from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from persian_light.core.bays import BayGrid, arch_rise
+from persian_light.core.bays import VAULT_SEGMENTS, BayGrid, arch_rise
 from persian_light.core.dome import Dome
 from persian_light.core.panels import GlassPanel
 
@@ -241,13 +241,17 @@ class Room:
         (ax, az), (bx, bz) = self.walls()[index]
         return math.hypot(bx - ax, bz - az)
 
-    def wall_outline(self, index: int, samples: int = 16) -> tuple[tuple[float, float], ...]:
+    def wall_outline(
+        self, index: int, samples: int | None = None
+    ) -> tuple[tuple[float, float], ...]:
         """The wall's shape in its own coordinates, counter-clockwise from bottom left.
 
         Without bays it's a rectangle up to ``height``. With bays, the top follows the
         pointed arch of each bay along the wall, up to where the vaults meet it (and
         ``VAULT_LAP`` beyond).
         """
+        if samples is None:
+            samples = VAULT_SEGMENTS if self.bays else 16
         half = self.wall_length(index) / 2
         if self.stair is not None:
             return self._stair_wall_outline(index, half)

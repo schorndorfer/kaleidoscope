@@ -30,6 +30,7 @@ import numpy as np
 import shapely
 import trimesh
 from PIL import Image
+from shapely.affinity import scale
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.ops import unary_union
 
@@ -66,6 +67,7 @@ GLASS_OFFSET = 0.02  # m in front of the wall, as in the viewer
 # other at no distance: every shadow ray blocked, the wall black (Cycles drew the Glass
 # Hall's window wall black). Far below anything visible; far above a ray's offset.
 WALL_INSET = 0.01  # m
+VAULT_WALL_INSET = 0.001  # m
 CARPET_LIFT = 0.012  # m above the floor
 
 
@@ -310,10 +312,24 @@ def _add_room(
     for i in range(0 if room.shell else len(room.walls())):  # a shell's walls are its mesh
         plane = room.wall_plane(i)
         shape = Polygon(room.wall_outline(i))
-        holes = [Polygon(ring) for o in room.openings.get(i, ()) for ring in o.outlines]
+        holes = []
+        for opening in room.openings.get(i, ()):
+            hole = opening.polygon
+            if opening.kind == "niche":
+                # Let the plaster lap the rim by a few millimetres. Separate
+                # draw calls can round a shared pixel in opposite directions.
+                left, bottom, right, _ = hole.bounds
+                hole = scale(hole, 0.999, 0.999, origin=((left + right) / 2, bottom))
+            holes.append(hole)
         if holes:
             shape = shape.difference(unary_union(holes))
-        wall = _on_plane(shape, plane, WALL_INSET)
+        # At the steep springing, a centimetre inward can lift the vault
+        # above the wall lap. Keep a millimetre of separation for paired walls.
+        inset = VAULT_WALL_INSET if room.bays else WALL_INSET
+        # A niche has no opposing wall. Its rim lies on the actual wall plane.
+        if any(o.kind == "niche" for o in room.openings.get(i, ())):
+            inset = 0.0
+        wall = _on_plane(shape, plane, inset)
         coords = _triangles(shape)[0]
         look = (wall_textures or {}).get(room.wall_texture or "")
         if look and i not in room.plain_walls:

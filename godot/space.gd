@@ -84,6 +84,9 @@ static func point_sun(sun: DirectionalLight3D, toward_sun: Vector3) -> void:
 	var elev := rad_to_deg(asin(clampf(toward_sun.y, -1.0, 1.0)))
 	sun.light_energy = 5.0 / PI * smoothstep(0.0, 8.0, elev)
 	sun.visible = elev > 0.0
+	for g in glass_materials:
+		if g.shader == preload("res://orosi_glass.gdshader"):
+			g.set_shader_parameter("daylight", smoothstep(0.0, 20.0, elev))
 
 
 static func load_space(path: String) -> Node3D:
@@ -102,7 +105,10 @@ static func load_space(path: String) -> Node3D:
 				# Stained glass, lit by what's behind it (glass.gdshader); it casts no shadow
 				# (the sun through it is coloured by space.gdshader instead).
 				var g := ShaderMaterial.new()
-				g.shader = load("res://glass.gdshader")
+				if String(m.name).begins_with("hall-east-glass"):
+					g.shader = preload("res://orosi_glass.gdshader")
+				else:
+					g.shader = load("res://glass.gdshader")
 				g.set_shader_parameter("glass", mat.albedo_texture)
 				glass_materials.append(g)
 				m.set_surface_override_material(s, g)
@@ -136,10 +142,13 @@ static func light_through_glass(
 		if a.has("recess"):
 			recesses[a["id"]] = a["recess"].merged({"period": a["params"]["period"]})
 	var panes := []
+	var orosi_pane := -1
 	for room in layout["rooms"]:
 		for wall in room["walls"]:
 			for o in wall["openings"]:
 				if o["kind"] == "window" and o.has("glass") and o.has("panel"):
+					if o["id"] == "hall-east-glass":
+						orosi_pane = panes.size()
 					panes.append({"plane": wall["plane"], "panel": o["panel"], "glass": o["glass"][0]})
 		if room.has("skylight"):
 			var sk: Dictionary = room["skylight"]
@@ -148,6 +157,7 @@ static func light_through_glass(
 	# Double-sided glTF materials (the importer turns culling off for them) keep both sides.
 	var two_sided := load("res://space_two_sided.gdshader") as Shader
 	var params := {"sun_dir": toward_sun, "pane_count": mini(panes.size(), 4)}
+	params["orosi_pane"] = orosi_pane
 	params["sky_radiance"] = sky_radiance(toward_sun)
 	var origins := []; var us := []; var vs := []; var ns := []; var rects := []
 	for i in range(mini(panes.size(), 4)):
@@ -292,7 +302,7 @@ static func _add_wall_bands(scene: Node3D, layout: Dictionary) -> void:
 		if float(room.get("level", 0.0)) >= 0.0:
 			above[room["id"]] = f
 	for room in layout["rooms"]:
-		if room["ceiling"] in ["dome", "flat"] and float(room.get("level", 0.0)) >= 0.0:
+		if room["ceiling"] in ["dome", "flat", "vaults"] and float(room.get("level", 0.0)) >= 0.0:
 			_thicken_walls(scene, room)
 		# A shell room below ground is a door through a wall (the baths' passages): the rooms
 		# either side have the earth.
@@ -363,6 +373,10 @@ static func _thicken_walls(scene: Node3D, room: Dictionary) -> void:
 	var foot := -0.3  # below the floor, for the line along the wall's foot
 	var top := float(room["dome"]["drum"]["y0"]) if room.has("dome") else float(room["height"]) + 0.3
 	for wall in room["walls"]:
+		# Back only solid ends of vaulted rooms. The long walls contain
+		# recessed glass and niches that must remain open to light.
+		if room["ceiling"] == "vaults" and not wall["openings"].is_empty():
+			continue
 		var half := float(wall["length"]) / 2.0
 		var parts := [Rect2(-half, foot, 2.0 * half, top - foot)]
 		for o in wall["openings"]:
@@ -373,6 +387,7 @@ static func _thicken_walls(scene: Node3D, room: Dictionary) -> void:
 			parts = [
 				Rect2(-half, foot, door.position.x + half, top - foot),
 				Rect2(door.end.x, foot, half - door.end.x, top - foot),
+				Rect2(door.position.x, foot, door.size.x, door.position.y - foot),
 				Rect2(door.position.x, door.end.y, door.size.x, top - door.end.y),
 			]
 		var pl: Dictionary = wall["plane"]

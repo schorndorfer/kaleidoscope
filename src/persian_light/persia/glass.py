@@ -7,6 +7,7 @@ to colour the sunlight that passes through it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
@@ -61,7 +62,88 @@ def _closed_line(draw: ImageDraw.ImageDraw, pts: np.ndarray, width: float, fill)
     draw.line(seq, fill=fill, width=max(1, round(width)), joint="curve")
 
 
-def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2) -> Image.Image:
+# Metres, shared by the original glazing and the drafting table's wood overlay.
+STILE = 0.10
+FOOT = 0.52
+RAIL_DROP = 0.60
+
+
+@lru_cache(maxsize=4)
+def _sash_chain(width: int, height: int, *, gold_centre: bool) -> Image.Image:
+    """Two complete flowers interlock with half flowers along the edges of a leaf."""
+    blue, gold, red, green = "#1354dc", "#ffbe36", "#ee113a", "#00b978"
+    image = Image.new("RGBA", (width, height), red)
+    draw = ImageDraw.Draw(image)
+    lead = max(1, round(width * 0.021))
+
+    def pane(points: list[tuple[float, float]], colour: str) -> None:
+        draw.polygon(points, fill=colour)
+        draw.line([*points, points[0]], fill=WOOD, width=lead, joint="curve")
+
+    def flower(x: float, y: float, core: str, collar: str) -> None:
+        def point(step: int, radius: float) -> tuple[float, float]:
+            angle = np.pi * step / 10
+            return x + width * radius * np.cos(angle), y + height / 4 * radius * np.sin(angle)
+
+        for i in range(0, 20, 2):
+            a, tip, b = point(i, 0.19), point(i + 1, 0.28), point(i + 2, 0.19)
+            u, v = point(i, 0.39), point(i + 2, 0.39)
+            pane([(x, y), a, tip, b], core)
+            pane([a, u, point(i + 1, 0.49), v, b, tip], collar)
+        pane([point(i, 0.095 if i % 2 else 0.05) for i in range(20)], WOOD)
+
+    # The ends of each chain are clipped at the wood. Mirror the colour
+    # sequence between the outer pair of leaves and the middle pair.
+    for y in (0, height):
+        flower(width / 2, y, gold, blue)
+    for x in (0, width):
+        flower(x, height / 2, gold, red if not gold_centre else green)
+    for y in (height / 4, 3 * height / 4):
+        flower(width / 2, y, gold if gold_centre else blue, green if not gold_centre else red)
+
+    # A pair of blue kites joins the two central half flowers.
+    for direction in (-1, 1):
+        pane(
+            [
+                (width * x, height * (0.5 + direction * y))
+                for x, y in ((0.5, 0), (0.38, 0.061), (0.5, 0.123), (0.62, 0.061))
+            ],
+            blue,
+        )
+    for row in range(4):
+        for col in (0.16, 0.84):
+            centre = (width * col, height * (row + 0.5) / 4)
+            star = []
+            for i in range(10):
+                angle = i * np.pi / 5
+                r = width * (0.12 if i % 2 else 0.061)
+                star.append((centre[0] + r * np.cos(angle), centre[1] + r * np.sin(angle)))
+            pane(star, gold)
+    return image
+
+
+def _draw_sashes(img: Image.Image, panel: GlassPanel, ss: int) -> None:
+    """Paint the original panes under the wood, before the arch mask is applied."""
+    m = panel.px_per_m * ss
+    for index, win in enumerate(panel.windows):
+        if index in panel.doors:
+            continue
+        pitch = win.width / 4
+        top, bottom = win.spring - RAIL_DROP, win.bottom + FOOT
+        for leaf in range(4):
+            left = win.center_x + (leaf - 2) * pitch + STILE
+            origin = panel.to_px(np.array([[left, top]]))[0] * ss
+            pane = _sash_chain(
+                round((pitch - 2 * STILE) * m),
+                round((top - bottom) * m),
+                gold_centre=leaf in (1, 2),
+            )
+            img.paste(pane, tuple(round(v) for v in origin))
+
+
+def render_glass(
+    panel: GlassPanel, design: GlassDesign, *, supersample: int = 2, floral_sashes: bool = False
+) -> Image.Image:
     """Render the glass for ``panel`` as an RGBA image of ``panel.size_px``."""
     ss = supersample
     k = ss * panel.px_per_m / REFERENCE_PX_PER_M  # design pixels → canvas pixels
@@ -81,6 +163,8 @@ def render_glass(panel: GlassPanel, design: GlassDesign, *, supersample: int = 2
         _draw_darb_i_imam(d, design, W, H, origin, k)
     else:
         _draw_hankin(d, design, W, H, origin, k)
+    if floral_sashes:
+        _draw_sashes(img, panel, ss)
     _mask_and_frame(img, panel, ss, k, design.palette)
     return img.resize((w, h), Image.Resampling.LANCZOS) if ss > 1 else img
 
@@ -178,7 +262,7 @@ def window_mask_and_frame(panel: GlassPanel) -> tuple[Image.Image, Image.Image, 
     the frame with an open head. For a renderer drawing its own pattern into the windows
     (the drafting table, pl-aul.3): the pattern, cut to the first and covered by the second,
     is ``render_glass``'s; covered by the third instead, it fills the arch's head too, where
-    the orosi's sunburst was, as a window set at the table does (pl-0z9.4)."""
+    the orosi's floral head was, as a window set at the table does (pl-0z9.4)."""
     size = panel.size_px
     k = panel.px_per_m / REFERENCE_PX_PER_M
     mask = Image.new("RGBA", size, (255, 255, 255, 0))
@@ -302,17 +386,72 @@ def _draw_frame(
         fd.line([(xa, y), (xb, y)], fill=wood, width=round(9 * k))
 
 
+def _floral_head(width: int, height: int, palette: str) -> Image.Image:
+    """Stagger twelve-petal flowers between the posts, with stars in the gaps."""
+    blue, red, _, green, _, ivory = PALETTES[palette]
+    if palette == "Shiraz":
+        # Brighter flashed glass in the fixed head, after the winter hall photograph.
+        blue, red, green, ivory = "#145be3", "#ed1644", "#0aca91", "#fff7d9"
+    image = Image.new("RGBA", (width, height), red)
+    draw = ImageDraw.Draw(image)
+    bar = max(1, round(width * 0.005))
+    # One horizontal step reaches the next post. Four half-rows bring the
+    # upper flower just under the apex. Draw beyond the sides for the arch mask.
+    dx, dy = width / 4, height * 0.276
+
+    def pane(points: list[tuple[float, float]], colour: str) -> None:
+        draw.polygon(points, fill=colour)
+        draw.line([*points, points[0]], fill=WOOD, width=bar, joint="curve")
+
+    for col in range(-2, 3):
+        x = width / 2 + col * dx
+        for row in range((col + 1) % 2, 5, 2):
+            y = height - row * dy
+            centre = (x, y)
+            main = col == 0 and row == 1
+            inner, outer = (blue, green) if main else (red, blue)
+            if abs(col) == 2:
+                outer = green
+
+            # Each petal shares its bevelled tip with two pieces of the collar.
+            def point(step: int, radius: float, x=x, y=y) -> tuple[float, float]:
+                angle = np.pi * step / 12
+                return (x + dx * 0.58 * radius * np.cos(angle), y + dy * radius * np.sin(angle))
+
+            for i in range(0, 24, 2):
+                a, tip, b = point(i, 0.48), point(i + 1, 0.61), point(i + 2, 0.48)
+                u, v, w = point(i, 0.92), point(i + 1, 0.93), point(i + 2, 0.92)
+                pane([centre, a, tip, b], inner)
+                pane([a, u, v, tip], outer)
+                pane([tip, v, w, b], outer)
+            pane([point(i, 0.105) for i in range(0, 24, 2)], WOOD)
+
+    # Six-point stars sit at the centroids of adjacent triples of flowers.
+    for col in range(-2, 2):
+        for row in range(4):
+            offset = 1 / 3 if (col + row) % 2 == 0 else 2 / 3
+            x = width / 2 + (col + offset) * dx
+            y = height - row * dy
+            points = []
+            for i in range(12):
+                angle = np.pi * i / 6
+                r = 0.32 if i % 2 == 0 else 0.19
+                points.append((x + dx * 0.58 * r * np.cos(angle), y + dy * r * np.sin(angle)))
+            pane(points, ivory)
+            for i in range(1, 12, 2):
+                draw.line([(x, y), points[i]], fill=WOOD, width=bar)
+    return image
+
+
 def _draw_orosi(
     img: Image.Image, panel: GlassPanel, win, ss: int, palette: str, *, open_head: bool = False
 ) -> None:
     """An orosi's carpentry over a window's glass, as at Nasir al-Mulk's winter hall (the
     owner's photo; the parts as Destination Iran's "Orosi-Sazi Art" names them): the fixed
-    arched head over the transom a sunburst of coloured rings split by radiating bars; under
-    the transom a band of small rectangular panes; below, down to the sill, three sash leaves
-    between mullions, each two columns of stacked panes with a medallion at each pane's heart.
-    The pattern (the design's glass) shows round the medallions, and with `open_head` fills
-    the head where the sunburst was (a window set at the table). Drawn on its own layer and
-    cut to the window, so nothing spills past the arch; dark wood, as the frame is."""
+    arched head over the transom a field of rosettes and stars; under
+    the transom three lights over four tall leaves with solid foot panels.
+    With ``open_head`` the drawing fills the head between the posts.
+    The layer is cut to the window, so nothing spills past the arch; dark wood, as the frame is."""
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     wood = (*hex_to_rgb(WOOD), 255)
@@ -333,79 +472,51 @@ def _draw_orosi(
     cx, w, s, b = win.center_x, win.width, win.spring, win.bottom
     left, right = cx - w / 2, cx + w / 2
 
-    # The head: a sunburst about the transom's middle, rings outward, each ring's pieces in
-    # two colours by turns, then the wood: the rings' arcs and the radiating bars.
-    # (Left open for a window set at the table: its pattern fills the head.)
     if not open_head:
-        C = P(cx, s)
-        radii = (0.24, 0.58, 0.95, 1.38, 2.2)
-        spokes = (6, 12, 16, 24, 32)
-        ring_colours = ((2, 5), (1, 0), (3, 2), (0, 4), (1, 3))
-        for i in reversed(range(len(radii))):
-            r = radii[i] * m
-            n = spokes[i]
-            for j in range(n):
-                a0, a1 = 180 + 180 * j / n, 180 + 180 * (j + 1) / n
-                c = colours[ring_colours[i][j % 2] % len(colours)]
-                d.pieslice([C[0] - r, C[1] - r, C[0] + r, C[1] + r], a0, a1, fill=glass(c, i, j))
-        bar = 0.022 * m
-        for i, rr in enumerate(radii):
-            r = rr * m
-            d.arc([C[0] - r, C[1] - r, C[0] + r, C[1] + r], 180, 360, fill=wood, width=round(bar))
-            inner = (radii[i - 1] if i else 0.0) * m
-            for j in range(spokes[i] + 1):
-                t = np.pi * j / spokes[i]
-                u = (-np.cos(t), -np.sin(t))
-                a, z = (
-                    (C[0] + inner * u[0], C[1] + inner * u[1]),
-                    (C[0] + r * u[0], C[1] + r * u[1]),
-                )
-                d.line([a, z], fill=wood, width=round(bar))
+        head = _floral_head(round(w * m), round((win.apex - s) * m), palette)
+        layer.paste(head, tuple(round(v) for v in P(left, win.apex)))
 
-    # The transom (kolah), and under it the band of small panes on its rail.
-    band_top, band_bottom = s - 0.045, s - 0.045 - 0.26
-    rect(left, s - 0.045, right, s + 0.045, wood)
-    n_band = 10
-    pw = w / n_band
-    for j in range(n_band):
-        x0 = left + j * pw
-        c = colours[(1, 2, 0, 3)[j % 4] % len(colours)]
-        rect(x0, band_bottom, x0 + pw, band_top, glass(c, x0, s))
-        rect(x0 - 0.012, band_bottom, x0 + 0.012, band_top, wood)
-    rail = band_bottom - 0.05
+    # Two quarter-width posts carry through the transom into the fixed head.
+    # The middle joint stops at the rail so the central light spans two leaves.
+    pitch = w / 4
+    band_top, band_bottom = s - 0.045, s - 0.45
+    rail = s - RAIL_DROP
+    rect(left, band_top, right, s + 0.045, wood)
     rect(left, rail, right, band_bottom, wood)
+    for x in (cx - pitch, cx + pitch):
+        rect(x - 0.055, rail, x + 0.055, win.apex, wood)
 
-    # The sashes: three leaves between mullions, over the sill.
-    sill = b + 0.12
-    rect(left, b - 0.05, right, sill, wood)
-    leaves, mullion, stile, rows = 3, 0.06, 0.035, 5
-    inner = (right - left - (leaves - 1) * mullion) / leaves
-    for L in range(leaves):
-        lx0 = left + L * (inner + mullion)
-        lx1 = lx0 + inner
-        if L:
-            rect(lx0 - mullion, sill, lx0, rail, wood)
-        cols = (lx0 + stile, (lx0 + lx1) / 2, lx1 - stile)
-        ph = (rail - sill - 2 * stile) / rows
-        # The leaf's own frame and middle bar, and the rails between its panes.
-        rect(lx0, sill, lx0 + stile, rail, wood)
-        rect(lx1 - stile, sill, lx1, rail, wood)
-        rect(cols[1] - 0.015, sill, cols[1] + 0.015, rail, wood)
-        for k_ in range(rows + 1):
-            y = sill + stile + k_ * ph
-            rect(lx0, y - 0.015, lx1, y + 0.015, wood)
-        # A medallion at each pane's heart: a wood ring round a coloured disc and its eye.
-        for half in range(2):
-            mx = (cols[half] + cols[half + 1]) / 2
-            for k_ in range(rows):
-                my = sill + stile + (k_ + 0.5) * ph
-                X, Y = P(mx, my)
-                for rad, c in ((0.115, None), (0.095, (1, 0)[k_ % 2]), (0.04, 2)):
-                    R = rad * m
-                    fill = wood if c is None else glass(colours[c % len(colours)], mx, my)
-                    d.ellipse([X - R, Y - R, X + R, Y + R], fill=fill)
-                R = 0.04 * m
-                d.ellipse([X - R, Y - R, X + R, Y + R], outline=wood, width=round(0.012 * m))
+    # Three lights, each with its own clipped lattice of small coloured panes.
+    for start, count in ((0, 1), (1, 2), (3, 1)):
+        x0 = left + start * pitch + 0.055
+        x1 = left + (start + count) * pitch - 0.055
+        dx, dy = (x1 - x0) / (4 * count), (band_top - band_bottom) / 2
+        for i in range(8 * count + 1):
+            for j in range(i % 2, 5, 2):
+                x, y = x0 + i * dx / 2, band_bottom + j * dy / 2
+                points = [
+                    P(max(x0, x - dx / 2), y),
+                    P(x, min(band_top, y + dy / 2)),
+                    P(min(x1, x + dx / 2), y),
+                    P(x, max(band_bottom, y - dy / 2)),
+                ]
+                c = colours[((i + j) // 2) % 4]
+                d.polygon(points, fill=glass(c, x, y))
+                d.line([*points, points[0]], fill=wood, width=max(1, round(0.012 * m)))
+
+    # Four continuous panes above recessed wooden foot panels. Paint only
+    # the carpentry here so a drawing remains visible along the entire leaf.
+    sill = b + FOOT
+    rect(left, b, right, sill, wood)
+    for i in range(4):
+        x0 = left + i * pitch
+        x1 = x0 + pitch
+        rect(x0, sill, x0 + STILE, rail, wood)
+        rect(x1 - STILE, sill, x1, rail, wood)
+        for inset, tone in ((0.07, 0.62), (0.085, 1.32), (0.1, 0.88)):
+            rect(x0 + inset, b + inset, x1 - inset, sill - inset, (*shade(WOOD, tone), 255))
+        if i:
+            rect(x0 - 0.009, b, x0 + 0.009, rail, (*shade(WOOD, 0.55), 255))
 
     # Cut to this window, then lay over the glass.
     cut = Image.new("L", img.size, 0)

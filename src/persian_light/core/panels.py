@@ -26,6 +26,9 @@ class GlassPanel:
 
     Which wall it is on, and so where it is in the world, is up to the layout. The windows
     can be any shape a world defines (Persian pointed arches, Gothic lancets, ...).
+    Extend the glass past each opening so oblique sunlight cannot slip between
+    the wall and the offset pane. Allow at least the plane separation times the
+    tangent of the largest incidence angle from the wall normal.
     """
 
     x0: float

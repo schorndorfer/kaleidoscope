@@ -9,6 +9,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image, ImageOps
 from shapely.geometry import box
 
@@ -72,14 +73,17 @@ from persian_light.persia.glass import (
     window_mask_and_frame,
 )
 from persian_light.persia.glass_hall import (
+    BAY_SPAN,
+    FACE_HEIGHT,
     HALL_BAYS,
     HALL_COLUMN_ASSET,
     HALL_NICHE,
     HALL_VAULTS_ASSET,
     HALL_WALL_ASSET,
     hall_carpet_size,
+    hall_masonry,
 )
-from persian_light.persia.haft_rangi import render_hall_wall
+from persian_light.persia.haft_rangi import render_hall_wall, render_spandrels
 from persian_light.persia.hammam import (
     COLD_APART,
     COLD_DOME_ASSET,
@@ -173,7 +177,9 @@ def _build_glass(out_dir: Path) -> list[dict[str, Any]]:
     assets = []
     for name, design in GLASS_PRESETS.items():
         rel = f"glass/{name}.png"
-        render_glass(panel, design).save(out_dir / rel, optimize=True)
+        render_glass(panel, design, floral_sashes=name == "hall-8fold-shiraz").save(
+            out_dir / rel, optimize=True
+        )
         assets.append(
             {
                 "id": name,
@@ -426,20 +432,35 @@ def _build_dome(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def _hall_shell() -> Mesh:
+    roof = build_vaults(HALL_BAYS)
+    wall = hall_masonry()
+    return Mesh(
+        np.vstack((roof.vertices, wall.vertices)),
+        np.vstack((roof.faces, wall.faces + len(roof.vertices))),
+        np.vstack((roof.colors, wall.colors)),
+        roof.face_parts + wall.face_parts,
+        np.vstack((roof.uvs, wall.uvs)),
+    )
+
+
 @cache
 def _vault_textures() -> dict[str, Image.Image]:
     """One repeat of the tilework for each part of the hall's vaults."""
-    return {part: render_tile(design) for part, design in vault_tiles(HALL_BAYS).items()}
+    textures = {part: render_tile(design) for part, design in vault_tiles(HALL_BAYS).items()}
+    textures["masonry"] = render_hall_wall(11.9, up=12)
+    textures["spandrel"] = render_spandrels(GLASS_HALL_PANEL.windows[0], BAY_SPAN, FACE_HEIGHT)
+    return textures
 
 
 def _build_vaults(out_dir: Path) -> list[dict[str, Any]]:
-    mesh = build_vaults(HALL_BAYS)
+    mesh = _hall_shell()
     rel = f"vaults/{HALL_VAULTS_ASSET}.glb"
     write_glb(
         as_placed(_layout(), HALL_VAULTS_ASSET, mesh),
         out_dir / rel,
         _vault_textures(),
-        matte_parts(HALL_BAYS),
+        (*matte_parts(HALL_BAYS), "masonry"),
     )
     # The tile textures on their own too, for looking at; the .glb carries its own copies.
     for part, image in _vault_textures().items():
@@ -808,7 +829,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
     data, entries = write_layout(out_dir, layout, acoustics_rooms={"hall"})
     meshes = {
         "muqarnas-niche": build_mesh(HALL_NICHE),
-        HALL_VAULTS_ASSET: build_vaults(HALL_BAYS),
+        HALL_VAULTS_ASSET: _hall_shell(),
         HALL_COLUMN_ASSET: build_column(ColumnSpec(height=HALL_BAYS.spring, radius=COLUMN_RADIUS)),
         DOME_ASSET: build_dome(DOME),
         dome_wall.PASSAGE_ASSET: _dome_passage(),
@@ -847,7 +868,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
             },
         },
         wall_textures=_wall_textures(out_dir),
-        matte_parts={HALL_VAULTS_ASSET: matte_parts(HALL_BAYS)},
+        matte_parts={HALL_VAULTS_ASSET: (*matte_parts(HALL_BAYS), "masonry")},
     )
     return [space, *entries]
 

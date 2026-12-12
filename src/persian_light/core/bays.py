@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+VAULT_SEGMENTS = 24  # Shared by wall tops and the vault edges they meet.
 ARCH_RADIUS = 0.7  # arc radius as a fraction of the span (as persia.windows.ArchWindow)
 
 

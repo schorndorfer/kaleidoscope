@@ -388,6 +388,7 @@ if (bake) {
   baked = bake;
   console.info(`baked indirect light in ${rooms.map((r) => r.grid.id).join(', ')}: ${bake.meta.bakes.length} moments`);
 }
+windows.forEach((w, i) => { glassLight.panes[i].orosi = w.opening.id === 'hall-east-glass'; });
 skies.forEach((s, i) => glassLight.panes[windows.length + i].setSky(s.panel, s.plane));
 doors.forEach((d, i) => {
   const pane = glassLight.panes[windows.length + skies.length + i];

@@ -13,6 +13,9 @@
 // a bake (bakedLight.ts, ?bake=…), it is path-traced light stored in probes.
 import * as THREE from 'three/webgpu';
 import {
+  abs,
+  dFdx,
+  dFdy,
   cameraPosition,
   Fn,
   If,
@@ -136,6 +139,7 @@ const DOOR_RELAY = 0.5;
 
 /** One textured window pane: its uniforms can be updated when the glass changes. */
 class Pane {
+  orosi = false;
   readonly glass = texture(new THREE.Texture());
   readonly origin = uniform(new THREE.Vector3());
   readonly u = uniform(new THREE.Vector3(1, 0, 0));
@@ -260,7 +264,15 @@ class Pane {
     // (Branching on the hit in the shafts was tried: no faster, as in a glass-walled hall
     // nearly every ray reaches the panel.)
     const lookup = this.glass.sample(uv.clamp(0, 1));
-    const g = mipLevel === undefined ? lookup : lookup.level(float(mipLevel));
+    let g = mipLevel === undefined ? lookup : lookup.level(float(mipLevel));
+    if (this.orosi && mipLevel === undefined) {
+      // The solar disc covers more glass as the ray gets longer. Match Godot
+      // and keep the screen pixel footprint when it is already wider.
+      const diameter = toWall.mul(THREE.MathUtils.degToRad(0.53));
+      const disc = vec2(diameter.div(r.y.sub(r.x)), diameter.div(r.w.sub(r.z)));
+      const span = max(disc, max(abs(dFdx(uv)), abs(dFdy(uv))));
+      g = lookup.grad(vec2(span.x, 0), vec2(0, span.y));
+    }
     let hit = dot(sun, this.n)
       .lessThan(-0.02) // sun is outside, in front of the glass
       .and(dot(P.sub(this.origin), this.n).greaterThan(-0.01)) // P is inside the room

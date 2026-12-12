@@ -220,3 +220,12 @@ def test_plan_svg(tmp_path):
     root = ET.fromstring(muqarnas_plan_svg(SPEC))
     ids = {g.get("id") for g in root}
     assert {"cells", "edges", "rings"} <= ids
+
+
+def test_hood_edges_meet_the_risers_without_t_junctions():
+    mesh = build_mesh(SPEC)
+    surface = trimesh.Trimesh(mesh.vertices.round(6), mesh.faces)
+    edges, counts = np.unique(surface.edges_sorted, axis=0, return_counts=True)
+    # Only the mouth and bottom of the niche are open.
+    for edge in surface.vertices[edges[counts == 1]]:
+        assert np.allclose(edge[:, 1], 0) or np.allclose(edge[:, 2], 0)

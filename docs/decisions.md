@@ -1042,6 +1042,82 @@ selection stay in panel coordinates. The straps keep their 54° angle. This
 is a mirrored repeat of the table drawing, distinct from the continuous
 patch grown for the built glass.
 
+### Glass Hall window depth (pl-6sq.2)
+
+Keep the orosi glass and courtyard threshold on the original east plane.
+Build the brick piers and arched returns 45 cm into the hall, an estimate
+from the winter hall photographs. Use the glass outlines for the returns
+and leave the floor continuous through the open middle bay. The masonry
+travels with the hall vault mesh but stays visible when the roof is hidden.
+
+### Ornament around the orosi (pl-6sq.3)
+
+The east wall repeats one generated texture per bay. Pale brick follows
+the pointed arch, with floral diamonds on the shoulders and blue patterned
+brick above. The recesses keep their own plain brick material. The pattern
+is an interpretation of the winter hall photographs, drawn procedurally.
+
+### Orosi joinery (pl-6sq.4)
+
+Four tall glazed leaves share a rail beneath three transom panels. The
+centre transom spans both middle leaves. Only the outer two dividing
+posts continue into the arch. The proportions and inset wooden feet
+are estimated from winter hall photographs 031–034. Keep this joinery
+in the shared frame overlay so authored and player-drawn glass agree.
+
+### Fixed orosi arch glass (pl-6sq.5)
+
+Stagger twelve-petal flowers around the quarter posts and place six-point
+stars in the gaps. The Shiraz head uses brighter colours drawn from the
+winter hall reference. The fixed frame supplies the flowers in both engines.
+When the player sets a window, the drawing occupies the head between the
+posts. No photograph is embedded in the texture.
+
+### Original Shiraz sash glass (pl-6sq.6)
+
+Each of the four lower leaves has two ten-petal flowers, with partial
+flowers at its edges. The outer pair have blue centres and the middle
+pair gold. This interpretation of the winter hall photographs belongs
+to the default hall asset alone. Keep the drawing overlays clear and
+the puzzle's separate glass unchanged even though it shares the preset.
+
+### Scattered daylight in the Godot orosi (pl-6sq.7)
+
+In the matched Glass view at 09:30 on day 355, fixed exposure showed
+that the shaded courtyard made the lower panes almost black. Keep the
+screen behind each pane and add a diffuse sky contribution that falls
+away against bright backgrounds. Use the courtyard shadows and the
+web viewer's 0.35 scattering coefficient for backlit sunlight. Fade
+both terms out by sunset. The brightness mask approximates which
+texels are wood or lead. Apply this only to the inside of the hall's
+east glass. The projection onto the carpet still uses the original
+transmission texture so the same light is not counted twice.
+
+### Sunlight through the orosi (pl-6sq.8)
+
+Use the Blender reference sun's 0.53° diameter to set a minimum texture
+filter width for light projected through the east windows in both engines.
+The footprint grows with distance from the pane. This approximates the
+solar disc with texture filtering while retaining the pixel footprint at
+a distance. The visible window and the air's fixed mip level stay unchanged.
+
+Compare the Glass view at 08:00 on day 172 with clear skies. The four
+lower panels reach the rug together at this hour. Regenerate the local
+indirect lighting after geometry or original glass changes using the
+Blender command in docs/worlds/building.md. The sky and 17 solar bakes
+predating the new masonry missed its shadow and the revised glass colours.
+The recomputed bounce is subtle on the brick. Keep it at the baked level.
+
+### Closing wall and hood seams (pl-4cz)
+
+Sample vaulted wall tops at the same 24 intervals as the vault mesh. Keep
+paired vaulted walls 1 mm inside their rooms so the steep springing still
+meets the wall. A niche wall sits flush with its hood and overlaps its rim by 0.1% in the GLB. Subdivide the risers,
+crown and curved wall at the same points as the cells to avoid gaps within
+the hood. Godot also backs solid vaulted end walls and the area below raised
+windows with shadow casters. Allow glass to overlap the aperture for oblique
+rays, as in the plain test world.
+
 ## The drafting table's lamp (pl-0z9.10)
 
 A hanging fānūs over the corner of the Glass Hall's drafting table, its glass the last design

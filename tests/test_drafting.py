@@ -152,7 +152,7 @@ def test_each_east_window_has_its_own_strip_of_the_glass(layout):
 
 def test_the_head_shows_the_pattern():
     """pl-0z9.4: a window set at the table takes its pattern in its arch head too: the head
-    image is the frame without the sunburst. Above the transom, inside the arch and clear of
+    image is the frame without the rosettes. Above the transom, inside the arch and clear of
     its outline, it's open glass; below, it's the frame as it was."""
     from persian_light.persia.glass import window_mask_and_frame
     from persian_light.persia.windows import GLASS_HALL_PANEL as panel

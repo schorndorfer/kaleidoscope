@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw
 from persian_light.persia import motifs
 from persian_light.persia.motifs import Shape
 from persian_light.persia.palettes import hex_to_rgb, jitter_factor, shade
+from persian_light.persia.windows import ArchWindow
 
 # The floral field's colours, by the role each shape plays (pale ground, so the glass's
 # coloured light still shows on the vaults, as with the stars before).
@@ -285,3 +286,48 @@ def draw_brick(img: Image.Image, period_px: float, units: int = 8) -> None:
             e = max(1.0, 0.1 * u)
             d.rectangle([x0, y0, x1, y0 + e], fill=tuple(min(255, round(c * 1.12)) for c in fill))
             d.rectangle([x0, y1 - e, x1, y1], fill=tuple(round(c * 0.8) for c in fill))
+
+
+def render_spandrels(window: ArchWindow, span: float, height: float, ppm: int = 256) -> Image.Image:
+    """One bay of the east wall. The arch cuts through the patterned brick field."""
+    wall = render_hall_wall(height, span, height, ppm)
+    width = wall.width
+    spring = round((height - window.spring) * ppm)
+    field = Image.new("RGB", (width, spring))
+    draw_brick(field, width / 4)
+    draw = ImageDraw.Draw(field)
+    # The diagonal joints step down towards the crown. Keep a narrow band of
+    # patterned brick between the paired floral fields and the vault ribs.
+    half = width // 2
+    unit = round(0.22 * ppm)
+    side = round(0.57 * window.width * ppm)
+    for col in range(-6, 7):
+        x = half + col * unit
+        for row in range(1 + abs(col) % 2, 15, 2):
+            y = spring - row * unit
+            if abs(x - half) > side - unit or row > 9 + abs(col) // 2:
+                continue
+            for scale, colour in (
+                (1, "#374f59"),
+                (0.96, "#efd29a"),
+                (0.84, "#8d632e"),
+                (0.79, "#193354"),
+            ):
+                r = unit * scale
+                draw.polygon([(x - r, y), (x, y - r), (x + r, y), (x, y + r)], fill=colour)
+            for i, shape in enumerate(motifs.rosette((x, y), unit * 0.54, 12)):
+                ink = "#e7ae45" if shape.role == "heart" else ("#54b9ae" if i % 2 else "#ffdf99")
+                draw.polygon(list(shape.polygon.exterior.coords), fill=ink)
+    # Plain voussoirs fan out from the springing line around each half arch.
+    arc = window.outline(segments=33)[1:-1]
+    points = [(half + (x - window.center_x) * ppm, (height - h) * ppm) for x, h in arc]
+    for thickness, colour in ((0.31, "#374f59"), (0.285, "#f4d99e"), (0.254, "#ac8057")):
+        draw.line(points, fill=colour, width=round(thickness * ppm), joint="curve")
+    for i, (a, b) in enumerate(zip(points[:-1], points[1:], strict=True)):
+        draw.line(
+            [a, b],
+            fill=shade("#ecd3a6", jitter_factor((i, 1), amount=0.06)),
+            width=round(0.24 * ppm),
+        )
+    wall.paste(field)
+    return wall

@@ -391,20 +391,34 @@ def build_mesh(spec: MuqarnasSpec) -> Mesh:
 
     rs = rings(spec)
     quad_tris = [(0, 1, 2), (0, 2, 3)]
+
+    # Match the cell edges vertex for vertex. A single long riser edge
+    # leaves T-junctions that can show sky after rasterization.
+    def boundary(points: Array) -> Array:
+        return np.vstack(
+            [
+                *[
+                    np.linspace(a, b, spec.subdivisions, endpoint=False)
+                    for a, b in zip(points[:-1], points[1:], strict=True)
+                ],
+                points[-1],
+            ]
+        )
+
     for ring in rs[1:]:
         _, top_below = band_heights(spec, ring.index - 1)
         z_next = spec.spring + ring.index * spec.tier_height
-        pts = ring.points
+        pts = boundary(ring.points)
         for a, b in zip(pts[:-1], pts[1:], strict=True):
             bld.add(
                 _quad(a, b, top_below, z_next), quad_tris, COLORS["riser"], "riser", _toward_axis
             )
 
-    wall = rs[0].points
+    wall = boundary(rs[0].points)
     for a, b in zip(wall[:-1], wall[1:], strict=True):
         bld.add(_quad(a, b, 0.0, spec.spring), quad_tris, COLORS["wall"], "wall", _toward_axis)
 
-    crown = rs[-1].points
+    crown = boundary(rs[-1].points)
     verts = np.vstack(
         [
             [[0.0, 0.0, spec.crown_height]],

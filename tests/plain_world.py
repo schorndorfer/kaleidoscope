@@ -41,7 +41,7 @@ class Pane:
         return Polygon(self.outline())
 
 
-PANEL = GlassPanel(-1.0, 1.0, 1.0, 2.5, (Pane(-1.0, 1.0, 1.0, 2.5),))
+PANEL = GlassPanel(-1.1, 1.1, 0.9, 2.6, (Pane(-1.0, 1.0, 1.0, 2.5),))
 NORTH = 2  # the wall from (6, 5) to (0, 5)
 LAYOUT = Layout(
     "room",

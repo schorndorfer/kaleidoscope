@@ -193,3 +193,28 @@ def test_glazed_parts_are_glossier_than_brick():
     rough = {p: pieces[p].visual.material.roughnessFactor for p in textures}
     assert matte_parts(HALL_BAYS) == ("soffit",)
     assert rough == {"vault": GLAZED_ROUGHNESS, "arch": GLAZED_ROUGHNESS, "soffit": MATTE_ROUGHNESS}
+
+
+def test_spandrels_repeat_once_per_bay_and_leave_returns_plain():
+    from persian_light.persia.glass_hall import BAY_SPAN, FACE_HEIGHT, hall_masonry
+    from persian_light.persia.haft_rangi import render_spandrels
+    from persian_light.persia.windows import GLASS_HALL_PANEL
+
+    mesh = hall_masonry()
+    front = np.array(mesh.face_parts) == "spandrel"
+    assert np.array_equal(front, np.ptp(mesh.vertices[mesh.faces, 0], axis=1) == 0)
+    indices = mesh.faces[front]
+    coords = mesh.vertices[indices]
+    uv = mesh.uvs[indices]
+    assert np.allclose(uv[:, :, 1] * FACE_HEIGHT, coords[:, :, 2])
+    centre = -coords[:, :, 1] + (0.5 - uv[:, :, 0]) * BAY_SPAN
+    assert np.allclose(np.ptp(centre, axis=1), 0)
+    windows = GLASS_HALL_PANEL.windows
+    assert set(np.round(centre.ravel(), 6)) == {w.center_x for w in windows}
+
+    img = np.asarray(render_spandrels(windows[0], BAY_SPAN, FACE_HEIGHT, ppm=128))
+    blue = img[:, :, 2] > img[:, :, 0]
+    spring = round(128 * (FACE_HEIGHT - windows[0].spring))
+    assert not blue[spring:].any()
+    for side in np.hsplit(blue[:spring], 2):
+        assert side.mean() > 0.05

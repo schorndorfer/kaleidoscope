@@ -8,7 +8,7 @@ from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
 from persian_light.core.gltf import with_vertex_color_material
-from persian_light.core.space_gltf import WALL_INSET, space_scene
+from persian_light.core.space_gltf import VAULT_WALL_INSET, space_scene
 from persian_light.persia.columns import ColumnSpec, build_column
 from persian_light.persia.glass_hall import (
     HALL_BAYS,
@@ -79,7 +79,11 @@ def test_walls_have_their_openings_cut(gltf, hall):
         holes = [Polygon(r) for o in room.openings.get(i, ()) for r in o.outlines]
         if holes:
             expected = expected.difference(unary_union(holes))
-        assert scene.geometry[f"hall/wall-{i}"].area == pytest.approx(expected.area, rel=1e-6)
+        area = scene.geometry[f"hall/wall-{i}"].area
+        if i == 3:  # The plaster covers a narrow margin of the west niche.
+            assert 0 < area - expected.area < 0.005 * holes[0].length
+        else:
+            assert area == pytest.approx(expected.area, rel=1e-6)
 
 
 def test_surfaces_face_into_the_room(gltf, hall):
@@ -92,7 +96,7 @@ def test_surfaces_face_into_the_room(gltf, hall):
     # A hair inside the room, so a neighbour's wall in the same plane never coincides with it
     # (a path tracer would shade both black).
     depth = (east.vertices - np.asarray(plane.origin)) @ np.asarray(plane.normal)
-    assert np.allclose(depth, WALL_INSET)
+    assert np.allclose(depth, VAULT_WALL_INSET)
 
 
 def test_materials_are_sane(gltf):

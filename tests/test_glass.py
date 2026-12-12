@@ -14,7 +14,7 @@ def test_a_bare_pattern_fills_its_image_with_glass_and_lead():
 
 def test_the_glass_halls_windows_are_orosi():
     """The hall's glazed windows are set in orosi carpentry (pl-51j.1): in each, a good share
-    is wood (bars, transom, mullions, medallion rims); its head is a sunburst of coloured
+    is wood (bars, transom, mullions, foot panels); its head has rosettes of coloured
     glass, not the pattern; and the open door stays open, its sashes raised out of sight."""
     import numpy as np
 
@@ -50,6 +50,91 @@ def test_the_glass_halls_windows_are_orosi():
             continue
         share = woody.sum() / inside.sum()
         assert 0.15 < share < 0.5
-        # Just above the transom, in the sunburst's first ring: coloured glass, opaque.
+        # Just above the transom, in the lowest flower: coloured glass, opaque.
         g = at(win.center_x + 0.4, win.spring + 0.05)
         assert g[3] == 255 and np.abs(g[:3] - wood).sum() > 60
+
+
+def test_orosi_joinery_preserves_four_continuous_panes_for_player_designs():
+    import numpy as np
+
+    from persian_light.persia.glass import window_mask_and_frame
+    from persian_light.persia.windows import GLASS_HALL_PANEL as panel
+
+    _, fixed, editable = window_mask_and_frame(panel)
+    for index, win in enumerate(panel.windows):
+        if index in panel.doors:
+            continue
+        x = win.center_x
+        pitch = win.width / 4
+
+        def row(y, x=x, pitch=pitch):
+            left, right = panel.to_px(np.array([[x - 2 * pitch, y], [x + 2 * pitch, y]]))
+            return int(left[1]), slice(int(left[0]), int(right[0]))
+
+        for frame in (fixed, editable):
+            alpha = np.asarray(frame.getchannel("A"))
+            panes = alpha[row(1.0)] == 0
+            assert np.count_nonzero(np.diff(panes.astype(int)) == 1) == 4
+            top, cols = row(2.5)
+            bottom, _ = row(1.0)
+            assert (alpha[top:bottom, cols][:, panes] == 0).all()
+            assert (alpha[row(win.bottom + 0.25)] == 255).all()
+
+        # Only the two quarter posts carry on above the rail in an edited head.
+        upper = np.asarray(editable.getchannel("A"))[row(win.spring + 0.35)]
+        assert [upper[round(len(upper) * i / 4)] for i in (1, 2, 3)] == [255, 0, 255]
+
+
+def test_shiraz_arch_has_a_blue_flower_red_crown_and_flanking_stars():
+    import numpy as np
+
+    from persian_light.persia.glass import window_mask_and_frame
+    from persian_light.persia.windows import GLASS_HALL_PANEL as panel
+
+    _, fixed, edited = window_mask_and_frame(panel)
+    win = panel.windows[0]
+
+    def patch(x, y):
+        u, v = panel.to_px(np.array([[win.center_x + x, win.spring + y]]))[0].astype(int)
+        box = (u - 12, v - 12, u + 12, v + 12)
+        assert not edited.crop(box).getchannel("A").getbbox()
+        return np.asarray(fixed.crop(box))[:, :, :3].astype(int)
+
+    blue = patch(0.1, 0.56)
+    red = patch(0.1, 1.59)
+    assert (blue[:, :, 2] > blue[:, :, 0] + 100).mean() > 0.5
+    assert (red[:, :, 0] > red[:, :, 2] + 100).mean() > 0.5
+    for side in (-1, 1):
+        star = patch(side * 0.47, 0.52)
+        assert (star.min(axis=2) > 200).mean() > 0.4
+
+
+def test_original_shiraz_chains_only_replace_the_lower_glazing():
+    import numpy as np
+
+    from persian_light.persia.glass import GlassDesign, render_glass
+    from persian_light.persia.windows import GLASS_HALL_PANEL as panel
+
+    design = GlassDesign("4.8.8", 62, "Shiraz")
+    plain = np.asarray(render_glass(panel, design, supersample=1))
+    flowers = np.asarray(render_glass(panel, design, supersample=1, floral_sashes=True))
+    changed = np.any(plain != flowers, axis=2)
+    for index, win in enumerate(panel.windows):
+        if index in panel.doors:
+            continue
+        for leaf in range(4):
+            x = win.center_x + (leaf - 1.5) * win.width / 4
+            corners = panel.to_px(np.array([[x - 0.25, 2.70], [x + 0.25, 0.67]]))
+            (left, top), (right, bottom) = np.rint(corners).astype(int)
+            assert changed[top:bottom, left:right].mean() > 0.8
+            changed[top:bottom, left:right] = False
+            for y in (1.18, 2.19):
+                u, v = np.rint(panel.to_px(np.array([[x, y]]))[0]).astype(int)
+                core = flowers[v - 15 : v + 15, u - 15 : u + 15, :3].astype(int)
+                red, _, blue = core.mean(axis=(0, 1))
+                if leaf in (0, 3):
+                    assert blue > red + 50
+                else:
+                    assert red > blue + 50
+    assert not changed.any()  # including the open passage, arch heads and joinery

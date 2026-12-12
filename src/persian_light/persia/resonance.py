@@ -133,7 +133,7 @@ def through_glass(
     """The strip (0 the northernmost) and the glass picture's pixel (u, v) the sun reaches
     `point` through, past the hall's columns and the buildings round the court; None if it
     comes through no glass: the door, the wall, the wood. `open_heads`: the strips whose arch
-    heads show their pattern (set at the table), not the orosi's sunburst."""
+    heads show their pattern (set at the table), not the orosi's rosettes."""
     plane, columns, massing = _hall(layout)
     p, s = np.asarray(point, float), np.asarray(sun, float)
     if s[0] <= 0 or math.degrees(math.asin(s[1])) <= SEEING_ELEVATION:  # west, or not yet up
