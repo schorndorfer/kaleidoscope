@@ -101,25 +101,31 @@ def test_it_hangs_over_the_tables_corner():
     assert x == pytest.approx(drafting.POSITION[0] + drafting.WIDTH / 2 - 0.2)
     assert z == pytest.approx(drafting.POSITION[2] - drafting.DEPTH / 2 + 0.2)
 
+
 def test_level_rays_cross_the_glass_at_the_flames_height():
     fx, fy, fz = lantern.flame()
     a = math.pi / 8  # the middle of the first pane
     kind, u, v = lantern.glass_at((fx + 3 * math.cos(a), fy, fz + 3 * math.sin(a)))
     assert kind == "glass" and v == pytest.approx(0.17 / 0.5) and u == pytest.approx(1 / 16)
 
+
 def test_u_runs_once_round_and_is_continuous_across_posts():
     fx, fy, fz = lantern.flame()
-    us = [lantern.glass_at((fx + math.cos(a), fy, fz + math.sin(a)))[1]
-          for a in np.linspace(0, 2 * math.pi, 801)[:-1]]
+    us = [
+        lantern.glass_at((fx + math.cos(a), fy, fz + math.sin(a)))[1]
+        for a in np.linspace(0, 2 * math.pi, 801)[:-1]
+    ]
     steps = np.diff(us)
     assert us[0] == pytest.approx(0.0) and (steps > 0).all()  # once round, from the +x post
     assert steps.max() < 2 / 800  # no jumps at the posts
+
 
 def test_straight_up_is_the_cap_and_straight_down_the_open_base():
     fx, fy, fz = lantern.flame()
     assert lantern.glass_at((fx, fy + 2, fz))[0] == "cap"
     assert lantern.glass_at((fx, 0.0, fz)) == ("base", 0.0, 0.0)
     assert lantern.glass_at((fx, fy, fz)) is None
+
 
 def test_the_walker_cannot_walk_into_it(layout):
     hall = layout.room("hall")
@@ -128,9 +134,19 @@ def test_the_walker_cannot_walk_into_it(layout):
         p = (x + 0.22 * math.cos(a), z + 0.22 * math.sin(a))
         assert any(inside(p, o) for o in hall_obstacles(layout))
 
+
 def test_the_ports_are_given_the_lantern(built_manifest):
     asset = by_id(built_manifest)["drafting-lantern"]
-    assert set(asset["params"]) >= {"flame", "radius", "glass", "sides", "pane_bottom", "cap", "strip", "table_top"}
+    assert set(asset["params"]) >= {
+        "flame",
+        "radius",
+        "glass",
+        "sides",
+        "pane_bottom",
+        "cap",
+        "strip",
+        "table_top",
+    }
     assert asset["params"]["strip"] == list(lantern.strip_px())
     assert by_id(built_manifest)["drafting-lantern-glass"]["path"].endswith(".png")
 ```

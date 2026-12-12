@@ -38,6 +38,7 @@
 - 11 Dec 2026: The setar phrase in Shur for the niche (13 notes, rising and settling on the tonic, left to ring): "nice".
 - 11 Dec 2026: The moment in Godot, seen from below the niche's hood, where Bell's English crosses the lit star: chose a deeper shadow behind the text over moving it ("deepen the shadow behind the text"), then approved the before and after ("yes").
 - 12 Dec 2026: A lamp at the drafting table, its glass the last design drawn there (asked for something to draw you to the table, more coloured pattern, and an object worth looking at). Shown a standing fānūs, a lāleh on the table and a hanging fānūs in throwaway Cycles renders at dusk, asked for them bigger and brighter, then chose the hanging fānūs: "the floating aspect of it is attractive".
+- 12 Dec 2026: The lantern in the web, before and after, from the aisle at dusk and at night, at the table at night, and by day (its glass the table's opening design at the windows' star size, as bright as an oil lamp): "looks good!". Kept as shown; the lamp keys leave it alone.
 
 ## Rejected
 —
