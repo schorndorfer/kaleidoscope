@@ -20,7 +20,7 @@ becomes an issue like any other.
    - `bd list --status=in_progress`: workers busy, their `Files:` notes, and expired leases
      (ask the owner before releasing one).
    - Questions for the owner in the notes of issues in progress, and the owner's replies in
-     the Slack threads of approval requests still open.
+     the Slack threads of approval requests still open (and the channel since the oldest).
    - `bd ready`: what a worker could take next.
 3. Tell the owner, in one message: what is ready to land, what is in progress, the questions
    waiting for them, and what you propose next.
@@ -49,7 +49,9 @@ When the owner asks for something bigger than one task:
 - Looks: a worker's pictures for the owner to approve go to the owner's Slack channel (named
   on pl-b5p), one message per request, as `docs/agents.md` ("Asking the owner to approve a
   look") says: the issue and the question on the first line, the labelled picture attached,
-  its timestamp noted on the issue. Read the open threads at the start of each session;
+  its timestamp noted on the issue. Read the open threads, and the channel since the oldest (a
+  reply may come there: it answers the one open request, or the one whose issue it names;
+  ask in Slack if it could be several), at the start of each session;
   write each verdict on its issue and in `docs/worlds/taste.md`, then react ✅. Never send
   anything sealed.
 

@@ -34,8 +34,10 @@ channel (named on pl-b5p in Beads), so the owner can answer away from a session:
 - One message per request, its first line the issue and the question
   (`pl-… · Is the lantern's glow right?`), the labelled picture attached, and the choices if
   there are any. The message's timestamp goes in the issue's notes.
-- The owner answers in the message's thread. At the start of each session the integrator
-  reads the threads still open, writes each verdict on its issue and in
+- The owner answers in the message's thread, or in the channel: a channel message answers
+  the one request still open, or the one whose issue it names; if it could answer several,
+  the integrator asks in Slack which. At the start of each session the integrator reads the
+  threads still open and the channel since the oldest of them, writes each verdict on its issue and in
   `docs/worlds/taste.md` (in the owner's words), tells the worker, and marks the message
   answered (a ✅ reaction).
 - Nothing sealed goes to Slack: no answering window, date or hour, nothing from the
