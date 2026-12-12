@@ -6,6 +6,17 @@ from plain_world import PLAIN
 from persian_light import cli
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Auto-mark every test that depends on ``built_manifest`` (directly or via a fixture)
+    as ``slow``, so inner-loop runs can use ``pytest -m 'not slow'`` while ``tools/check.py``
+    keeps running the full suite."""
+    slow = pytest.mark.slow
+    for item in items:
+        if "built_manifest" in getattr(item, "fixturenames", ()):
+            item.add_marker(slow)
+
+
 @pytest.fixture(scope="session")
 def built_manifest(tmp_path_factory):
     """The manifest of every real world, built once for all the tests that read it (over a minute).

@@ -38,3 +38,24 @@ def test_one_failure_fails_it_and_the_rest_still_run(check, monkeypatch, capfd):
     assert "ran" in out
     monkeypatch.setattr(check, "CHECKS", checks[2:])
     assert check.main() == 0
+
+
+def test_slow_marker_targets_built_manifest_tests_only():
+    import subprocess
+
+    def collect(*args: str) -> list[str]:
+        run = subprocess.run(
+            [sys.executable, "-m", "pytest", "--collect-only", "-q", *args],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return [line for line in run.stdout.splitlines() if "::" in line]
+
+    slow = set(collect("-m", "slow", "tests/test_cli.py", "tests/test_lamps.py"))
+    fast = set(collect("-m", "not slow", "tests/test_cli.py", "tests/test_lamps.py"))
+    assert "tests/test_cli.py::test_build_assets_writes_manifest" in slow  # direct built_manifest
+    assert "tests/test_lamps.py::test_godot_lights_them_after_dark" in slow  # via godot fixture
+    assert "tests/test_cli.py::test_main_requires_a_command" in fast
+    assert slow.isdisjoint(fast)
