@@ -450,7 +450,7 @@ def _draw_orosi(
     owner's photo; the parts as Destination Iran's "Orosi-Sazi Art" names them): the fixed
     arched head over the transom a field of rosettes and stars; under
     the transom three lights over four tall leaves with solid foot panels.
-    With ``open_head`` the drawing fills the head between the posts.
+    With ``open_head`` the drawing fills the whole head, the posts stopping at the transom.
     The layer is cut to the window, so nothing spills past the arch; dark wood, as the frame is."""
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
@@ -476,7 +476,9 @@ def _draw_orosi(
         head = _floral_head(round(w * m), round((win.apex - s) * m), palette)
         layer.paste(head, tuple(round(v) for v in P(left, win.apex)))
 
-    # Two quarter-width posts carry through the transom into the fixed head.
+    # Two quarter-width posts carry through the transom into the fixed head; a head set at the
+    # table is all the player's, the posts stopping at the transom (pl-0z9.4: its light reaches
+    # the niche uncut; owner, 12 Dec 2026).
     # The middle joint stops at the rail so the central light spans two leaves.
     pitch = w / 4
     band_top, band_bottom = s - 0.045, s - 0.45
@@ -484,7 +486,7 @@ def _draw_orosi(
     rect(left, band_top, right, s + 0.045, wood)
     rect(left, rail, right, band_bottom, wood)
     for x in (cx - pitch, cx + pitch):
-        rect(x - 0.055, rail, x + 0.055, win.apex, wood)
+        rect(x - 0.055, rail, x + 0.055, s if open_head else win.apex, wood)
 
     # Three lights, each with its own clipped lattice of small coloured panes.
     for start, count in ((0, 1), (1, 2), (3, 1)):

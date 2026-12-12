@@ -81,9 +81,16 @@ def test_orosi_joinery_preserves_four_continuous_panes_for_player_designs():
             assert (alpha[top:bottom, cols][:, panes] == 0).all()
             assert (alpha[row(win.bottom + 0.25)] == 255).all()
 
-        # Only the two quarter posts carry on above the rail in an edited head.
-        upper = np.asarray(editable.getchannel("A"))[row(win.spring + 0.35)]
-        assert [upper[round(len(upper) * i / 4)] for i in (1, 2, 3)] == [255, 0, 255]
+        # The two quarter posts stop at the transom in an edited head: a window set at the table
+        # fills its whole arch, and the light through it reaches the niche uncut (pl-0z9.4;
+        # owner, 12 Dec 2026). Below the transom they carry on.
+        def quarters(frame, y):
+            line = np.asarray(frame.getchannel("A"))[row(y)]
+            return [int(line[round(len(line) * i / 4)]) for i in (1, 2, 3)]
+
+        assert quarters(editable, win.spring + 0.35) == [0, 0, 0]
+        assert quarters(fixed, win.spring + 0.35)[::2] == [255, 255]
+        assert quarters(editable, win.spring - 0.5)[::2] == [255, 255]
 
 
 def test_shiraz_arch_has_a_blue_flower_red_crown_and_flanking_stars():
