@@ -36,8 +36,9 @@ site = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# Prototypes are kept as they were tried; a notebook's cells are its published text.
-extend-exclude = ["prototypes", "*.ipynb"]
+# Prototypes are kept as they were tried; a notebook's cells are its published text;
+# design/plan notes in docs/superpowers/ hold illustrative snippets, not checked code.
+extend-exclude = ["prototypes", "*.ipynb", "docs/superpowers"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
