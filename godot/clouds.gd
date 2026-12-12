@@ -9,6 +9,17 @@ var params := {}
 var image: Image
 var cover := 0.3
 var elapsed := 0.0  # seconds the scene has run: the clouds drift on between hours
+var share := 1.0  # the sun's share at the eye, as update last found it
+const RUSH := 40.0  # how much faster the field drifts while clearing the sun
+var _clearing := {}  # {t, ramp} while clear_sun works
+
+
+## Speed the field's drift up, easing in over `seconds`, until the sun's share at the eye is
+## 0.95 or more, then back to the wind's own speed: a real cloud drifting off the sun, never
+## one staged (pl-0z9.4, as the web's clouds.ts). Gives up after three times `seconds`.
+func clear_sun(seconds: float) -> void:
+	if share < 0.95:
+		_clearing = {"t": 0.0, "ramp": seconds}
 
 
 func build(assets: String, cover_arg: float) -> void:
@@ -85,10 +96,18 @@ func density(x: float, z: float, o: Vector4) -> float:
 
 # Set the field for the sky's day and hour; returns the share of the sun reaching `eye`.
 func update(day: float, hour: float, delta: float, toward_sun: Vector3, eye: Vector3) -> float:
-	elapsed += delta
+	# Clearing the sun (clear_sun): the same clouds on the same wind, only faster for a while.
+	var rate := 1.0
+	if not _clearing.is_empty():
+		_clearing["t"] += delta
+		var s := minf(_clearing["t"] / _clearing["ramp"], 1.0)
+		rate = 1.0 + (RUSH - 1.0) * s * s * (3.0 - 2.0 * s)
+		if share >= 0.95 or _clearing["t"] > 3.0 * _clearing["ramp"]:
+			_clearing = {}
+	elapsed += delta * rate
 	var o := offsets(day, hour)
 	RenderingServer.global_shader_parameter_set("cloud_offsets", o)
-	var share := 1.0
+	share = 1.0
 	if toward_sun.y > 1e-4 and cover > 0.0:
 		var t: float = (float(params["height"]) - eye.y) / toward_sun.y
 		share = 1.0 - float(params["shadow"]) * density(eye.x + t * toward_sun.x, eye.z + t * toward_sun.z, o)

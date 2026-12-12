@@ -10,6 +10,8 @@
 # lines as an inlay: turn the shade until its thrown lines fall on them and the mosaic
 # completes; the wall opens, and the way leads into the world whose shade it is (main.tscn), where
 # that world starts. --world <id> picks it; the first in the manifest otherwise.
+# The Book holds a ghazal a world gives (pl-0z9.4) once it's found there (user://found/, as
+# world.gd keeps it); --found_record <file> reads that list instead.
 extends Node3D
 
 const LAMP := Vector3(0.0, 0.95, 0.0)
@@ -157,6 +159,13 @@ func _ready() -> void:
 	book.position = LECTERN
 	book.rotation.y = atan2(-LECTERN.x, 0.8 - LECTERN.z)
 	add_child(book)
+	# Ghazals found in the worlds join the Book (pl-0z9.4); --found_record <file> reads that
+	# instead of what's kept.
+	if args.has("found_record"):
+		var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(String(args["found_record"])))
+		book.found = kept if kept is Array else []
+	else:
+		book.found = book.found_kept()
 	var lamp_params := {
 		"lamp_position": LAMP, "shade_radius": SHADE_RADIUS, "shade_height": SHADE_HEIGHT,
 		"shade_glass": glass, "shade_turn": turn,

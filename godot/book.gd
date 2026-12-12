@@ -21,6 +21,9 @@ const READER := Color(1.0, 0.82, 0.58) * 0.06  # the reading lamp's warm intensi
 var pages: Array[Texture2D] = []  # in reading order: spread k's right page is 2k, its left 2k+1
 var spread := 0
 var english := {}  # ghazal number -> Bell's version ({bell_number, stanzas})
+# What's been found in the worlds (pl-0z9.4): a ghazal the divan marks found_by one of these
+# ("niche") is in the Book only once found. Set before build.
+var found: Array = []
 var translation := {}  # the edition Bell's English comes from
 var _spread_ghazals: Array = []  # per spread, the ghazals on its pages
 var turning := 0  # +1 forward, -1 back, 0 still
@@ -53,6 +56,8 @@ func build(book_dir: String, lamp: Dictionary) -> void:
 	var page := {"kind": "opening-right", "rows": [], "title": "دیوان حافظ"}
 	translation = divan.get("translation", {})
 	for g in divan["ghazals"]:
+		if g.has("found_by") and not found.has(g["found_by"]):
+			continue  # not found yet: not in the Book
 		var number := int(g["number"])
 		if g.has("english"):
 			english[number] = g["english"]
@@ -207,6 +212,30 @@ func _show() -> void:
 	_right.set_shader_parameter("front", pages[2 * spread])
 	_left.set_shader_parameter("front", pages[2 * spread + 1])
 	spread_shown.emit(ghazals_open())
+
+
+## Everything found in every world and space, as world.gd keeps it (user://found/*.json).
+static func found_kept(dir := "user://found/") -> Array:
+	var out := []
+	if not DirAccess.dir_exists_absolute(dir):  # nothing found yet, anywhere
+		return out
+	for name in DirAccess.get_files_at(dir):
+		if name.ends_with(".json"):
+			var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(name)))
+			for id in (kept if kept is Array else []):
+				if not out.has(id):
+					out.append(id)
+	return out
+
+
+## The ghazals in the Book, in reading order.
+func ghazals() -> Array:
+	var out := []
+	for on in _spread_ghazals:
+		for n in on:
+			if not out.has(n):
+				out.append(n)
+	return out
 
 
 ## The ghazals on the open spread, in reading order.

@@ -77,8 +77,12 @@ var _glass_vp: SubViewport
 var _assets_by_id := {}
 var _assets_dir := ""
 var quiet := false  # in a tour: no prompt on screen
-# The windows you've set, as sentences, kept between visits in record_path (pl-0z9.3): "" for
-# a run that keeps nothing (tests, tours). restoring: still setting them again at the start.
+## A window was set (at the table, or again from the record): the niche's watch looks at once.
+signal windows_set
+
+# The windows set this visit, as sentences, oldest first; kept between visits in record_path
+# (pl-0z9.3), "" for a run that keeps nothing (tests, tours). restoring: still setting them
+# again at the start.
 var record: Array = []
 var record_path := ""
 var restoring := false
@@ -492,9 +496,11 @@ func set_in_windows(window: int = -1) -> void:
 	pattern_vp.queue_free()
 	image.generate_mipmaps()
 	_window_glass(ImageTexture.create_from_image(image))
+	# This visit's windows are known to the niche's watch whether or not they're kept.
+	record = kept(record, sentence(window, design["tiling"], design["angle"], design["palette"], design.get("scale", 1.0)))
 	if record_path != "":
-		record = kept(record, sentence(window, design["tiling"], design["angle"], design["palette"], design.get("scale", 1.0)))
 		_save_record()
+	windows_set.emit()
 	var where: String = "all the east windows" if window < 0 else (WINDOW_NAMES[window] if window < WINDOW_NAMES.size() else "window %d" % (window + 1))
 	print("PL drafting: set %s at %.1f° (%s) in %s" % [design["tiling"], design["angle"], design["palette"], where])
 

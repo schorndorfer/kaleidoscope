@@ -287,13 +287,15 @@ class NicheWatch:
 	var hall: Dictionary
 	var _answered := ""
 	var _resonance: GDScript = load("res://resonance.gd")  # (an inner class can't see its script's statics)
+	var _answers: Callable  # (hall, record, day, hour) -> bool: the light test, or a test's stand-in
 
-	func _init(h: Dictionary) -> void:
+	func _init(h: Dictionary, answers := Callable()) -> void:
 		hall = h
+		_answers = answers if answers.is_valid() else _resonance.niche_answers
 
 	func step(record: Array, day: float, hour: float) -> bool:
 		var key := "%s#%d" % ["|".join(record), int(day)]
-		if _answered == key or not _resonance.niche_answers(hall, record, day, hour):
+		if _answered == key or not _answers.call(hall, record, day, hour):
 			return false
 		_answered = key
 		return true

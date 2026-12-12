@@ -120,6 +120,32 @@ func setup(space_layout: Dictionary, assets: String, world_id: String, muted: bo
 	set_muted(muted)
 
 
+# A sound played once from `at` (the niche's setar, pl-0z9.4), as a voice: placed there, with a
+# copy into the room's reverb; silent while the sound is off (the buses are muted).
+func once(path: String, at: Vector3) -> void:
+	var stream := AudioStreamWAV.load_from_file(path)
+	if stream == null:
+		push_warning("no sound at " + path)
+		return
+	var k: Dictionary = KIND["voice"]
+	var dry := AudioStreamPlayer3D.new()
+	dry.stream = stream
+	dry.position = at
+	dry.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	dry.unit_size = k["ref"]
+	dry.max_db = 0.0
+	dry.volume_db = linear_to_db(k["gain"])
+	dry.attenuation_filter_cutoff_hz = 20500.0
+	var wet := AudioStreamPlayer.new()
+	wet.stream = stream
+	wet.bus = "Room"
+	wet.volume_db = linear_to_db(k["wet"] * k["gain"])
+	for p in [dry, wet]:
+		add_child(p)
+		p.finished.connect(p.queue_free)
+		p.play()
+
+
 # A pebble falling into the water at `at` (pl-s92.4): one of the plops, placed there, and a
 # copy into the room's reverb, as a source's; each player frees itself when it's done.
 func plop(at: Vector3) -> void:

@@ -63,3 +63,68 @@ def test_the_window_you_set_is_there_next_time(tmp_path):
     a = np.asarray(Image.open(after).convert("RGBA"), float)
     b = np.asarray(Image.open(restored).convert("RGBA"), float)
     assert np.abs(a - b).mean() < 1
+
+
+# The first resonance in Godot (pl-0z9.4): the niche answers, the moment plays once, and what
+# was found is kept beside the windows' record. `--found check` lets the watch answer without
+# the light, so these name no answering window or hour.
+SIX = "east-3:6.6.6:30:Kashan"  # never answers by the light: six points
+
+
+def _niche(record, *extra, seconds=2):
+    if not GODOT.exists():
+        pytest.skip("Godot isn't installed")
+    command = [GODOT, "--path", ROOT / "godot", "--resolution", "320x180", "--fixed-fps", "30"]
+    command += ["--script", ROOT / "tools" / "godot_drafting.gd", "--", "--mute"]
+    command += ["--windows_record", record, "--day", "172", "--hour", "8.5", "--clouds", "0"]
+    command += ["--niche_seconds", str(seconds), *extra]
+    run = subprocess.run([str(c) for c in command], capture_output=True, text=True, timeout=180)
+    lines = [x for x in run.stdout.splitlines() if x.startswith("PL niche ")]
+    assert lines, run.stdout[-2000:] + run.stderr[-2000:]
+    return json.loads(lines[-1].removeprefix("PL niche "))
+
+
+def test_the_niche_is_found_and_kept(tmp_path):
+    record = tmp_path / "windows.json"
+    assert _niche(record, "--glass", SIX, "--found", "check") == {"found": ["niche"], "moments": 1}
+    assert json.loads((tmp_path / "windows.found.json").read_text()) == ["niche"]
+    # Kept, though nothing answers this visit.
+    assert _niche(record) == {"found": ["niche"], "moments": 0}
+
+
+def test_no_second_moment_while_one_plays(tmp_path):
+    seen = _niche(
+        tmp_path / "windows.json",
+        *["--glass", SIX, "--found", "check", "--niche_set_at", "5:east-4:6.6.6:30:Kashan"],
+        seconds=9,
+    )
+    assert seen["moments"] == 1
+
+
+def test_it_answers_on_arrival(tmp_path):
+    record = tmp_path / "windows.json"
+    assert _niche(record, "--glass", SIX)["found"] == []  # six points: the light didn't answer
+    # The restored windows, with no window set this visit.
+    assert _niche(record, "--found", "check") == {"found": ["niche"], "moments": 1}
+
+
+def _book_ghazals(tmp_path, found):
+    if not GODOT.exists():
+        pytest.skip("Godot isn't installed")
+    record = tmp_path / "found.json"
+    record.write_text(json.dumps(found))
+    command = [GODOT, "--path", ROOT / "godot", "--resolution", "320x180"]
+    command += ["--script", ROOT / "tools" / "godot_book.gd", "--", "--found_record", record]
+    run = subprocess.run([str(c) for c in command], capture_output=True, text=True, timeout=180)
+    lines = [x for x in run.stdout.splitlines() if x.startswith("PL book ")]
+    assert lines, run.stdout[-2000:] + run.stderr[-2000:]
+    return json.loads(lines[-1].removeprefix("PL book "))
+
+
+def test_the_book_holds_a_found_ghazal_only_once_found(tmp_path):
+    divan = json.loads((ROOT / "src/persian_light/persia/texts/divan.json").read_text())
+    hidden = {g["number"] for g in divan["ghazals"] if "found_by" in g}
+    shown = {g["number"] for g in divan["ghazals"]} - hidden
+    assert hidden, "no ghazal waits to be found"
+    assert set(_book_ghazals(tmp_path, [])) == shown
+    assert set(_book_ghazals(tmp_path, ["niche"])) == shown | hidden

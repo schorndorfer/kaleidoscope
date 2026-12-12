@@ -18,6 +18,9 @@
 # start (--drafting_t <0-1> holds that moment of the drawing, --drafting_set sets it in the
 # windows; --glass <sentence>[,...] sets windows as at the table, e.g. east-3:6.6.6:30:Kashan;
 # the windows you set are kept in user://windows/, or in --windows_record <file>).
+# When a whole eight-pointed star of their light sits centred in the hall's niche, the hall
+# answers (pl-0z9.4, moment.gd): what was found is kept for the hub's Book in user://found/, or
+# beside --windows_record's file as <file>.found.json; --found check answers without the light.
 #
 # For testing: --walk <seconds> walks forward that long, --play <seconds> plays the day that
 # long, --shot <png> saves a frame and quits, --mute starts with the sound off (M toggles it; shots
@@ -43,6 +46,8 @@ const Drafting = preload("res://drafting.gd")
 const Moon = preload("res://moon.gd")
 const Stars = preload("res://stars.gd")
 const Worlds = preload("res://worlds.gd")
+const Resonance = preload("res://resonance.gd")
+const Moment = preload("res://moment.gd")
 
 const HOURS_PER_SECOND := 1.0  # holding [ or ]
 const DAYS_PER_SECOND := 10.0  # holding , or .
@@ -87,6 +92,25 @@ var lamps: Node3D  # the rooms' own, after dark (lamps.gd)
 var stars: Node3D  # over the courts by night (pl-df8)
 var night_eyes := 1.0  # how much further the eyes open at night (moon.gd)
 var moon_phase := ""  # for the caption
+# The first resonance (pl-0z9.4): every few seconds, or at once when a window is set, the watch
+# asks whether the niche answers the windows set (resonance.gd, the core's light test). When it
+# does, what was found is kept for the Book, and the moment plays (moment.gd), one at a time.
+# --found check lets it answer without the light, for tests.
+const WATCH_EVERY := 3.0  # s
+const SWELL := 0.15  # how much the clear sun swells in the moment
+var watch: RefCounted  # Resonance.NicheWatch
+var watch_clock := 0.0
+var watch_due := false
+var moment: CanvasLayer  # moment.gd
+var moment_clock := 0.0
+var couplet := {}  # the found ghazal's first couplet and Bell's first stanza
+var setar_path := ""
+var niche_voice := Vector3.ZERO  # where the setar sounds from
+var swell_now := 0.0  # how far the light has swelled, 0 to 1
+var swell_by := 0.0  # and by how much the sun swells (0 while a cloud drifts off it instead)
+var found: Array = []  # what's been found here: "niche"
+var found_path := ""  # where it's kept ("" keeps nothing)
+var moments := 0  # the moments played this visit
 # The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
 # winter morning in the Glass Hall (light ~0.3% of white) read black at 1.
 const KEY := 2.0
@@ -222,6 +246,7 @@ func _ready() -> void:
 	sound = Sound.new()
 	add_child(sound)
 	sound.setup(layout, assets, id, args.has("mute") or args.has("shot") or args.has("frames_dir"))
+	_set_up_niche(assets, id, space, layout)
 	# --film_size WxH (with --frames_dir): frames drawn offscreen at that size (4K, say),
 	# beyond what a window on this screen can be; the same world, its camera following the
 	# shot's; supersampled as --quality high asks.
@@ -291,6 +316,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	frames += 1
 	_update_clouds(delta)
+	_niche(delta)
 	if not tour.is_empty():
 		_play_tour(delta)
 		if args.has("frames_dir"):
@@ -365,12 +391,13 @@ func _update_clouds(delta: float) -> void:
 
 
 func _update_sun() -> void:
-	var key := "%.3f %d %.3f" % [hour, int(day), lamps.player]  # and the lamps as turned
+	var key := "%.3f %d %.3f %.3f" % [hour, int(day), lamps.player, swell_now]  # the lamps as turned, the niche's swell
 	if key == shown:
 		return
 	shown = key
 	var toward_sun := _toward_sun()
 	Space.set_sun(sun, lit["materials"], lit["bakes"], toward_sun)
+	sun.light_energy *= 1.0 + swell_by * swell_now
 	var mo := Moon.show(moon_light, Space.sky_material, lit["materials"], lit["bakes"], year, day, hour, toward_sun, world["place"])
 	moon_phase = Moon.phase_name(mo)
 	night_eyes = mo["eyes"]
@@ -395,6 +422,100 @@ func _update_sun() -> void:
 			label.text += "\n[ ] hour   , . date   P play   drag to turn   wheel/Q E zoom   WASD move   L roofs' light   V walk   M sound"
 		else:
 			label.text += "\n[ ] hour   , . date   P play the day   click to look, WASD to walk   V bird's-eye   M sound"
+
+
+# The niche's watch and moment, if this space has the Glass Hall's niche and its table.
+func _set_up_niche(assets: String, id: String, space: String, layout: Dictionary) -> void:
+	if drafting == null:
+		return
+	var by_id := {}
+	for a in Worlds.entries(assets, id):
+		by_id[a["id"]] = a
+	if not by_id.has("hall-window") or not by_id.has("drafting-data") or not (by_id["hall-window"]["params"] as Dictionary).has("niche"):
+		return
+	var window: Dictionary = by_id["hall-window"]
+	var hall := Resonance.hall(
+		layout,
+		window["params"],
+		Image.load_from_file(assets + window["mask"]),
+		Image.load_from_file(assets + window["path"]),
+		Image.load_from_file(assets + window.get("head", window["path"])),
+		JSON.parse_string(FileAccess.get_file_as_string(assets + by_id["drafting-data"]["path"])),
+		float(world["place"]["latitude"]),
+	)
+	var check := func(_h: Dictionary, record: Array, _d: float, _hr: float) -> bool: return not record.is_empty()
+	watch = Resonance.NicheWatch.new(hall, check if args.get("found", "") == "check" else Callable())
+	drafting.windows_set.connect(func() -> void: watch_due = true)
+	# The couplet, from the Book's own text: the found ghazal's first, and Bell's first stanza.
+	if by_id.has("book-divan"):
+		var divan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + by_id["book-divan"]["path"]))
+		for g in divan["ghazals"]:
+			if g.get("found_by", "") == "niche":
+				var stanzas: Array = g.get("english", {}).get("stanzas", [[]])
+				couplet = {"persian": g["couplets"][0], "english": stanzas[0]}
+	if by_id.has("music-setar-shur-niche"):
+		setar_path = assets + by_id["music-setar-shur-niche"]["path"]
+	for s in layout.get("sounds", []):
+		if s["id"] == "niche-voice":
+			niche_voice = Space._v3(s["position"])
+	moment = Moment.new()
+	moment.setar = func() -> void:
+		if setar_path != "":
+			sound.once(setar_path, niche_voice)
+	add_child(moment)
+	# What was found is kept as the windows are: beside --windows_record's file, or in user://
+	# when you're the one walking, else nowhere.
+	var driven := get_tree().get_script() != null
+	for a in ["shot", "frames_dir", "tour", "walk", "play", "glass", "drafting", "to_frame"]:
+		driven = driven or args.has(a)
+	if args.has("windows_record"):
+		found_path = String(args["windows_record"]).get_basename() + ".found.json"
+	elif not driven:
+		found_path = "user://found/%s-%s.json" % [id, space]
+	if found_path != "" and FileAccess.file_exists(found_path):
+		var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(found_path))
+		if kept is Array:
+			found = kept
+
+
+# Step the watch (every WATCH_EVERY seconds, or at once when a window was set, never while the
+# moment plays or the sun is down), and play the moment.
+func _niche(delta: float) -> void:
+	if watch == null or not tour.is_empty():  # a tour's shots are composed: no moment in them
+		return
+	if moment.playing:
+		moment_clock += delta
+		swell_now = moment.update(moment_clock)
+		return
+	swell_now = 0.0
+	watch_clock += delta
+	if drafting.restoring or not (watch_due or watch_clock >= WATCH_EVERY):
+		return
+	watch_due = false
+	watch_clock = 0.0
+	if _toward_sun().y > 0.0 and watch.step(drafting.record, day, hour):
+		_answered()
+
+
+func _answered() -> void:
+	if not found.has("niche"):
+		found.append("niche")
+		if found_path != "":
+			DirAccess.make_dir_recursive_absolute(found_path.get_base_dir())
+			var f := FileAccess.open(found_path, FileAccess.WRITE)
+			if f:
+				f.store_string(JSON.stringify(found))
+			else:
+				push_warning("what was found could not be kept in " + found_path)
+	moments += 1
+	print("PL niche answered: found %s, moment %d" % [JSON.stringify(found), moments])
+	swell_by = 0.0
+	if clouds.share < 0.95:
+		clouds.clear_sun(Moment.TIMING["swell"])
+	else:
+		swell_by = SWELL
+	moment_clock = 0.0
+	moment.begin(0.0, couplet if not couplet.is_empty() else {"persian": ["", ""], "english": []})
 
 
 static func _date(day_of_year: int) -> String:
