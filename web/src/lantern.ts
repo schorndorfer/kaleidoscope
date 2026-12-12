@@ -34,7 +34,7 @@ export function glassAt(p: LanternParams, point: [number, number, number]): [Kin
   const dy = point[1] - fy;
   const dz = -(point[2] - fz);
   const across = Math.hypot(dx, dz);
-  if (across < 1e-12) {
+  if (across < 1e-6) {
     if (Math.abs(dy) < 1e-12) return null;
     return dy > 0 ? ['cap', 0, 1] : ['base', 0, 0];
   }

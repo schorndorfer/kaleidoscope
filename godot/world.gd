@@ -89,6 +89,7 @@ var clouds: Node  # the cloud field's driver (clouds.gd, pl-2rl.1)
 var year := 0  # the world's, or --year: the moon's (pl-2rl.3); the sun's clock has none
 var moon_light: DirectionalLight3D
 var lamps: Node3D  # the rooms' own, after dark (lamps.gd)
+var lantern: Node3D  # the drafting table's, day and night (lantern.gd, pl-0z9.10)
 var stars: Node3D  # over the courts by night (pl-df8)
 var night_eyes := 1.0  # how much further the eyes open at night (moon.gd)
 var moon_phase := ""  # for the caption
@@ -154,6 +155,14 @@ func _ready() -> void:
 	lamps = (load("res://lamps.gd") as GDScript).new()
 	add_child(lamps)
 	lamps.build(layout, scene, lit["materials"], daylight_zones(layout))
+	lantern = (load("res://lantern.gd") as GDScript).new()
+	add_child(lantern)
+	var assets_by_id := {}
+	for a in Worlds.entries(assets, id):
+		assets_by_id[a["id"]] = a
+	if not lantern.build(assets_by_id, assets, scene, lit["materials"]):
+		lantern.queue_free()
+		lantern = null
 	if args.has("lamps"):  # --lamps 0.5: turned so from the start, for repeatable views (pl-co2)
 		lamps.player = float(args["lamps"])
 	sun = Space.add_sky(self, toward_sun, float(args.get("exposure", "0")))

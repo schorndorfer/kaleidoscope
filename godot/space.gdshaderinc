@@ -83,6 +83,7 @@ uniform float grime = 0.18; // the most it darkens a surface
 
 #include "res://glass_light.gdshaderinc"
 #include "res://clouds.gdshaderinc"
+#include "res://lantern_light.gdshaderinc"
 
 
 // Baked indirect light: probes in an atlas, one texture per direction.
@@ -332,6 +333,13 @@ void light() {
 	vec3 sun = LIGHT_COLOR * ATTENUATION;
 	if (LIGHT_IS_DIRECTIONAL) { // not a lamp in the room (lamps.gd): through no glass, under no cloud
 		sun *= glass_tint(world_pos) * recess_sun * cloud_sun(world_pos, sun_dir);
+	} else if (lantern_on > 0.5) {
+		// The drafting table's lantern (lantern.gd) is the omni light whose direction here is
+		// the flame's: the hall's oil lamps hang elsewhere. Its glass colours its light.
+		vec3 to_light = normalize((INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
+		if (dot(to_light, normalize(lantern_flame - world_pos)) > 0.9999) {
+			sun *= lantern_tint(world_pos);
+		}
 	}
 	DIFFUSE_LIGHT += sun * n_dot_l / PI;
 	if (glaze > 0.0) {

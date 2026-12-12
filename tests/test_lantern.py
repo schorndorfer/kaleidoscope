@@ -185,3 +185,37 @@ def test_the_web_viewer_maps_the_glass_the_same(port_cases):
         check=True,
     )
     _maps_alike(json.loads(out.stdout.strip().splitlines()[-1]), expected)
+
+
+GODOT = "/Applications/Godot.app/Contents/MacOS/Godot"
+
+
+def test_godot_maps_the_glass_the_same(port_cases, tmp_path):
+    if not Path(GODOT).exists():
+        pytest.skip("Godot isn't installed")
+    cases, expected = port_cases
+    (tmp_path / "cases.json").write_text(json.dumps(cases))
+    out = subprocess.run(
+        [GODOT, "--headless", "--path", "godot", "--script", "../tools/godot_lantern.gd", "--"]
+        + [str(tmp_path / "cases.json")],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    line = next((x for x in out.stdout.splitlines() if x.startswith("PL lantern ")), None)
+    assert line, out.stdout[-2000:] + out.stderr[-2000:]
+    _maps_alike(json.loads(line.removeprefix("PL lantern ")), expected)
+
+
+def test_the_space_model_textures_the_panes_too(built_manifest):
+    """Godot loads the space as one model: the lantern's panes must come through it textured,
+    with their UVs, so its glass can be swapped for the design drawn."""
+    import trimesh
+
+    space = _manifest(built_manifest)["nasir-al-mulk"]["path"]
+    scene = trimesh.load(
+        built_manifest.parent / space.replace("layouts/", "spaces/").replace(".json", ".glb")
+    )
+    panes = [g for name, g in scene.geometry.items() if lantern.GLASS_ASSET in name]
+    assert panes, sorted(scene.geometry)[:40]
+    assert all(g.visual.uv is not None for g in panes)

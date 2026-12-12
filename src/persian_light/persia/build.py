@@ -841,6 +841,10 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
             HALL_VAULTS_ASSET: _vault_textures(),
             DOME_ASSET: _dome_textures(),
             IWAN_ASSET: _iwan_textures(),
+            # The lantern's first glass, which drafting tables swap for the design drawn.
+            lantern.ASSET: {
+                lantern.GLASS_ASSET: render_pattern(lantern.OPENING, lantern.strip_px())
+            },
         },
         wall_textures=_wall_textures(out_dir),
         matte_parts={HALL_VAULTS_ASSET: matte_parts(HALL_BAYS)},

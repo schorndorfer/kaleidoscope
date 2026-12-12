@@ -71,6 +71,7 @@ src/persian_light/
     sentences.py        the hall's windows as sentences (east-3:6.6.6:30:Kashan), kept between visits
     resonance.py        the first resonance's light test: a star of light in the Glass Hall's niche (ported: web/src/resonance.ts, godot/resonance.gd)
     lamps.py            the hanging oil lamps (the Glass Hall, the dome chamber, the vestibule)
+    lantern.py          the drafting table's lamp: a hanging fānūs whose glass is the last design drawn (ported: web/src/lantern.ts, godot/lantern.gd)
     dome_wall.py        the dome chamber's walls and outside, and the passages through the court's walls
     vestibule_wall.py   the vestibule's walls
     hammam_wall.py      the baths' walls (the cold hall's and the hot hall's)

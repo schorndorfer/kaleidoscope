@@ -58,6 +58,7 @@ func _swaying() -> Array:
 
 
 func _lamps() -> Array:
-	return scene.find_children("*", "OmniLight3D", true, false).map(func(l: OmniLight3D) -> Dictionary:
+	# The rooms' lamps (lamps.gd), not the drafting table's lantern (lantern.gd), lit day and night.
+	return scene.lamps.lights.map(func(l: OmniLight3D) -> Dictionary:
 		var p := l.global_position
 		return {"at": [p.x, p.y, p.z], "on": l.visible, "energy": l.light_energy})

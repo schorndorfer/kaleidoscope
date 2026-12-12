@@ -76,7 +76,7 @@ def glass_at(point: Vec3, at: Vec3 | None = None) -> tuple[str, float, float] | 
     fx, fy, fz = flame() if at is None else at
     dx, dy, dz = point[0] - fx, point[1] - fy, point[2] - fz
     across = math.hypot(dx, dz)
-    if across < 1e-12:
+    if across < 1e-6:  # within a micrometre of the axis (a renderer's 32-bit point): up or down
         if abs(dy) < 1e-12:
             return None
         return ("cap", 0.0, 1.0) if dy > 0 else ("base", 0.0, 0.0)
