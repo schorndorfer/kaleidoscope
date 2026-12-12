@@ -119,7 +119,8 @@ The repo uses uv's package layout (`uv init --package`); the CLI lives in `src/p
 - Commits: small and descriptive; don't commit generated assets.
 
 ## Agent skills
-- `.agents/skills/beads/` and `.agents/skills/land-the-plane/` are committed so everyone who clones the repo has them. Edit them here, and keep any global copies in `~/.agents/skills/` identical to these.
+- `.agents/skills/beads/`, `.agents/skills/launch-task/` and `.agents/skills/land-the-plane/` are committed so everyone who clones the repo has them. Edit them here, and keep any global copies in `~/.agents/skills/` identical to these.
+- Several agents may work here at once (pl-mqz). Each starts with `launch-task` (its own claimed issue, the files it will change noted on it, its own worktree and `task/<id>` branch, never the main checkout) and finishes with `land-the-plane` (rebased onto `origin/main`, the full check and the studio's sealed tests green, pushed to `main`). An issue closes only once its commits are on `origin/main`.
 - `.agents/skills/world/` is `/world <name>`: one stage of `docs/worlds/process.md`, then stop. It refuses to run outside `kaleidoscope-studio`.
 
 ## Owner

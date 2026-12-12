@@ -46,8 +46,50 @@ force-pushing, or deleting work.
    credentials, and unrelated changes. Address material findings and rerun affected
    checks. Close only genuinely completed issues; record durable handoff details
    for remaining work.
+5. If `../kaleidoscope-studio` (beside the main checkout) exists, run its sealed tests
+   against this tree too: this repository's check can't see them, and work can pass it
+   while breaking a sealed answer.
+
+   ```bash
+   STUDIO=$(git rev-parse --path-format=absolute --git-common-dir)/../../kaleidoscope-studio
+   PYTHONPATH=src uv run pytest "$STUDIO/tests/sealed" -q --rootdir=.
+   ```
+
+   A sealed failure blocks the landing: find which change causes it, then ask the user
+   whether to change the work or re-measure the answers in the studio. Never report the
+   sealed sentences, days or hours in this public repository.
+6. Read the test summary for skips. Web and Godot tests skip, and the suite still reads
+   green, when `web/node_modules`, the built assets, Chrome or Godot are missing (a fresh
+   worktree has none of them): set them up and rerun (`launch-task` step 3).
 
 ## Land the repository
+
+In this repository work is landed when its commits are on `origin/main`. A pushed task
+branch is a handoff, not a landing: its issue stays in progress until the commits reach
+`main`.
+
+### From a task branch (a worktree of its own, as `launch-task` makes)
+
+1. Commit everything the task changed on its branch. Nothing of the task stays uncommitted.
+2. `git fetch origin && git rebase origin/main`; resolve conflicts within the task's scope.
+3. Refresh the derived files once, after the rebase: `uv run persian-light build-assets`,
+   then `uv run persian-light baseline --update`, and commit `tests/baseline/assets.json`
+   with the landing.
+4. Run the full check (`uv run python tools/check.py`) and the sealed tests on the rebased
+   branch.
+5. `git push origin HEAD:main` (a fast-forward). If it is rejected, `main` moved: go back
+   to step 2. Never force.
+6. Close the issue with the commits in its reason
+   (`bd close <id> --reason="landed in <first>..<last>"`), `bd dolt push`, then remove the
+   worktree (`git worktree remove <path>`) and its branch, local and remote.
+
+### In a shared checkout
+
+If the checkout holds uncommitted changes you did not make (another agent's work), commit
+only your own: stage your files, and for a file you share, your hunks alone (build the staged
+copy from `git show HEAD:<file>` plus your edits, and `git update-index --cacheinfo`). Test
+the staged tree alone in a checkout of the index before committing, and report the others'
+changes. Then follow the steps below.
 
 When Git landing is authorized:
 

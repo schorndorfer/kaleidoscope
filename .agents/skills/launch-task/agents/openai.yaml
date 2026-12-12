@@ -1,0 +1,4 @@
+interface:
+  display_name: "Launch a Task"
+  short_description: "Claim an issue and start it in a worktree of its own"
+  default_prompt: "Use $launch-task to claim and start the next task in its own worktree."
