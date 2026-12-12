@@ -146,7 +146,9 @@ def footprint(margin: float = 0.05) -> tuple[Plan, ...]:
 
 def lantern_mesh(chain: float) -> Mesh:
     """The lantern with its flame at the origin (plan coordinates, z up), its chain reaching
-    ``chain`` metres above. The panes carry ``glass_at``'s (u, 1 − v) as UVs."""
+    ``chain`` metres above. The panes carry ``glass_at``'s (u, v) as UVs, bottom-left origin as
+    the mesh's other UVs: the glTF writer turns them to (u, 1 − v), top-left, which is where the
+    renderers' tints sample the glass, so the panes and their light agree."""
     lo, hi = -CANDLE, GLASS - CANDLE  # the glass's foot and top, from the flame
     pieces: list[tuple[str, np.ndarray, np.ndarray, np.ndarray | None]] = []
     for k in range(SIDES):
@@ -155,7 +157,7 @@ def lantern_mesh(chain: float) -> Mesh:
         p1 = (RADIUS * math.cos(a1), RADIUS * math.sin(a1))
         v = np.array([[*p0, lo], [*p1, lo], [*p1, hi], [*p0, hi]])
         uv = np.array(
-            [[k / SIDES, 1.0], [(k + 1) / SIDES, 1.0], [(k + 1) / SIDES, 0.0], [k / SIDES, 0.0]]
+            [[k / SIDES, 0.0], [(k + 1) / SIDES, 0.0], [(k + 1) / SIDES, 1.0], [k / SIDES, 1.0]]
         )
         pieces.append((GLASS_ASSET, v, np.array([(0, 1, 2), (0, 2, 3)]), uv))
         pieces.append(

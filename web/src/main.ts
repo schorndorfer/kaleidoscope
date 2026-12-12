@@ -71,7 +71,7 @@ import { Pebbles } from './pebbles';
 import { underwater } from './poolFloor';
 import { Ripples } from './ripples';
 import { Walker } from './walker';
-import { LANTERN_ASSET, Lantern, drawStrip, type LanternParams } from './lantern';
+import { LANTERN_ASSET, Lantern, drawStrip, glassTexture, type LanternParams } from './lantern';
 import { formatDay, formatHour, sunDirection } from './sun';
 import type { WorldJSON } from './world';
 import './style.css';
@@ -332,10 +332,8 @@ if (lantern) {
 }
 /** A strip of the lantern's glass as a texture: once round, so u wraps. */
 function lanternTexture(t: THREE.Texture): THREE.Texture {
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = renderer.getMaxAnisotropy();
-  return t;
+  return glassTexture(t);
 }
 // The cloud layer is drawn inside the sky (below), lit as bright as the sky the viewer draws
 // (CLOUD_BRIGHTNESS, by daylight) and by the sun's strength; updateSun sets both.

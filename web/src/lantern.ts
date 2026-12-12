@@ -72,6 +72,17 @@ export function stripRadius(data: DraftingData, p: LanternParams, d: Design): nu
 }
 
 /** The design as the lantern's glass: a strip once round it, glass and lead. */
+/** `t` made into the glass: read the way up the core writes it (top-left origin, as glTF's
+ * own textures: not flipped on upload, or the panes and their light would show the design
+ * upside down), sRGB, and wrapping once round. */
+export function glassTexture(t: THREE.Texture): THREE.Texture {
+  t.flipY = false;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function drawStrip(data: DraftingData, d: Design, p: LanternParams): HTMLCanvasElement {
   const c = document.createElement('canvas');
   [c.width, c.height] = p.strip;

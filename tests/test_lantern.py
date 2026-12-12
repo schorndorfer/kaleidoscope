@@ -86,7 +86,7 @@ def test_the_panes_carry_the_glass_coordinates():
         kind, u, v = lantern.glass_at(tuple(point))
         uv = mesh.uvs[mesh.faces[f]].mean(axis=0)
         assert kind == "glass"
-        assert uv[0] == pytest.approx(u, abs=0.02) and uv[1] == pytest.approx(1 - v, abs=0.02)
+        assert uv[0] == pytest.approx(u, abs=0.02) and uv[1] == pytest.approx(v, abs=0.02)
 
 
 def test_the_strip_closes_round_the_lantern_for_periodic_tilings():
@@ -219,3 +219,52 @@ def test_the_space_model_textures_the_panes_too(built_manifest):
     panes = [g for name, g in scene.geometry.items() if lantern.GLASS_ASSET in name]
     assert panes, sorted(scene.geometry)[:40]
     assert all(g.visual.uv is not None for g in panes)
+
+
+def _gltf_uvs(path, mesh_name):
+    """A glb's mesh's TEXCOORD_0 as written in the file (top-left origin), before any loader
+    flips it, with its positions."""
+    import struct
+
+    data = path.read_bytes()
+    n = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20 : 20 + n])
+    blob = data[20 + n + 8 :]
+
+    def read(i, width):
+        acc = gltf["accessors"][i]
+        view = gltf["bufferViews"][acc["bufferView"]]
+        start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        return np.frombuffer(blob, "<f4", acc["count"] * width, start).reshape(-1, width)
+
+    mesh = next(m for m in gltf["meshes"] if m.get("name") == mesh_name)
+    prim = mesh["primitives"][0]["attributes"]
+    return read(prim["POSITION"], 3), read(prim["TEXCOORD_0"], 2)
+
+
+def test_the_panes_show_their_glass_the_way_up_their_light_takes_it(built_manifest):
+    """The renderers' tints sample the glass at (u, 1 − v), top-left origin (the image's top row
+    at the glass's top), as glTF and Godot read textures: the panes' UVs in the file must agree,
+    or a design without a level mirror shows on the glass one way and on the walls the other."""
+    path = built_manifest.parent / _manifest(built_manifest)["drafting-lantern"]["path"]
+    positions, uvs = _gltf_uvs(path, lantern.GLASS_ASSET)
+    y = positions[:, 1]  # engine frame, y up
+    foot, top = y < y.min() + 1e-4, y > y.max() - 1e-4
+    assert uvs[foot, 1] == pytest.approx(1.0, abs=1e-3)  # 1 − v at v = 0: the image's bottom row
+    assert uvs[top, 1] == pytest.approx(0.0, abs=1e-3)
+
+
+def test_the_web_viewer_reads_the_glass_unflipped():
+    """three.js flips images on upload by default (uv 1 at the top row); the glass, like glTF's
+    own textures, must not be, so its panes and its light keep the core's way up."""
+    if not (Path(__file__).parents[1] / "web" / "node_modules").is_dir():
+        pytest.skip("the web viewer isn't installed (cd web && npm install)")
+    out = subprocess.run(
+        ["node", "tools/web_lantern.mjs", "--texture"],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
+    )
+    texture = json.loads(out.stdout.strip().splitlines()[-1])
+    assert texture == {"flipY": False, "wrapS": "repeat", "colorSpace": "srgb"}
