@@ -33,6 +33,9 @@
 - 10 Dec 2026: The vestibule: brick walls with a patterned panel and two pale niches, a door through a thick wall, and one lamp at night: "I'm very happy!" Wondering next whether the lamps could be dimmed and brightened, "perhaps under the player's control, perhaps sort of randomly by day".
 - 10 Dec 2026: Lamp levels (each night its own, and the player's keys). Shown that eyes which adjust to the lamps hid most of the change, chose "B": the eyes don't make up for the level, so a turn of the keys plainly shows.
 - 10 Dec 2026: The baths: tiled panels, niches and a stone dado, doors through thick walls, stronger beams in Godot's hot hall, and lamps at night: approved from the before and after pictures ("yes").
+- 11 Dec 2026: The niche's answer must be a star whole on the wall, as the eye sees it: shown stars cut by the edge of an arch head's light, chose a test between "whole and clear but almost never found" and "often found but sometimes clipped", from pictures.
+- 11 Dec 2026: The first resonance's moment (the light swells, a setar, a Hafez couplet written word by word with Bell's English beneath, then all fades): "I like it".
+- 11 Dec 2026: The setar phrase in Shur for the niche (13 notes, rising and settling on the tonic, left to ring): "nice".
 
 ## Rejected
 —

@@ -64,3 +64,12 @@ body.photo > :not(#scene):not(#photo-hint) { display: none !important; }
 /* The loading screen (loading.ts, pl-tv7.4): its look is in index.html, to show at once. */
 #loading.lifted { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #loading, #loading .bar { transition: none; } }
+
+/* The niche's couplet (moment.ts, pl-0z9.4): Hafez in nastaʿlīq, the Book's own font, with
+   Bell's English beneath; low in the view, over a soft shadow so it reads on bright light. */
+@font-face { font-family: 'Noto Nastaliq Urdu'; src: url('/fonts/NotoNastaliqUrdu-Regular.ttf') format('truetype'); font-display: block; }
+#couplet { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); width: min(760px, calc(100vw - 32px)); padding: 18px 28px 20px; text-align: center; pointer-events: none; color: #f6ead0; background: radial-gradient(ellipse at center, rgba(10, 7, 4, 0.55), rgba(10, 7, 4, 0.3) 55%, rgba(10, 7, 4, 0) 75%); }
+#couplet .fa { margin: 0; font: 30px/2.1 'Noto Nastaliq Urdu', serif; text-shadow: 0 0 10px rgba(0, 0, 0, 0.6); }
+#couplet .fa span { display: inline-block; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; }
+#couplet .en { margin-top: 10px; font: italic 15px/1.45 Georgia, 'Times New Roman', serif; color: rgba(246, 234, 208, 0.88); text-shadow: 0 0 8px rgba(0, 0, 0, 0.7); }
+#couplet .en p { margin: 0; }

@@ -24,6 +24,7 @@ export interface Niche {
   highest: number;
   height_step: number;
   core_radius: number; // the star's light must cover this circle …
+  body_radius: number; // … and this one: its body, not only its heart …
   ring_radius: number; // … and none of this ring may be lit by the same star
   centre_tolerance: number;
   star_points: number;
@@ -104,12 +105,16 @@ function onWall(n: Niche, s: number, y: number): THREE.Vector3 {
   return new THREE.Vector3(n.mouth_x - n.radius * Math.cos(phi), y, -(n.z + n.radius * Math.sin(phi)));
 }
 
-/** The core (the middle and four round it) and the ring of points on the back wall. */
+/** The core (the middle, four round it and eight round its body) and the ring of points on the back wall. */
 export function nichePoints(n: Niche, height: number): { core: THREE.Vector3[]; ring: THREE.Vector3[] } {
   const core = [onWall(n, 0, height)];
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
     core.push(onWall(n, n.core_radius * Math.cos(a), height + n.core_radius * Math.sin(a)));
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    core.push(onWall(n, n.body_radius * Math.cos(a), height + n.body_radius * Math.sin(a)));
   }
   const ring = [];
   for (let i = 0; i < 8; i++) {
@@ -243,14 +248,17 @@ export function nicheAnswers(hall: NicheHall, record: string[], day: number, hou
 export class NicheWatch {
   private answered: string | null = null;
   private hall: NicheHall;
+  private answers: typeof nicheAnswers;
 
-  constructor(hall: NicheHall) {
+  /** `answers` is the light test; the dev server's ?found=check swaps in one that skips the light. */
+  constructor(hall: NicheHall, answers: typeof nicheAnswers = nicheAnswers) {
     this.hall = hall;
+    this.answers = answers;
   }
 
   step(record: string[], day: number, hour: number): boolean {
     const key = `${record.join('|')}#${Math.trunc(day)}`;
-    if (this.answered === key || !nicheAnswers(this.hall, record, day, hour)) return false;
+    if (this.answered === key || !this.answers(this.hall, record, day, hour)) return false;
     this.answered = key;
     return true;
   }

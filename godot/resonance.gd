@@ -59,14 +59,19 @@ static func _on_wall(n: Dictionary, s: float, y: float) -> Vector3:
 	return Vector3(float(n["mouth_x"]) - r * cos(phi), y, -(float(n["z"]) + r * sin(phi)))
 
 
-## The core (the middle and four round it) and the ring of points on the back wall.
+## The core (the middle, four round it and eight round its body) and the ring of points on the
+## back wall.
 static func niche_points(n: Dictionary, height: float) -> Dictionary:
 	var core := [_on_wall(n, 0.0, height)]
 	var cr: float = n["core_radius"]
+	var br: float = n["body_radius"]
 	var rr: float = n["ring_radius"]
 	for i in 4:
 		var a := i * PI / 2.0
 		core.append(_on_wall(n, cr * cos(a), height + cr * sin(a)))
+	for i in 8:
+		var a := i * PI / 4.0
+		core.append(_on_wall(n, br * cos(a), height + br * sin(a)))
 	var ring := []
 	for i in 8:
 		var a := i * PI / 4.0

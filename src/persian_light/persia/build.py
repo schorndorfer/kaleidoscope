@@ -733,6 +733,28 @@ def _build_music(out_dir: Path) -> list[dict[str, Any]]:
                 "params": {"instrument": name, "mode": "shur", "tonic": tonic},
             }
         )
+    # The niche's answer (pl-0z9.4): a setar phrase in Shur, rising to the fourth and coming
+    # down to rest on the tonic, unhurried, as a reply rather than a scale.
+    niche = [(0, 0.0), (1, 0.6), (2, 1.0), (3, 1.7), (2, 2.5), (3, 2.85), (4, 3.3)]
+    niche += [(3, 4.3), (2, 4.75), (1, 5.2), (2, 5.9), (1, 6.3), (0, 7.0)]
+    setar = dastgah.INSTRUMENTS["setar"]
+    samples = music.phrase(
+        mode,
+        dastgah.TONICS_HZ[tonic],
+        niche,
+        lambda f, s, seed: music.pluck(f, s, setar, seed),
+        ring=2.5,
+    )
+    wav = "music/setar-shur-niche.wav"
+    write_wav(out_dir / wav, samples, music.SAMPLE_RATE)
+    assets.append(
+        {
+            "id": "music-setar-shur-niche",
+            "kind": "music",
+            "path": wav,
+            "params": {"instrument": "setar", "mode": "shur", "tonic": tonic, "for": "niche"},
+        }
+    )
     return assets
 
 

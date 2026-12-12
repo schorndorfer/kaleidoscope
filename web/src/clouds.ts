@@ -14,6 +14,8 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, float, max, mix, normalize, pow, positionWorld, select, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
+const RUSH = 40; // how much faster the field drifts while clearing the sun
+
 export interface CloudParams {
   height: number;
   scales: [number, number];
@@ -42,6 +44,14 @@ export class Clouds {
   cover: number;
   /** The sun's share where the eye is, for the light that isn't traced per point. */
   share = 1;
+  private clearing: { t: number; ramp: number } | null = null;
+
+  /** Speed the field's drift up, easing in over `seconds`, until the sun's share at the eye
+   * is 0.95 or more, then back to the wind's own speed: a real cloud drifting off the sun,
+   * never one staged (pl-0z9.4). Gives up after three times `seconds`. */
+  clearSun(seconds: number): void {
+    if (this.share < 0.95) this.clearing = { t: 0, ramp: seconds };
+  }
   private elapsed = 0;
   private pixels: Uint8ClampedArray | null = null;
   private size = 0;
@@ -175,7 +185,16 @@ export class Clouds {
   /** Drift the field to the sky's day and hour (plus `dt` more of the page's time), and
    * return the sun's share at `eye`. */
   update(day: number, hour: number, dt: number, sunDir: THREE.Vector3, eye: THREE.Vector3): number {
-    this.elapsed += dt;
+    // Clearing the sun (clearSun): the same clouds on the same wind, only faster for a while.
+    let rate = 1;
+    if (this.clearing) {
+      const c = this.clearing;
+      c.t += dt;
+      const s = Math.min(c.t / c.ramp, 1);
+      rate = 1 + (RUSH - 1) * s * s * (3 - 2 * s);
+      if (this.share >= 0.95 || c.t > 3 * c.ramp) this.clearing = null;
+    }
+    this.elapsed += dt * rate;
     const seconds = (day * 24 + hour) * 3600 + this.elapsed;
     const wrap = (v: number) => ((v % 1) + 1) % 1;
     const { wind, speeds, scales } = this.params;

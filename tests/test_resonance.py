@@ -106,6 +106,26 @@ def test_a_whole_centred_eight_pointed_star_and_nothing_less():
     assert not resonance._whole_star([on] * 4 + [(7, 8)], ring, 0.05)  # two stars
 
 
+def test_the_whole_star_sits_below_the_hood():
+    """The ring is tested on the back wall, under the hood: a ring point above the hood's
+    spring sees no glass and can't tell a whole star from one the hood cuts."""
+    assert resonance.HIGHEST + resonance.RING_RADIUS <= resonance.HOOD_SPRING + 1e-9
+
+
+def test_the_star_must_light_its_body_not_only_its_heart():
+    """Eight points round a circle of BODY_RADIUS join the core: a star cut by the edge of the
+    light through an arch head doesn't answer for its lit heart alone."""
+    y = 1.5
+    core, _ = resonance.niche_points(y)
+    r = resonance.BODY_RADIUS
+    body = [
+        resonance._on_wall(r * math.cos(a), y + r * math.sin(a))
+        for a in [k * math.pi / 4 for k in range(8)]
+    ]
+    assert [c for p in core[5:] for c in p] == pytest.approx([c for p in body for c in p])
+    assert resonance.CORE_RADIUS < resonance.BODY_RADIUS < resonance.RING_RADIUS
+
+
 def test_the_watch_answers_once_a_day(monkeypatch):
     calls = []
     monkeypatch.setattr(
@@ -237,3 +257,25 @@ def test_the_niche_is_given_to_the_ports(built_manifest):
     (window,) = (a for a in manifest["assets"] if a["id"] == "hall-window")
     assert window["params"]["niche"] == resonance.port_params()
     assert window["params"]["niche"]["star_points"] == 8
+
+
+def test_the_niche_has_its_setar_phrase(built_manifest):
+    """The moment's sound, built for the renderers: a setar phrase in Shur from the niche, from
+    persia/dastgah.py's instruments."""
+    import wave
+
+    manifest = json.loads(built_manifest.read_text())
+    (setar,) = (a for a in manifest["assets"] if a["id"] == "music-setar-shur-niche")
+    assert setar["params"] == {"instrument": "setar", "mode": "shur", "tonic": "G", "for": "niche"}
+    with wave.open(str(built_manifest.parent / setar["path"])) as w:
+        assert 6 <= w.getnframes() / w.getframerate() <= 12
+
+
+def test_the_couplet_is_set_in_the_books_font():
+    """The web viewer writes the couplet in the Noto Nastaliq the Book uses in Godot: the same
+    file, with its licence."""
+    root = Path(__file__).parents[1]
+    for name in ("NotoNastaliqUrdu-Regular.ttf", "OFL.txt"):
+        assert (root / "web/public/fonts" / name).read_bytes() == (
+            root / "godot/fonts" / name
+        ).read_bytes()

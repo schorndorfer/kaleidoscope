@@ -37,8 +37,9 @@ NICHE_X, NICHE_Z = -8.5, 0.0
 NICHE_RADIUS = 2.0  # its plan radius: the back wall is a half-cylinder round x = -6.5
 NICHE_MOUTH_X = -6.5
 HOOD_SPRING = 3.0
-LOWEST, HIGHEST, HEIGHT_STEP = 0.6, 2.7, 0.15
+LOWEST, HIGHEST, HEIGHT_STEP = 0.6, 2.55, 0.15  # the ring stays below the hood's spring
 CORE_RADIUS = 0.15  # the star's light must cover this circle (5 points) …
+BODY_RADIUS = 0.24  # … and this one (8 points): its body, not only its heart …
 RING_RADIUS = 0.45  # … and none of this ring (8 points) may be lit by the same star
 CENTRE_TOLERANCE = 0.10  # the star's centre within this of the circle's, m (in the glass)
 STAR_POINTS = 8  # as the muqarnas: eight-fold
@@ -59,6 +60,7 @@ def port_params() -> dict[str, float]:
         "highest": HIGHEST,
         "height_step": HEIGHT_STEP,
         "core_radius": CORE_RADIUS,
+        "body_radius": BODY_RADIUS,
         "ring_radius": RING_RADIUS,
         "centre_tolerance": CENTRE_TOLERANCE,
         "star_points": STAR_POINTS,
@@ -73,10 +75,15 @@ def _on_wall(s: float, y: float) -> Vec3:
 
 
 def niche_points(height: float) -> tuple[list[Vec3], list[Vec3]]:
-    """The core (the middle and four round it) and the ring of points on the back wall."""
+    """The core (the middle, four round it and eight round its body) and the ring of points on
+    the back wall."""
     core = [_on_wall(0.0, height)] + [
         _on_wall(CORE_RADIUS * math.cos(a), height + CORE_RADIUS * math.sin(a))
         for a in np.arange(4) * math.pi / 2
+    ]
+    core += [
+        _on_wall(BODY_RADIUS * math.cos(a), height + BODY_RADIUS * math.sin(a))
+        for a in np.arange(8) * math.pi / 4
     ]
     ring = [
         _on_wall(RING_RADIUS * math.cos(a), height + RING_RADIUS * math.sin(a))

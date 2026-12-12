@@ -1,6 +1,10 @@
 // Frames of the web viewer from headless Chrome, for tools/frames.py (pl-8xw.1):
 //   node tools/web_frames.mjs <out folder> <name>=<query string> ...
 // WIDTH and HEIGHT set its size. PUBLIC=<folder> serves the assets/ in that folder, in place of web/public.
+// SECONDS (default 2) is how long the page's clock runs before the picture; AT=<seconds>:<script>
+// runs the script in the page when its clock reaches that time; EVERY=<seconds> takes a picture
+// at each such interval instead (web-<name>-<k>.png), for a recording. Each page's line gives
+// the picture, the renderer's backend and #scene's data attributes as JSON.
 // It starts the dev server and Chrome itself, and needs only Node (its own WebSocket speaks
 // Chrome's DevTools protocol). The page's clock is replaced, so the water, leaves and birds
 // are always at the same moment: time stands still until everything has loaded, runs for two
@@ -25,15 +29,23 @@ async function until(what, test, seconds) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
+const SECONDS = Number(process.env.SECONDS ?? 2);
+const EVERY = Number(process.env.EVERY ?? 0);
+const [atSeconds, ...atScript] = (process.env.AT ?? '').split(':');
+
 // Runs in the page before its own scripts.
 const CLOCK = `(() => {
-  const STEPS = 120;
   const real = window.requestAnimationFrame.bind(window);
-  const c = (window.__frames = { run: false, step: 0, after: 0 });
+  const c = (window.__frames = { run: false, step: 0, after: 0, until: ${Math.round(SECONDS * 60)} });
+  const at = ${atScript.length ? Math.round(Number(atSeconds) * 60) : -1};
   let last = -1;
   performance.now = () => 1000 + (c.step * 1000) / 60;
   window.requestAnimationFrame = (f) => real((t) => {
-    if (t !== last && c.run) c.step < STEPS ? c.step++ : c.after++;
+    if (t !== last && c.run) c.step < c.until ? c.step++ : c.after++;
+    if (t !== last && c.step === at && !c.done) {
+      c.done = true;
+      (0, eval)(${JSON.stringify(atScript.join(':'))});
+    }
     last = t;
     f(performance.now());
   });
@@ -46,7 +58,7 @@ const CLOCK = `(() => {
   };
   addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
-    style.textContent = 'body * { visibility: hidden !important } #scene { visibility: visible !important }';
+    style.textContent = 'body * { visibility: hidden !important } #scene, #couplet, #couplet * { visibility: visible !important }';
     document.head.append(style);
   });
 })()`;
@@ -111,13 +123,19 @@ async function main() {
     await until(`${name} to load`, () => evaluate(`document.readyState === 'complete' && !document.querySelector('#loading')`), 120);
     // The far meshes stream in after the loading screen lifts.
     await until(`${name} to finish streaming`, async () => Date.now() - quietSince > 3000 && [...loading].length <= 1, 120);
-    await evaluate('window.__frames.run = true');
-    await until(`${name} to run`, () => evaluate('window.__frames.after > 30'), 120);
-    if (errors.length) throw new Error(`${name}: the page reported errors:`);
-    const { data } = await send('Page.captureScreenshot', { format: 'png' });
-    const file = join(out, `web-${name}.png`);
-    writeFileSync(file, Buffer.from(data, 'base64'));
-    console.log(file, await evaluate(`document.querySelector('#scene').dataset.backend`));
+    const shots = EVERY > 0 ? Math.max(1, Math.round(SECONDS / EVERY)) : 1;
+    for (let k = 1; k <= shots; k++) {
+      // Run the clock to the next picture's step, and hold it there while it's taken.
+      const step = EVERY > 0 ? Math.round(k * EVERY * 60) : Math.round(SECONDS * 60);
+      await evaluate(`Object.assign(window.__frames, { until: ${step}, after: 0, run: true })`);
+      await until(`${name} to run`, () => evaluate(`window.__frames.after > ${EVERY > 0 ? 5 : 30}`), 300);
+      if (errors.length) throw new Error(`${name}: the page reported errors:`);
+      const { data } = await send('Page.captureScreenshot', { format: 'png' });
+      const file = join(out, EVERY > 0 ? `web-${name}-${String(k).padStart(2, '0')}.png` : `web-${name}.png`);
+      writeFileSync(file, Buffer.from(data, 'base64'));
+      const scene = await evaluate(`JSON.stringify({ ...document.querySelector('#scene').dataset })`);
+      console.log(file, await evaluate(`document.querySelector('#scene').dataset.backend`), scene);
+    }
   }
   socket.close();
 }

@@ -62,3 +62,21 @@ export function saveRecord(storage: Storage, key: string, record: string[]): voi
     console.error('the windows you set could not be kept', e); // a private window, or full
   }
 }
+
+/** What the hall has answered, kept under `key` (pl-0z9.4): resonance ids, "niche" the first. */
+export function loadFound(storage: Storage, key: string): string[] {
+  try {
+    const list: unknown = JSON.parse(storage.getItem(key) ?? '[]');
+    return Array.isArray(list) ? list.filter((s): s is string => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFound(storage: Storage, key: string, found: string[]): void {
+  try {
+    storage.setItem(key, JSON.stringify(found));
+  } catch (e) {
+    console.error('what was found could not be kept', e);
+  }
+}

@@ -72,6 +72,7 @@ export class SpaceSound {
   private readonly up = new THREE.Vector3();
   private steps = new Map<string, AudioBuffer>();
   private plops: AudioBuffer[] = [];
+  private played = new Map<string, AudioBuffer>(); // what once() has loaded
   private lastPlop = -1;
   private stepBus: GainNode | null = null;
   private last: THREE.Vector3 | null = null;
@@ -212,6 +213,15 @@ export class SpaceSound {
     const src = new AudioBufferSourceNode(this.context, { buffer, playbackRate: 0.95 + 0.1 * this.random() });
     src.connect(this.stepBus);
     src.start(this.context.currentTime, v * file.seconds, file.seconds);
+  }
+
+  /** A sound played once from `at` (the niche's setar, pl-0z9.4), in the room; silent if the
+   * sound is off. */
+  async once(url: string, at: THREE.Vector3): Promise<void> {
+    if (this.context?.state !== 'running') return;
+    let buffer = this.played.get(url);
+    if (!buffer) this.played.set(url, (buffer = await loadBuffer(this.context, url)));
+    connectSource(this.context, buffer, this.wet, at, KIND.voice, 0, false);
   }
 
   /** A pebble falling into the water at `at`: one of the plops, placed there, in the room. */

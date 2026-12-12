@@ -58,7 +58,9 @@ import {
 } from './layout';
 import { Puzzle } from './puzzle';
 import { DraftingTable, PENROSE, draw as drawPattern, type DraftingData, type Design } from './drafting';
-import { kept, loadRecord, parseSentence, saveRecord, sentence } from './sentences';
+import { kept, loadFound, loadRecord, parseSentence, saveFound, saveRecord, sentence } from './sentences';
+import { Moment, TIMING, type Couplet } from './moment';
+import { type Niche, NicheWatch, nicheHall } from './resonance';
 import { LoadingScreen } from './loading';
 import { LightShafts } from './shafts';
 import { DustMotes } from './dust';
@@ -330,6 +332,11 @@ const nightSky = uniform(new THREE.Vector3());
 const daySky = uniform(1); // the day sky's own faint night, dimmed as the eyes open
 const keyDir = new THREE.Vector3(0, 1, 0); // toward the key light: the sun, or the moon by night
 let sunStrengthNow = 0; // the sun's own, for the kaleidoscope
+// The niche's moment (pl-0z9.4): how far the light has swelled (0 to 1), and by how much it
+// swells the sun when the sky is already clear (else a cloud drifts off it: clouds.clearSun).
+let swellNow = 0;
+let swellBy = 0;
+const SWELL = 0.15;
 
 // The roofed rooms' indirect light, path-traced in Blender at several moments
 // (assets/<world>/bakes/<name>.json) and blended for the sun, in place of the flat terms: the
@@ -568,7 +575,7 @@ function updateSun(): void {
   moon?.update(clock.day, clock.hour, sunDir, 0.45 * daylight);
   const byMoon = moon !== null && moon.strength > 0;
   keyDir.copy(byMoon ? moon.toward : sunDir);
-  const key = byMoon ? moon.strength : strength;
+  const key = byMoon ? moon.strength : strength * (1 + swellBy * swellNow);
   glassLight.tint.value.set(byMoon ? MOON_TINT.r : 1, byMoon ? MOON_TINT.g : 1, byMoon ? MOON_TINT.b : 1);
   const tonight = moon?.tonight ?? null;
   litWithin.value = lamps ? THREE.MathUtils.lerp(1, lampsTurned ?? nightLevel(nightOf(clock.day, clock.hour)), tonight?.stars ?? 0) : 1;
@@ -989,6 +996,64 @@ async function setUpDrafting(): Promise<void> {
     }
     setter.set({ tiling: s.tiling, angle: s.angle, palette: s.palette, scale: s.scale, construction: false }, s.window);
   }
+  if (!setter) return;
+  // In the dev server, a window can be set from the console as a sentence, for tests.
+  if (import.meta.env.DEV) {
+    Object.assign(window, {
+      __setGlass: (said: string) => {
+        const s = parseSentence(said);
+        if (s) setter.set({ tiling: s.tiling, angle: s.angle, palette: s.palette, scale: s.scale, construction: false }, s.window);
+      },
+    });
+  }
+  await setUpNiche(data, setter);
+}
+
+// The first resonance (pl-0z9.4). Every few seconds while the sun's up, and on arrival, the
+// watch asks whether a whole eight-pointed star of the windows' light sits centred in the
+// niche (resonance.ts, the core's light test). When it does, what was found is kept for the
+// Book, wherever you are, and the moment plays (moment.ts): one at a time, the watch waiting
+// until it's over. ?found=check, in the dev server only, lets it answer without the light,
+// so long as some window is set, for tests.
+const WATCH_EVERY = 3; // s
+let watch: NicheWatch | null = null;
+let watchDue = false; // step at the next frame: on arrival
+let watchClock = 0;
+let couplet: Couplet | null = null;
+let setarUrl: string | null = null;
+const nicheVoice = layout.sounds.find((s) => s.id === 'niche-voice');
+const moment = new Moment(document.querySelector<HTMLElement>('#couplet')!, () => {
+  if (setarUrl && nicheVoice) void sound?.once(setarUrl, new THREE.Vector3(...nicheVoice.position));
+});
+async function setUpNiche(data: DraftingData, setter: WindowSetter): Promise<void> {
+  const hall = nicheHall(layout, setter.params, setter.alpha, data, world.place.latitude);
+  const book = assetById.get('book-divan') as { path: string } | undefined;
+  if (!hall || !book) return;
+  // The couplet, from the Book's own text: the found ghazal's first, and Bell's first stanza.
+  const divan = await fetchJSON<{ ghazals: { found_by?: string; couplets: [string, string][]; english?: { stanzas: string[][] } }[] }>(
+    `${import.meta.env.BASE_URL}assets/${book.path}`,
+  );
+  const ghazal = divan.ghazals.find((g) => g.found_by === 'niche');
+  if (ghazal) couplet = { persian: ghazal.couplets[0], english: ghazal.english?.stanzas[0] ?? [] };
+  const setar = assetById.get('music-setar-shur-niche') as { path: string } | undefined;
+  if (setar) setarUrl = `${import.meta.env.BASE_URL}assets/${setar.path}`;
+  const check = import.meta.env.DEV && query.get('found') === 'check';
+  watch = new NicheWatch(hall, check ? (_hall, record) => record.length > 0 : undefined);
+  watchDue = true;
+}
+
+function answered(): void {
+  if (!found.includes('niche')) {
+    found = [...found, 'niche'];
+    if (keeping) saveFound(localStorage, foundKey, found);
+    canvas.dataset.found = found.join(' ');
+  }
+  canvas.dataset.moment = String(Number(canvas.dataset.moment) + 1);
+  // A cloud over the sun drifts off it; a clear sun shines a little stronger.
+  swellBy = 0;
+  if (clouds && clouds.share < 0.95) clouds.clearSun(TIMING.swell);
+  else swellBy = SWELL;
+  moment.begin(timer.getElapsed(), couplet ?? { persian: ['', ''], english: [] }); // an older build's Book: light and sound alone
 }
 
 /** Drawing a pattern from the table into the hall's east windows (pl-aul.3): drawn at the
@@ -1003,20 +1068,32 @@ async function setUpDrafting(): Promise<void> {
 const keeping = !query.has('glass') || query.has('record');
 const recordKey = query.has('record') ? `kaleidoscope/record/${query.get('record')}` : `kaleidoscope/windows/${world.id}/${layout.id}`;
 let record: string[] = keeping ? loadRecord(localStorage, recordKey) : [];
+// What the hall has answered, kept beside the windows (pl-0z9.4); for the Book, and for tests
+// in #scene's data-found (and data-moment, the moments played this visit).
+const foundKey = query.has('record') ? `${recordKey}/found` : `kaleidoscope/found/${world.id}/${layout.id}`;
+let found: string[] = keeping ? loadFound(localStorage, foundKey) : [];
+canvas.dataset.found = found.join(' ');
+canvas.dataset.moment = '0';
 interface WindowStrip {
   u0: number;
   u1: number;
 }
 const WINDOW_NAMES = ['the northernmost', 'the 2nd from the north', 'the 3rd from the north', 'the 3rd from the south', 'the 2nd from the south', 'the southernmost'];
-async function windowSetter(data: DraftingData, table: [number, number, number]): Promise<{ set: (d: Design, window: number | null) => void; names: string[]; nearest: number } | undefined> {
-  const asset = assetById.get('hall-window') as
-    | {
-        path: string;
-        mask: string;
-        head?: string; // the frame with its arch's head open, for a window set here (pl-0z9.4)
-        params: { origin: [number, number]; px_per_m: number; reference_px_per_m: number; star_radius_px: number; windows?: WindowStrip[] };
-      }
-    | undefined;
+interface HallWindowAsset {
+  path: string;
+  mask: string;
+  head?: string; // the frame with its arch's head open, for a window set here (pl-0z9.4)
+  params: { origin: [number, number]; px_per_m: number; reference_px_per_m: number; star_radius_px: number; windows?: WindowStrip[]; niche?: Niche };
+}
+interface WindowSetter {
+  set: (d: Design, window: number | null) => void;
+  names: string[];
+  nearest: number;
+  params: HallWindowAsset['params'];
+  alpha: { mask: Uint8Array; frame: Uint8Array; head: Uint8Array; W: number; H: number }; // for the niche's light test
+}
+async function windowSetter(data: DraftingData, table: [number, number, number]): Promise<WindowSetter | undefined> {
+  const asset = assetById.get('hall-window') as HallWindowAsset | undefined;
   const index = windows.findIndex((w) => w.opening.id === 'hall-east-glass');
   if (!asset || index < 0) return undefined;
   const image = async (path: string) => {
@@ -1028,10 +1105,10 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
   // The east glass as built, to start from: loaded here, as the pane's own may not be in yet.
   const builtId = chosen[index];
   const built = assetById.get(builtId) as GlassAsset | undefined;
-  let frame: HTMLImageElement, mask: HTMLImageElement, builtImage: HTMLImageElement | null;
+  let frame: HTMLImageElement, closed: HTMLImageElement, mask: HTMLImageElement, builtImage: HTMLImageElement | null;
   try {
     // What's set fills the arch's head too: its frame with the head open, when built.
-    [frame, mask, builtImage] = await Promise.all([image(asset.head ?? asset.path), image(asset.mask), built ? image(built.path) : null]);
+    [frame, closed, mask, builtImage] = await Promise.all([image(asset.head ?? asset.path), image(asset.path), image(asset.mask), built ? image(built.path) : null]);
   } catch (e) {
     console.error('drafting: the hall window frame or mask did not load; no setting patterns in the windows', e);
     return undefined;
@@ -1090,7 +1167,18 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
     const where = window === null ? 'all the east windows' : WINDOW_NAMES[window] ?? `window ${window + 1}`;
     if (index === picked) status.textContent = `Drawn at the table, in ${where}: ${design.tiling} tiling · contact angle ${design.angle}°${(design.scale ?? 1) !== 1 ? ` · scale ${design.scale}` : ''} · ${design.palette} · ${backendName}`;
   };
-  return { set, names: strips.map((_, i) => WINDOW_NAMES[i] ?? `window ${i + 1}`), nearest };
+  // The pictures' alpha, for the niche's light test (resonance.ts): the glazed arches, the wood.
+  const alphaOf = (img: HTMLImageElement) => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0);
+    const rgba = g.getImageData(0, 0, W, H).data;
+    return Uint8Array.from({ length: W * H }, (_, i) => rgba[4 * i + 3]);
+  };
+  const alpha = { mask: alphaOf(mask), frame: alphaOf(closed), head: alphaOf(frame), W, H };
+  return { set, names: strips.map((_, i) => WINDOW_NAMES[i] ?? `window ${i + 1}`), nearest, params: asset.params, alpha };
 }
 
 // In the dev server, the puzzle and camera are reachable from the console, for checking.
@@ -1304,6 +1392,21 @@ renderer.setAnimationLoop((now) => {
     clouds.update(clock.day, clock.hour, dt, keyDir, camera.position);
     cloudDome?.position.copy(camera.position);
     if (Math.abs(clouds.share - cloudShareLit) > 0.02) updateSun();
+  }
+  if (watch && !moment.playing) {
+    watchClock += dt;
+    if (watchDue || watchClock >= WATCH_EVERY) {
+      watchClock = 0;
+      watchDue = false;
+      if (sunDir.y > 0 && watch.step(record, clock.day, clock.hour)) answered();
+    }
+  }
+  if (moment.playing || swellNow > 0) {
+    const s = moment.update(timer.getElapsed());
+    if (Math.abs(s - swellNow) > 0.005 || (s === 0 && swellNow > 0)) {
+      swellNow = s;
+      updateSun();
+    }
   }
   flock?.update(timer.getElapsed());
   ripples.update(timer.getElapsed());

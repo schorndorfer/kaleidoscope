@@ -117,6 +117,13 @@ niche. Two decisions followed.
   for about half an hour; a whole star can sit centred there; and the "centred" tolerance is
   set so that fewer than 5% of (window, tiling, angle, scale) choices ever answer. The
   arches, the seasons and the tolerance's evidence are in the studio's sealed file.
+- **Decision 4 (11 Dec 2026): the star must be whole on the wall, as the eye sees it**
+  (owner, from pictures). Renders showed stars answering when the edge of an arch head's
+  light, or the hood, cut them: a ring point above the hood sees no glass, so "none of the
+  ring lit" passed. Now eight more points round a 0.24 m circle must be lit by the same star,
+  and heights are searched only up to 2.55 m, where the 0.45 m ring stays below the hood's
+  spring. Of the sizes shown (0.20, 0.24, 0.28 m), 0.24 m keeps the stars whole in pictures
+  and still leaves a region of choices a player can find by feel. The counts are sealed.
 
 ## Constraints
 
