@@ -76,8 +76,9 @@ own worktree on a `task/<id>` branch. Read your role from what you can see:
 
 - You are in a worktree on a `task/<id>` branch, and the user hasn't named you the
   integrator: you are a **worker**. Land as a worker (below), never to `main`.
-- You are in the main checkout and the user has named you the integrator, or asks you to
-  land work marked ready: you are the **integrator**. Land each ready branch as below.
+- You are in the main checkout and the session was started with `integrate`, or the user
+  has named you the integrator or asks you to land work marked ready: you are the
+  **integrator**. Land each ready branch as below.
 - You work alone (no other agent's issue in progress, no `ready-to-land` issues waiting):
   land your own branch to `main` yourself, as the integrator would.
 
