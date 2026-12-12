@@ -1324,6 +1324,12 @@ const startView = [query.get('view'), layout.id === world.start.space ? world.st
   layout.views.some((v) => v.id === id),
 );
 setView(startView ?? layout.views[0]?.id ?? '');
+// ?eye=x,y,z&look=x,y,z: any eye, for pictures from where no named view stands.
+const eyeAt = query.get('eye')?.split(',').map(Number);
+const lookAt = query.get('look')?.split(',').map(Number);
+if (eyeAt?.length === 3 && lookAt?.length === 3 && [...eyeAt, ...lookAt].every(Number.isFinite)) {
+  walker.lookFrom(new THREE.Vector3(...eyeAt), new THREE.Vector3(...lookAt));
+}
 dayInput.value = String(clock.day);
 updateSun();
 
