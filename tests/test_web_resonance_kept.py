@@ -45,11 +45,14 @@ def test_the_niche_is_found_and_kept(tmp_path):
     assert seen["back"]["moment"] == "0"
 
 
-def test_no_second_moment_while_one_plays(tmp_path):
+def test_no_second_moment_while_one_plays_nor_after(tmp_path):
+    """Setting another window mid-moment starts no second one, and nor does the watch's next
+    look once the moment is over (about 30 s): the star in the niche is the same window's
+    (found=check: the first window set answers)."""
     seen = _frames(
         tmp_path,
         [f"twice={HALL}&record=t&glass={SIX}&found=check"],
-        SECONDS="9",
+        SECONDS="40",
         AT="5:window.__setGlass('east-4:6.6.6:30:Kashan')",
     )
     assert seen["twice"]["moment"] == "1"
@@ -63,3 +66,24 @@ def test_it_answers_on_arrival(tmp_path):
     assert seen["set"].get("found", "") == ""  # six points: the light didn't answer
     assert seen["arrive"]["found"] == "niche"  # the restored windows, with no window set
     assert seen["arrive"]["moment"] == "1"
+
+
+def test_a_view_that_keeps_nothing_still_answers(tmp_path):
+    """A ?glass= view keeps no record between visits, but the windows it sets are this visit's,
+    and the niche can answer them (as Godot's --glass)."""
+    seen = _frames(tmp_path, [f"view={HALL}&glass={SIX}&found=check"])
+    assert seen["view"]["moment"] == "1"
+
+
+def test_out_of_the_hall_the_moment_writes_nothing(tmp_path):
+    """Out of the room the niche opens from, the moment is the light and a far setar; the
+    couplet is for one who's there (owner, 11 Dec 2026). The Book still gets the ghazal."""
+    court = "view=pool&t=8.5&day=172&clouds=0"
+    seen = _frames(
+        tmp_path,
+        [f"court={court}&glass={SIX}&found=check", f"hall={HALL}&glass={SIX}&found=check"],
+    )
+    assert seen["court"]["moment"] == "1"
+    assert seen["court"]["found"] == "niche"
+    assert seen["court"]["written"] == "0"
+    assert seen["hall"]["written"] == "1"

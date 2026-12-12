@@ -4,7 +4,7 @@
 #   Godot --path godot --fixed-fps 30 --script ../tools/godot_drafting.gd -- --mute --before a.png --after b.png
 # (not headless: the glass is drawn in a viewport, and a headless Godot draws nothing)
 # The niche (pl-0z9.4): --niche_seconds <s> runs the scene that long (at --fixed-fps), then prints
-# what was found and the moments played after "PL niche "; --niche_set_at <s>:<sentence> sets a
+# what was found, the moments played and those that wrote the couplet after "PL niche "; --niche_set_at <s>:<sentence> sets a
 # window then; --niche_shots <dir> saves a frame each second (niche-NN.png), to show the moment.
 extends SceneTree
 
@@ -48,7 +48,7 @@ func _niche() -> void:
 			RenderingServer.force_draw(false)
 			var image := root.get_texture().get_image()
 			image.save_png(String(args["niche_shots"]).path_join("niche-%02d.png" % (f / int(fps))))
-	print("PL niche ", JSON.stringify({"found": scene.found, "moments": scene.moments}))
+	print("PL niche ", JSON.stringify({"found": scene.found, "moments": scene.moments, "written": scene.written}))
 	quit()
 
 

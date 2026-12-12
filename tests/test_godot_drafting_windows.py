@@ -84,19 +84,29 @@ def _niche(record, *extra, seconds=2):
     return json.loads(lines[-1].removeprefix("PL niche "))
 
 
+def _seen(got):  # what was found and the moments played
+    return {k: got[k] for k in ("found", "moments")}
+
+
 def test_the_niche_is_found_and_kept(tmp_path):
     record = tmp_path / "windows.json"
-    assert _niche(record, "--glass", SIX, "--found", "check") == {"found": ["niche"], "moments": 1}
+    assert _seen(_niche(record, "--glass", SIX, "--found", "check")) == {
+        "found": ["niche"],
+        "moments": 1,
+    }
     assert json.loads((tmp_path / "windows.found.json").read_text()) == ["niche"]
     # Kept, though nothing answers this visit.
-    assert _niche(record) == {"found": ["niche"], "moments": 0}
+    assert _seen(_niche(record)) == {"found": ["niche"], "moments": 0}
 
 
-def test_no_second_moment_while_one_plays(tmp_path):
+def test_no_second_moment_while_one_plays_nor_after(tmp_path):
+    """Setting another window mid-moment starts no second one, and nor does the watch's next
+    look once the moment is over (about 30 s): the star in the niche is the same window's
+    (--found check: the first window set answers)."""
     seen = _niche(
         tmp_path / "windows.json",
         *["--glass", SIX, "--found", "check", "--niche_set_at", "5:east-4:6.6.6:30:Kashan"],
-        seconds=9,
+        seconds=40,
     )
     assert seen["moments"] == 1
 
@@ -105,7 +115,7 @@ def test_it_answers_on_arrival(tmp_path):
     record = tmp_path / "windows.json"
     assert _niche(record, "--glass", SIX)["found"] == []  # six points: the light didn't answer
     # The restored windows, with no window set this visit.
-    assert _niche(record, "--found", "check") == {"found": ["niche"], "moments": 1}
+    assert _seen(_niche(record, "--found", "check")) == {"found": ["niche"], "moments": 1}
 
 
 def _book_ghazals(tmp_path, found):
@@ -128,3 +138,13 @@ def test_the_book_holds_a_found_ghazal_only_once_found(tmp_path):
     assert hidden, "no ghazal waits to be found"
     assert set(_book_ghazals(tmp_path, [])) == shown
     assert set(_book_ghazals(tmp_path, ["niche"])) == shown | hidden
+
+
+def test_out_of_the_hall_the_moment_writes_nothing(tmp_path):
+    """Out of the room the niche opens from, the moment is the light and a far setar; the
+    couplet is for one who's there (owner, 11 Dec 2026). The Book still gets the ghazal."""
+    court = _niche(tmp_path / "a.json", "--view", "pool", "--glass", SIX, "--found", "check")
+    hall = _niche(tmp_path / "b.json", "--view", "glass", "--glass", SIX, "--found", "check")
+    assert court["moments"] == 1 and court["found"] == ["niche"]
+    assert court["written"] == 0
+    assert hall["written"] == 1

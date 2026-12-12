@@ -187,11 +187,34 @@ static func _column_blocks(p: Vector3, s: Vector3, t_max: float, c: Dictionary) 
 	return minf(y0, y1) < base + float(c["height"]) and maxf(y0, y1) > base
 
 
-static func _stars_of(h: Dictionary, d: Dictionary) -> Array:
+const KEEP_DESIGNS := 12  # the designs whose stars are kept, the latest asked for
+
+
+## A design's stars, and a grid of them by centre (cells three edges wide: no star reaches a
+## pixel more than three edges from its centre), so a lookup reads nine cells, not every star.
+static func _stars_of(h: Dictionary, d: Dictionary) -> Dictionary:
 	var key := "%s:%s:%s" % [d["tiling"], d["angle"], d["scale"]]
-	if not h["stars"].has(key):
-		h["stars"][key] = Drafting.stars_in(h["draft"], d, h["radius"], h["at"], Vector2(h["w"], h["h"]))
-	return h["stars"][key]
+	var kept: Dictionary = h["stars"]
+	if kept.has(key):
+		var found: Dictionary = kept[key]
+		kept.erase(key)  # to the end: the latest asked for
+		kept[key] = found
+		return found
+	var stars: Array = Drafting.stars_in(h["draft"], d, h["radius"], h["at"], Vector2(h["w"], h["h"]))
+	var cell := 1.0
+	for s in stars:
+		cell = maxf(cell, 3.0 * float(s["edge"]))
+	var grid := {}
+	for index in stars.size():
+		var c: Vector2 = stars[index]["centre"]
+		var at := Vector2i(floori(c.x / cell), floori(c.y / cell))
+		if not grid.has(at):
+			grid[at] = []
+		grid[at].append(index)
+	if kept.size() >= KEEP_DESIGNS:
+		kept.erase(kept.keys()[0])
+	kept[key] = {"stars": stars, "grid": grid, "cell": cell}
+	return kept[key]
 
 
 ## Which star of `said`'s pattern holds the glass pixel: {"index", "points", "centre"}; {} in a
@@ -200,8 +223,17 @@ static func star_at(h: Dictionary, said: String, px: Vector2) -> Dictionary:
 	var d := Drafting.parse_sentence(said)
 	if d.is_empty():
 		return {}
-	var stars := _stars_of(h, d)
-	for index in stars.size():
+	var design := _stars_of(h, d)
+	var stars: Array = design["stars"]
+	var grid: Dictionary = design["grid"]
+	var cell: float = design["cell"]
+	var near: Array = []
+	var at := Vector2i(floori(px.x / cell), floori(px.y / cell))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			near.append_array(grid.get(at + Vector2i(dx, dy), []))
+	near.sort()  # in the pattern's order, as the core's
+	for index in near:
 		var s: Dictionary = stars[index]
 		var e: float = s["edge"]
 		if px.distance_to(s["centre"]) > 3.0 * e:  # beyond any tile's reach
@@ -235,8 +267,13 @@ static func whole_star(n: Dictionary, core: Array, ring: Array, off: float) -> b
 
 ## Does the niche answer the windows `record` sets, at this solar hour of this day?
 static func niche_answers(h: Dictionary, record: Array, day: float, hour: float) -> bool:
+	return niche_answer(h, record, day, hour) != ""
+
+
+## The sentence whose star answers in the niche, at this solar hour of this day; "" if none does.
+static func niche_answer(h: Dictionary, record: Array, day: float, hour: float) -> String:
 	if record.is_empty():
-		return false
+		return ""
 	var sun := Space.sun_direction(hour, int(day), float(h["latitude"]))
 	var n: Dictionary = h["niche"]
 	var said := {}
@@ -277,25 +314,30 @@ static func niche_answers(h: Dictionary, record: Array, day: float, hour: float)
 			ring_hits.append({} if t.is_empty() or t[0] != strip else star_at(h, sentence, Vector2(t[1], t[2])))
 		var off: float = (hits[0]["centre"] as Vector2).distance_to(Vector2(traced[0][1], traced[0][2])) / float(h["px_per_m"])
 		if whole_star(n, hits, ring_hits, off):
-			return true
-	return false
+			return sentence
+	return ""
 
 
-## Run every few seconds of sky time: true once, when the niche starts answering a record; not
-## again for that record until the day changes.
+## Run every few seconds of sky time: true when the niche answers, once a day for each window's
+## sentence that answers ("the same windows the same morning", the spec, is the window whose star
+## is in the niche: setting others while it stays doesn't answer again).
 class NicheWatch:
 	var hall: Dictionary
-	var _answered := ""
+	var _answered := {}  # "sentence#day" -> true, for today
 	var _resonance: GDScript = load("res://resonance.gd")  # (an inner class can't see its script's statics)
-	var _answers: Callable  # (hall, record, day, hour) -> bool: the light test, or a test's stand-in
+	var _answer: Callable  # (hall, record, day, hour) -> String: the light test, or a test's stand-in
 
-	func _init(h: Dictionary, answers := Callable()) -> void:
+	func _init(h: Dictionary, answer := Callable()) -> void:
 		hall = h
-		_answers = answers if answers.is_valid() else _resonance.niche_answers
+		_answer = answer if answer.is_valid() else _resonance.niche_answer
 
 	func step(record: Array, day: float, hour: float) -> bool:
-		var key := "%s#%d" % ["|".join(record), int(day)]
-		if _answered == key or not _answers.call(hall, record, day, hour):
+		var said: String = _answer.call(hall, record, day, hour)
+		var today := "#%d" % int(day)
+		if said == "" or _answered.has(said + today):
 			return false
-		_answered = key
+		for k in _answered.keys():
+			if not String(k).ends_with(today):
+				_answered.erase(k)
+		_answered[said + today] = true
 		return true

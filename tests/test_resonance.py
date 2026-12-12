@@ -129,7 +129,9 @@ def test_the_star_must_light_its_body_not_only_its_heart():
 def test_the_watch_answers_once_a_day(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        resonance, "niche_answers", lambda layout, record, day, hour: calls.append(1) or True
+        resonance,
+        "niche_answer",
+        lambda layout, record, day, hour: calls.append(1) or record[-1],
     )
     watch = resonance.NicheWatch(None)
     record = ["east-3:4.8.8:62:Shiraz:0.5"]
@@ -137,6 +139,32 @@ def test_the_watch_answers_once_a_day(monkeypatch):
     assert not any(watch.step(record, 120.0, 6.0 + m / 60) for m in range(1, 31))
     assert watch.step(record, 121.0, 6.0)
     assert not watch.step(record, 121.0, 6.1)
+
+
+def test_the_watch_answers_once_a_day_for_the_window_that_answers(monkeypatch):
+    """ "The same windows the same morning" (the spec): the window whose star is in the niche.
+    Setting another window, while that star stays, doesn't answer again; nor does going back
+    to a window that already answered today. A different window answering does."""
+    a = "east-5:4.8.8:30:Shiraz:0.9"
+    b = "east-4:4.8.8:40:Shiraz"
+    other = "east-2:6.6.6:30:Kashan"
+    monkeypatch.setattr(
+        resonance,
+        "niche_answer",
+        lambda layout, record, day, hour: next((s for s in record if s != other), None),
+    )
+    watch = resonance.NicheWatch(None)
+    assert watch.step([a], 120.0, 6.0)
+    assert not watch.step([a, other], 120.0, 6.1)  # another window set: the same star
+    assert watch.step([b], 120.0, 6.2)  # a different window answering
+    assert not watch.step([a], 120.0, 6.3)  # back to the first: it answered today
+    assert watch.step([a], 121.0, 6.0)  # tomorrow
+
+
+def test_niche_answer_names_the_sentence_and_niche_answers_agrees(layout):
+    every = ["east:4.8.8:62:Shiraz:0.5"]
+    assert resonance.niche_answer(layout, every, 172, 2.0) is None
+    assert resonance.niche_answer(layout, [], 172, 9.0) is None
 
 
 @pytest.mark.parametrize("tiling", ["girih", "penrose", "darb-i-imam"])
@@ -248,6 +276,15 @@ def test_godot_traces_the_same(port_cases, built_manifest, tmp_path):
     line = next((x for x in out.stdout.splitlines() if x.startswith("PL resonance ")), None)
     assert line, out.stdout[-2000:] + out.stderr[-2000:]
     _agrees(json.loads(line.removeprefix("PL resonance ")), expected)
+
+
+def test_the_ports_are_told_the_niches_room(layout):
+    """Out of it, the moment is the light and a far setar, never the couplet (owner, 11 Dec
+    2026): the ports learn which room the niche opens from, as they name no place."""
+    from shapely.geometry import Point
+
+    room = layout.room(resonance.port_params()["room"])
+    assert room.polygon.contains(Point(resonance.NICHE_MOUTH_X + 0.5, resonance.NICHE_Z))
 
 
 def test_the_niche_is_given_to_the_ports(built_manifest):

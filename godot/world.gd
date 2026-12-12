@@ -111,6 +111,10 @@ var swell_by := 0.0  # and by how much the sun swells (0 while a cloud drifts of
 var found: Array = []  # what's been found here: "niche"
 var found_path := ""  # where it's kept ("" keeps nothing)
 var moments := 0  # the moments played this visit
+# Out of the room the niche opens from, the moment is the light and a far setar (it sounds from
+# the niche); the couplet is for one who's there (owner, 11 Dec 2026).
+var niche_room := ""
+var written := 0  # the moments this visit that wrote the couplet
 # The filmic curve's key, a stop over the web's: the curve's toe darkens what's dim, and a
 # winter morning in the Glass Hall (light ~0.3% of white) read black at 1.
 const KEY := 2.0
@@ -443,9 +447,11 @@ func _set_up_niche(assets: String, id: String, space: String, layout: Dictionary
 		JSON.parse_string(FileAccess.get_file_as_string(assets + by_id["drafting-data"]["path"])),
 		float(world["place"]["latitude"]),
 	)
-	var check := func(_h: Dictionary, record: Array, _d: float, _hr: float) -> bool: return not record.is_empty()
+	# --found check: the first window set answers, whatever the light.
+	var check := func(_h: Dictionary, record: Array, _d: float, _hr: float) -> String: return "" if record.is_empty() else String(record[0])
 	watch = Resonance.NicheWatch.new(hall, check if args.get("found", "") == "check" else Callable())
 	drafting.windows_set.connect(func() -> void: watch_due = true)
+	niche_room = String(window["params"]["niche"].get("room", ""))
 	# The couplet, from the Book's own text: the found ghazal's first, and Bell's first stanza.
 	if by_id.has("book-divan"):
 		var divan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(assets + by_id["book-divan"]["path"]))
@@ -515,7 +521,12 @@ func _answered() -> void:
 	else:
 		swell_by = SWELL
 	moment_clock = 0.0
-	moment.begin(0.0, couplet if not couplet.is_empty() else {"persian": ["", ""], "english": []})
+	var there: bool = not aloft and sound.room_at(walker.feet).get("id", "") == niche_room
+	if there and not couplet.is_empty():
+		written += 1
+		moment.begin(0.0, couplet)
+	else:  # (an older build's Book has no couplet)
+		moment.begin(0.0, {"persian": ["", ""], "english": []})
 
 
 static func _date(day_of_year: int) -> String:

@@ -992,7 +992,8 @@ async function setUpDrafting(): Promise<void> {
     const known = s && (s.tiling in data.tilings || s.tiling === PENROSE) && s.palette in data.palettes;
     if (!setter || !s || !known || (s.window !== null && s.window >= setter.names.length)) {
       console.error(`let go of the window ${said}: no such window, tiling or palette`);
-      if (keeping) saveRecord(localStorage, recordKey, (record = record.filter((r) => r !== said)));
+      record = record.filter((r) => r !== said);
+      if (keeping) saveRecord(localStorage, recordKey, record);
       continue;
     }
     setter.set({ tiling: s.tiling, angle: s.angle, palette: s.palette, scale: s.scale, construction: false }, s.window);
@@ -1019,6 +1020,7 @@ async function setUpDrafting(): Promise<void> {
 const WATCH_EVERY = 3; // s
 let watch: NicheWatch | null = null;
 let watchDue = false; // step at the next frame: on arrival
+let nicheRoom: string | null = null; // the room the niche opens from (resonance.ts Niche.room)
 let watchClock = 0;
 let couplet: Couplet | null = null;
 let setarUrl: string | null = null;
@@ -1030,6 +1032,7 @@ async function setUpNiche(data: DraftingData, setter: WindowSetter): Promise<voi
   const hall = nicheHall(layout, setter.params, setter.alpha, data, world.place.latitude);
   const book = assetById.get('book-divan') as { path: string } | undefined;
   if (!hall || !book) return;
+  nicheRoom = hall.niche.room;
   // The couplet, from the Book's own text: the found ghazal's first, and Bell's first stanza.
   const divan = await fetchJSON<{ ghazals: { found_by?: string; couplets: [string, string][]; english?: { stanzas: string[][] } }[] }>(
     `${import.meta.env.BASE_URL}assets/${book.path}`,
@@ -1039,9 +1042,15 @@ async function setUpNiche(data: DraftingData, setter: WindowSetter): Promise<voi
   const setar = assetById.get('music-setar-shur-niche') as { path: string } | undefined;
   if (setar) setarUrl = `${import.meta.env.BASE_URL}assets/${setar.path}`;
   const check = import.meta.env.DEV && query.get('found') === 'check';
-  watch = new NicheWatch(hall, check ? (_hall, record) => record.length > 0 : undefined);
+  // ?found=check: the first window set answers, whatever the light.
+  watch = new NicheWatch(hall, check ? (_hall, record) => record[0] ?? null : undefined);
   watchDue = true;
 }
+
+// Out of the room the niche opens from, the moment is the light and a far setar (it sounds from
+// the niche); the couplet is for one who's there (owner, 11 Dec 2026). data-written counts the
+// moments that wrote it.
+canvas.dataset.written = '0';
 
 function answered(): void {
   if (!found.includes('niche')) {
@@ -1054,7 +1063,10 @@ function answered(): void {
   swellBy = 0;
   if (clouds && clouds.share < 0.95) clouds.clearSun(TIMING.swell);
   else swellBy = SWELL;
-  moment.begin(timer.getElapsed(), couplet ?? { persian: ['', ''], english: [] }); // an older build's Book: light and sound alone
+  const there = inRoom(camera.position.x, camera.position.z, camera.position.y)?.id === nicheRoom;
+  const written = there && couplet ? couplet : { persian: ['', ''] as [string, string], english: [] }; // (an older build's Book has none)
+  if (written === couplet) canvas.dataset.written = String(Number(canvas.dataset.written) + 1);
+  moment.begin(timer.getElapsed(), written);
 }
 
 /** Drawing a pattern from the table into the hall's east windows (pl-aul.3): drawn at the
@@ -1065,7 +1077,7 @@ function answered(): void {
  * keeping the glass they have. */
 // The windows you set are kept between visits (pl-0z9.3), in this browser, as sentences
 // (sentences.ts). A ?glass= view shows what it says and keeps nothing, unless it names a record
-// of its own (?record=, for tests).
+// of its own (?record=, for tests); its windows are still this visit's record, for the niche.
 const keeping = !query.has('glass') || query.has('record');
 const recordKey = query.has('record') ? `kaleidoscope/record/${query.get('record')}` : `kaleidoscope/windows/${world.id}/${layout.id}`;
 let record: string[] = keeping ? loadRecord(localStorage, recordKey) : [];
@@ -1164,7 +1176,11 @@ async function windowSetter(data: DraftingData, table: [number, number, number])
     pane.set(tex, opening.panel, plane);
     updateSun(); // the bounce light depends on the glass colour
     chosen[index] = 'drafted';
-    if (keeping) saveRecord(localStorage, recordKey, (record = kept(record, sentence({ window, tiling: design.tiling, angle: design.angle, palette: design.palette, scale: design.scale ?? 1 }))));
+    // This visit's windows are known to the niche's watch whether or not they're kept, and it
+    // looks at once (as Godot's).
+    record = kept(record, sentence({ window, tiling: design.tiling, angle: design.angle, palette: design.palette, scale: design.scale ?? 1 }));
+    if (keeping) saveRecord(localStorage, recordKey, record);
+    watchDue = true;
     const where = window === null ? 'all the east windows' : WINDOW_NAMES[window] ?? `window ${window + 1}`;
     if (index === picked) status.textContent = `Drawn at the table, in ${where}: ${design.tiling} tiling · contact angle ${design.angle}°${(design.scale ?? 1) !== 1 ? ` · scale ${design.scale}` : ''} · ${design.palette} · ${backendName}`;
   };
@@ -1229,7 +1245,10 @@ if (windows.length) {
   if (choosable.length) pickWindow(choosable[0]);
   picker.addEventListener('change', () => {
     // A built design over the east windows covers what the table set in them.
-    if (windows[picked].opening.id === 'hall-east-glass' && keeping) saveRecord(localStorage, recordKey, (record = []));
+    if (windows[picked].opening.id === 'hall-east-glass') {
+      record = [];
+      if (keeping) saveRecord(localStorage, recordKey, record);
+    }
     showGlass(picked, picker.value);
   });
   if (choosable.length > 1) {

@@ -45,12 +45,14 @@ CENTRE_TOLERANCE = 0.10  # the star's centre within this of the circle's, m (in 
 STAR_POINTS = 8  # as the muqarnas: eight-fold
 SEEING_ELEVATION = 4.0  # the sun's height, degrees, below which nothing is seen by it
 LATITUDE = 29.6  # Shiraz, as persia/world.py rounds it
+ROOM = "hall"  # the room the niche opens from: the couplet is written only for one in it
 
 
-def port_params() -> dict[str, float]:
+def port_params() -> dict[str, float | str]:
     """The niche and the trigger's numbers, for the renderers' ports (exported with the
     hall-window asset): they trace in their own frame (z south) and name no place."""
     return {
+        "room": ROOM,
         "back_x": NICHE_X,
         "z": NICHE_Z,
         "radius": NICHE_RADIUS,
@@ -98,7 +100,7 @@ _HALLS: dict[int, tuple] = {}  # by the layout's identity (a layout isn't hashab
 def _hall(layout: Layout):
     """The east wall's plane, the hall's columns and the buildings round the court."""
     if id(layout) not in _HALLS:
-        hall = layout.room("hall")
+        hall = layout.room(ROOM)
         (east,) = (
             w for w, os in hall.openings.items() if any(o.id == "hall-east-glass" for o in os)
         )
@@ -206,8 +208,14 @@ def _whole_star(
 
 def niche_answers(layout: Layout, record: list[str], day: float, hour: float) -> bool:
     """Does the niche answer the windows `record` sets, at this solar hour of this day?"""
+    return niche_answer(layout, record, day, hour) is not None
+
+
+def niche_answer(layout: Layout, record: list[str], day: float, hour: float) -> str | None:
+    """The sentence whose star answers in the niche, at this solar hour of this day; None if
+    none does."""
     if not record:
-        return False
+        return None
     sun = sun_direction(hour, int(day), LATITUDE)
     said: dict[int, str] = {}
     for s in record:  # oldest first: "east" sets them all, a window's own sentence after wins
@@ -237,21 +245,22 @@ def niche_answers(layout: Layout, record: list[str], day: float, hour: float) ->
         centre = _stars(tiling, angle, scale)[2][hits[0][0]]
         off = math.dist(centre, (traced[0][1], traced[0][2])) / PANEL.px_per_m
         if _whole_star(hits, ring_hits, off):
-            return True
-    return False
+            return sentence
+    return None
 
 
 class NicheWatch:
-    """Run every few seconds of sky time: True once, when the niche starts answering a record;
-    not again for that record until the day changes."""
+    """Run every few seconds of sky time: True when the niche answers, once a day for each
+    window's sentence that answers ("the same windows the same morning", the spec, is the
+    window whose star is in the niche: setting others while it stays doesn't answer again)."""
 
     def __init__(self, layout: Layout | None) -> None:
         self.layout = layout
-        self._answered: tuple[tuple[str, ...], int] | None = None
+        self._answered: set[tuple[str, int]] = set()
 
     def step(self, record: list[str], day: float, hour: float) -> bool:
-        key = (tuple(record), int(day))
-        if self._answered == key or not niche_answers(self.layout, record, day, hour):
+        said = niche_answer(self.layout, record, day, hour)
+        if said is None or (said, int(day)) in self._answered:
             return False
-        self._answered = key
+        self._answered = {k for k in self._answered if k[1] == int(day)} | {(said, int(day))}
         return True

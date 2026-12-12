@@ -15,6 +15,7 @@ type XY = [number, number];
 /** The niche and the trigger's numbers, as the core exports them with the hall-window asset
  * (persia/resonance.py `port_params`): in plan, z north. */
 export interface Niche {
+  room: string; // the room it opens from: the couplet is written only for one in it
   back_x: number;
   z: number;
   radius: number; // its back wall, a half-cylinder round its mouth
@@ -152,14 +153,35 @@ export function throughGlass(hall: NicheHall, sun: THREE.Vector3, p: THREE.Vecto
   return [strip, u, v];
 }
 
-const drawn = new Map<string, DrawnStar[]>();
+/** A design's stars, and a grid of them by centre (cells three edges wide: no star reaches a
+ * pixel more than three edges from its centre), so a lookup reads nine cells, not every star. */
+interface Design {
+  stars: DrawnStar[];
+  grid: Map<string, number[]>;
+  cell: number;
+}
+const KEEP_DESIGNS = 12; // the designs whose stars are kept, the latest asked for
+const drawn = new Map<string, Design>();
 
-function starsOf(hall: NicheHall, tiling: string, angle: number, scale: number): DrawnStar[] {
+function starsOf(hall: NicheHall, tiling: string, angle: number, scale: number): Design {
   const key = `${tiling}:${angle}:${scale}`;
-  if (!drawn.has(key)) {
-    drawn.set(key, starsIn(hall.drafting, { tiling, angle, palette: '', scale, construction: false }, hall.radius, hall.origin, hall.W, hall.H));
+  const found = drawn.get(key);
+  if (found) {
+    drawn.delete(key); // to the end: the latest asked for
+    drawn.set(key, found);
+    return found;
   }
-  return drawn.get(key)!;
+  const stars = starsIn(hall.drafting, { tiling, angle, palette: '', scale, construction: false }, hall.radius, hall.origin, hall.W, hall.H);
+  const cell = Math.max(1, ...stars.map((s) => 3 * s.edge));
+  const grid = new Map<string, number[]>();
+  stars.forEach((s, index) => {
+    const at = `${Math.floor(s.centre[0] / cell)},${Math.floor(s.centre[1] / cell)}`;
+    grid.set(at, [...(grid.get(at) ?? []), index]);
+  });
+  if (drawn.size >= KEEP_DESIGNS) drawn.delete(drawn.keys().next().value!);
+  const design = { stars, grid, cell };
+  drawn.set(key, design);
+  return design;
 }
 
 function inside(ring: XY[], x: number, y: number): boolean {
@@ -190,8 +212,12 @@ function distanceToEdges(ring: XY[], x: number, y: number): number {
 export function starAt(hall: NicheHall, said: string, [x, y]: XY): { index: number; points: number; centre: XY } | null {
   const d = parseSentence(said);
   if (!d) return null;
-  const stars = starsOf(hall, d.tiling, d.angle, d.scale);
-  for (let index = 0; index < stars.length; index++) {
+  const { stars, grid, cell } = starsOf(hall, d.tiling, d.angle, d.scale);
+  const [cx, cy] = [Math.floor(x / cell), Math.floor(y / cell)];
+  const near: number[] = [];
+  for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) near.push(...(grid.get(`${cx + dx},${cy + dy}`) ?? []));
+  near.sort((a, b) => a - b); // in the pattern's order, as the core's
+  for (const index of near) {
     const s = stars[index];
     if (Math.hypot(x - s.centre[0], y - s.centre[1]) > 3 * s.edge) continue; // beyond any tile's reach
     if (inside(s.outline, x, y) && distanceToEdges(s.outline, x, y) >= 0.04 * s.edge) {
@@ -212,7 +238,12 @@ export function wholeStar(n: Niche, core: Hit[], ring: Hit[], off: number): bool
 
 /** Does the niche answer the windows `record` sets, at this solar hour of this day? */
 export function nicheAnswers(hall: NicheHall, record: string[], day: number, hour: number): boolean {
-  if (!record.length) return false;
+  return nicheAnswer(hall, record, day, hour) !== null;
+}
+
+/** The sentence whose star answers in the niche, at this solar hour of this day; null if none does. */
+export function nicheAnswer(hall: NicheHall, record: string[], day: number, hour: number): string | null {
+  if (!record.length) return null;
   const sun = sunDirection(hour, Math.trunc(day), hall.latitude, new THREE.Vector3());
   const n = hall.niche;
   const said = new Map<number, string>();
@@ -238,28 +269,31 @@ export function nicheAnswers(hall: NicheHall, record: string[], day: number, hou
     });
     const [cx, cy] = hits[0].centre;
     const off = Math.hypot(cx - traced[0]![1], cy - traced[0]![2]) / hall.pxPerM;
-    if (wholeStar(n, hits, ringHits, off)) return true;
+    if (wholeStar(n, hits, ringHits, off)) return sentence;
   }
-  return false;
+  return null;
 }
 
-/** Run every few seconds of sky time: true once, when the niche starts answering a record;
- * not again for that record until the day changes. */
+/** Run every few seconds of sky time: true when the niche answers, once a day for each
+ * window's sentence that answers ("the same windows the same morning", the spec, is the window
+ * whose star is in the niche: setting others while it stays doesn't answer again). */
 export class NicheWatch {
-  private answered: string | null = null;
+  private answered = new Set<string>();
   private hall: NicheHall;
-  private answers: typeof nicheAnswers;
+  private answer: typeof nicheAnswer;
 
-  /** `answers` is the light test; the dev server's ?found=check swaps in one that skips the light. */
-  constructor(hall: NicheHall, answers: typeof nicheAnswers = nicheAnswers) {
+  /** `answer` is the light test; the dev server's ?found=check swaps in one that skips the light. */
+  constructor(hall: NicheHall, answer: typeof nicheAnswer = nicheAnswer) {
     this.hall = hall;
-    this.answers = answers;
+    this.answer = answer;
   }
 
   step(record: string[], day: number, hour: number): boolean {
-    const key = `${record.join('|')}#${Math.trunc(day)}`;
-    if (this.answered === key || !this.answers(this.hall, record, day, hour)) return false;
-    this.answered = key;
+    const said = this.answer(this.hall, record, day, hour);
+    const today = `#${Math.trunc(day)}`;
+    if (said === null || this.answered.has(said + today)) return false;
+    this.answered = new Set([...this.answered].filter((k) => k.endsWith(today)));
+    this.answered.add(said + today);
     return true;
   }
 }

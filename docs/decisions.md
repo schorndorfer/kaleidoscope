@@ -996,3 +996,38 @@ a blurred sample near that edge can include sky. Fade the reflected part of
 the stone over one to two sample widths from the floor outline. Measuring the
 width in screen pixels keeps it narrow even at a grazing angle. The stone's
 own light, the wall geometry and the pools stay as they were.
+
+## The first resonance (pl-0z9.4)
+
+When the light of the windows you make lands in the Glass Hall's niche as one whole
+eight-pointed star, the hall answers. It is found by the light, never by a password: nothing in
+this repository names a window, a day or an hour that answers (those are sealed in the studio).
+The design is `docs/superpowers/specs/2026-12-10-first-resonance-design.md`.
+
+- **The light test** (`persia/resonance.py`) traces points on the niche's back wall towards the
+  sun, through the east wall, into the glass picture, and asks which star of each window's
+  sentence lights them. It answers when one eight-pointed star lights a small core (0.15 m) and
+  a body circle (0.24 m) round the niche's centre, lights none of a ring at 0.45 m, and is
+  centred within 0.10 m; at heights the sun can reach, with the ring kept below the hood. The
+  star must be eight-pointed like the niche's muqarnas. The body circle came later (owner,
+  11 Dec 2026): renders showed stars answering that the edge of an arch head's light had cut.
+- **What made it possible:** scale became the sentence's fifth word, and a window you set takes
+  your pattern in its arch head too (light reaches the niche only through the heads).
+- **Both renderers port the test** (`web/src/resonance.ts`, `godot/resonance.gd`), reading the
+  niche and its numbers from the `hall-window` asset, and are held to the core point by point
+  (`tests/test_resonance.py`) and on the sealed answers (the studio).
+- **The moment** (`web/src/moment.ts`, `godot/moment.gd`), about half a minute: the light
+  swells (a cloud drifts off the sun, or a clear sun strengthens), a setar phrase in Shur sounds
+  from the niche, and the first couplet of Hafez's ghazal 490 is written word by word, with
+  Gertrude Bell's English (her XXIV) fading in beneath; it holds, then fades. One at a time:
+  the watch waits while it plays. It answers once a day for each window whose star is in the
+  niche ("the same windows the same morning"): setting other windows while that star stays
+  doesn't answer again. In Godot the text's shadow is deeper than the web's, since from below
+  the hood the English crosses the lit star.
+- **Only in the hall is the couplet written** (owner, 11 Dec 2026). Elsewhere the moment is the
+  light and the setar, heard from the niche, far off; the ghazal still goes into the Book, so
+  you find out from it. The ports learn the niche's room with its numbers (`room`).
+- **What's found is kept,** as the windows are (`found` beside their record), and the hub's
+  Book holds ghazal 490 only once it has been found (`"found_by": "niche"` in `divan.json`).
+- Not yet (Beads): a reed pen's true stroke order (pl-0z9.6), found ghazals in the web
+  (pl-0z9.7), the second resonance (pl-0z9.8), a recitation (pl-0z9.9).
