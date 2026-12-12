@@ -25,6 +25,22 @@ memory: `Files:` notes say who is changing what; a worker's question for the own
 issue's notes; `ready-to-land` marks a branch waiting for the integrator, with what it must
 know. The integrator reads them, asks the owner, and writes the answers back.
 
+## Asking the owner to approve a look
+
+A game asset's look is approved from labelled before/after pictures
+(`docs/worlds/taste.md`). The integrator sends each request to the owner's private Slack
+channel (named on pl-b5p in Beads), so the owner can answer away from a session:
+
+- One message per request, its first line the issue and the question
+  (`pl-… · Is the lantern's glow right?`), the labelled picture attached, and the choices if
+  there are any. The message's timestamp goes in the issue's notes.
+- The owner answers in the message's thread. At the start of each session the integrator
+  reads the threads still open, writes each verdict on its issue and in
+  `docs/worlds/taste.md` (in the owner's words), tells the worker, and marks the message
+  answered (a ✅ reaction).
+- Nothing sealed goes to Slack: no answering window, date or hour, nothing from the
+  studio's sealed files. A picture that would show one stays in a session.
+
 ## What counts as done
 
 An issue is done when its commits are on `origin/main`, after the full check

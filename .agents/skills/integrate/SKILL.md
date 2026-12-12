@@ -19,7 +19,8 @@ becomes an issue like any other.
    - `bd list --label ready-to-land`: branches waiting for you (land them first).
    - `bd list --status=in_progress`: workers busy, their `Files:` notes, and expired leases
      (ask the owner before releasing one).
-   - Questions for the owner in the notes of issues in progress.
+   - Questions for the owner in the notes of issues in progress, and the owner's replies in
+     the Slack threads of approval requests still open.
    - `bd ready`: what a worker could take next.
 3. Tell the owner, in one message: what is ready to land, what is in progress, the questions
    waiting for them, and what you propose next.
@@ -45,6 +46,12 @@ When the owner asks for something bigger than one task:
   worker's worktree and branch. A branch that fails goes back to its worker with the failure
   in its notes, and loses the label.
 - Pushes to `main` and studio syncs need the owner's approval, as any agent's do.
+- Looks: a worker's pictures for the owner to approve go to the owner's Slack channel (named
+  on pl-b5p), one message per request, as `docs/agents.md` ("Asking the owner to approve a
+  look") says: the issue and the question on the first line, the labelled picture attached,
+  its timestamp noted on the issue. Read the open threads at the start of each session;
+  write each verdict on its issue and in `docs/worlds/taste.md`, then react ✅. Never send
+  anything sealed.
 
 ## Red flags
 
