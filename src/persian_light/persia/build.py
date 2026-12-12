@@ -28,6 +28,7 @@ from persian_light.persia import (
     drafting,
     hammam_wall,
     lamps,
+    lantern,
     resonance,
     vestibule_wall,
 )
@@ -681,6 +682,41 @@ def _lamps() -> dict[str, Mesh]:
     }
 
 
+def _lantern() -> Mesh:
+    """The drafting table's lantern (persia/lantern.py), its chain up to the vault above it."""
+    x, _, z = lantern.flame()
+    return lantern.lantern_mesh(HALL_BAYS.height(x, z) - lantern.flame()[1])
+
+
+def _build_lantern(out_dir: Path) -> list[dict[str, Any]]:
+    """The drafting table's lantern: its mesh, told the ports' numbers, and its first glass
+    (the table's opening design, as a strip once round the lantern)."""
+    (out_dir / "lamps").mkdir(parents=True, exist_ok=True)
+    (out_dir / "glass").mkdir(parents=True, exist_ok=True)
+    mesh = _lantern()
+    rel = f"lamps/{lantern.ASSET}.glb"
+    write_glb(as_placed(_layout(), lantern.ASSET, mesh), out_dir / rel)
+    glass_rel = f"glass/{lantern.GLASS_ASSET}.png"
+    render_pattern(lantern.OPENING, lantern.strip_px()).save(out_dir / glass_rel, optimize=True)
+    return [
+        {
+            "id": lantern.ASSET,
+            "kind": "mesh",
+            "path": rel,
+            "units": "m",
+            "faces": len(mesh.faces),
+            "note": "y up; origin at the flame; the panes' UVs are once round the glass strip",
+            "params": lantern.port_params(),
+        },
+        {
+            "id": lantern.GLASS_ASSET,
+            "kind": "shade",
+            "path": glass_rel,
+            "params": asdict(lantern.OPENING),
+        },
+    ]
+
+
 def _build_lamps(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "lamps").mkdir(parents=True, exist_ok=True)
     assets = []
@@ -778,6 +814,7 @@ def _build_layouts(out_dir: Path) -> list[dict[str, Any]]:
         **{sp.wing_asset: wing_mesh(sp) for sp in BIRDS},
         PLANTING_ASSET: planting_mesh(_court_planting()),
         drafting.ASSET: drafting.table_mesh(),
+        lantern.ASSET: _lantern(),
         **_lamps(),
     }
     textures = {
@@ -1026,6 +1063,7 @@ def build_assets(out_dir: Path) -> list[dict[str, Any]]:
         + _build_music(out_dir)
         + _build_drafting(out_dir)
         + _build_lamps(out_dir)
+        + _build_lantern(out_dir)
         + _build_book(out_dir)
         + _build_courtyard_textures(out_dir)
         + write_surfaces(out_dir)
