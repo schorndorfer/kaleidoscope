@@ -71,6 +71,7 @@ import { Pebbles } from './pebbles';
 import { underwater } from './poolFloor';
 import { Ripples } from './ripples';
 import { Walker } from './walker';
+import { LANTERN_ASSET, Lantern, type LanternParams } from './lantern';
 import { formatDay, formatHour, sunDirection } from './sun';
 import type { WorldJSON } from './world';
 import './style.css';
@@ -311,6 +312,26 @@ addEventListener('keydown', (e) => {
 if (lamps) {
   glassLight.useLamps(lamps);
   scene.add(lamps.haze);
+}
+// The drafting table's lamp (pl-0z9.10): lit day and night, its glass the last design drawn at
+// the table (its first, the table's opening design, from the core). ?nolantern leaves it out.
+const lanternAsset = assetById.get(LANTERN_ASSET) as { params: LanternParams } | undefined;
+const lanternGlass = assetById.get(`${LANTERN_ASSET}-glass`) as { path: string } | undefined;
+const lanternZone = lanternAsset ? glassLight.zoneBoxAt(lanternAsset.params.flame[0], lanternAsset.params.flame[2]) : null;
+const lantern =
+  lanternAsset && lanternGlass && lanternZone && !query.has('nolantern')
+    ? new Lantern(lanternAsset.params, lanternTexture(new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/${lanternGlass.path}`)), lanternZone)
+    : null;
+if (lantern) {
+  glassLight.useLantern(lantern);
+  scene.add(lantern.haze);
+}
+/** A strip of the lantern's glass as a texture: once round, so u wraps. */
+function lanternTexture(t: THREE.Texture): THREE.Texture {
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = renderer.getMaxAnisotropy();
+  return t;
 }
 // The cloud layer is drawn inside the sky (below), lit as bright as the sky the viewer draws
 // (CLOUD_BRIGHTNESS, by daylight) and by the sun's strength; updateSun sets both.
@@ -667,6 +688,7 @@ async function placeObject({ obj, asset }: (typeof placed)[number]): Promise<voi
         const albedo = map ? texture(map).rgb : vertexColor().rgb;
         const material = glassLight.shellMaterial(albedo);
         if (lamps && obj.asset.startsWith(LAMP_ASSET)) material.colorNode = vec3(material.colorNode as Node<'vec3'>).add(lamps.bowl(albedo));
+        if (lantern && obj.asset === LANTERN_ASSET && map) material.colorNode = lantern.panes(); // its glass, lit from within
         o.material = material;
       }
     });

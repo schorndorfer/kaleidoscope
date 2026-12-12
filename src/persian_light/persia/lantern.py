@@ -41,7 +41,7 @@ STRIP_PX_PER_M = 800  # the glass strip: 4x the windows' 200, so thrown lead lin
 WINDOW_PX_PER_M = 100  # GlassDesign's star_radius_px is at this many px per metre
 COLORS = {
     "brass": "#6b4a1f",
-    "glass-lantern": "#f6ead0",
+    GLASS_ASSET: "#f6ead0",
     "wax": "#efe6d2",
     "flame": "#ffb050",
 }
@@ -156,7 +156,7 @@ def lantern_mesh(chain: float) -> Mesh:
         uv = np.array(
             [[k / SIDES, 1.0], [(k + 1) / SIDES, 1.0], [(k + 1) / SIDES, 0.0], [k / SIDES, 0.0]]
         )
-        pieces.append(("glass-lantern", v, np.array([(0, 1, 2), (0, 2, 3)]), uv))
+        pieces.append((GLASS_ASSET, v, np.array([(0, 1, 2), (0, 2, 3)]), uv))
         pieces.append(
             ("brass", *limb(np.array([*p0, lo - RING]), np.array([*p0, hi]), POST, POST), None)
         )

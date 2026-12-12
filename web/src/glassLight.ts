@@ -39,6 +39,7 @@ import {
 import type { Node } from 'three/webgpu';
 import type { BakedLight, BakedRoom } from './bakedLight';
 import type { Lamps } from './lamps';
+import type { Lantern } from './lantern';
 import type { Night } from './moon';
 import type { Clouds } from './clouds';
 
@@ -530,6 +531,7 @@ export class GlassLight {
    * each baked room (see `useBake`). */
   private clouds: Clouds | null = null;
   private lamps: Lamps | null = null;
+  private lantern: Lantern | null = null;
   private baked: {
     light: BakedLight;
     rooms: Array<{ grid: BakedRoom; zone: DaylightZone; floor: number; top: number }>;
@@ -654,7 +656,20 @@ export class GlassLight {
 
   /** Their light on this fragment; `bounced`: see Lamps.light. */
   lamplight(bounced?: Node<'float'>): Node<'vec3'> {
-    return this.lamps ? this.lamps.light(bounced) : vec3(0);
+    const lamps = this.lamps ? this.lamps.light(bounced) : vec3(0);
+    return this.lantern ? lamps.add(this.lantern.light()) : lamps;
+  }
+
+  /** The drafting table's lamp (lantern.ts), lit day and night: call before any material is
+   * built. */
+  useLantern(lantern: Lantern): void {
+    this.lantern = lantern;
+  }
+
+  /** The box of the zone holding plan point (x, z), or null. */
+  zoneBoxAt(x: number, z: number): { x0: number; x1: number; z0: number; z1: number } | null {
+    const i = this.zoneAt(x, z);
+    return i < 0 ? null : { x0: this.zones[i].x0, x1: this.zones[i].x1, z0: this.zones[i].z0, z1: this.zones[i].z1 };
   }
 
   /** The rooms' lamps, lit after dark (lamps.ts): call before any material is built. */

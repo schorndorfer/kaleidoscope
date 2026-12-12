@@ -694,10 +694,16 @@ def _build_lantern(out_dir: Path) -> list[dict[str, Any]]:
     (out_dir / "lamps").mkdir(parents=True, exist_ok=True)
     (out_dir / "glass").mkdir(parents=True, exist_ok=True)
     mesh = _lantern()
-    rel = f"lamps/{lantern.ASSET}.glb"
-    write_glb(as_placed(_layout(), lantern.ASSET, mesh), out_dir / rel)
+    glass = render_pattern(lantern.OPENING, lantern.strip_px())
     glass_rel = f"glass/{lantern.GLASS_ASSET}.png"
-    render_pattern(lantern.OPENING, lantern.strip_px()).save(out_dir / glass_rel, optimize=True)
+    glass.save(out_dir / glass_rel, optimize=True)
+    rel = f"lamps/{lantern.ASSET}.glb"
+    write_glb(
+        as_placed(_layout(), lantern.ASSET, mesh),
+        out_dir / rel,
+        textures={lantern.GLASS_ASSET: glass},
+        matte=(lantern.GLASS_ASSET,),
+    )
     return [
         {
             "id": lantern.ASSET,

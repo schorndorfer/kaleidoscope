@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -74,7 +76,7 @@ def test_the_walker_cannot_walk_into_it(layout):
 
 def test_the_panes_carry_the_glass_coordinates():
     mesh = lantern.lantern_mesh(chain=3.0)
-    glass = [i for i, p in enumerate(mesh.face_parts) if p == "glass-lantern"]
+    glass = [i for i, p in enumerate(mesh.face_parts) if p == lantern.GLASS_ASSET]
     assert glass and mesh.uvs is not None
     flame = np.array(lantern.flame())
     for f in glass[:: max(1, len(glass) // 20)]:
@@ -120,3 +122,66 @@ def test_the_ports_are_given_the_lantern(built_manifest):
     assert params["flame"] == pytest.approx([fx, fy, -fz])  # the engine frame: z south
     assert assets["drafting-lantern-glass"]["path"].endswith(".png")
     assert (built_manifest.parent / assets["drafting-lantern-glass"]["path"]).is_file()
+
+
+def test_the_exported_panes_are_textured_with_their_glass(built_manifest):
+    import trimesh
+
+    scene = trimesh.load(
+        built_manifest.parent / _manifest(built_manifest)["drafting-lantern"]["path"]
+    )
+    panes = scene.geometry[lantern.GLASS_ASSET]
+    assert panes.visual.uv is not None and len(panes.visual.uv) == len(panes.vertices)
+    assert panes.visual.material.baseColorTexture.size == lantern.strip_px()
+
+
+@pytest.fixture(scope="module")
+def port_cases(built_manifest):
+    """Points round the lantern (map frame) and where their rays leave it, by the core: seeded
+    directions at 0.5–6 m, straight up and down, and toward the eight posts."""
+    rng = np.random.default_rng(10)
+    fx, fy, fz = lantern.flame()
+    dirs = list(rng.normal(size=(380, 3)))
+    dirs += [np.array([0, 1, 0]), np.array([0, -1, 0])]
+    dirs += [
+        np.array([math.cos(k * math.pi / 4), 0.1, math.sin(k * math.pi / 4)]) for k in range(8)
+    ]
+    dirs += [
+        np.array([math.cos(k * math.pi / 4 + 1e-7), -0.2, math.sin(k * math.pi / 4 + 1e-7)])
+        for k in range(8)
+    ]
+    dirs += [np.array([0.3, 2.0, -0.1]), np.array([-0.2, -4.0, 0.05])]
+    points = []
+    for i, d in enumerate(dirs):
+        d = d / np.linalg.norm(d)
+        r = 0.5 + 5.5 * (i % 23) / 22
+        points.append((fx + r * d[0], fy + r * d[1], fz + r * d[2]))
+    expected = [lantern.glass_at(p) for p in points]
+    engine = [[p[0], p[1], -p[2]] for p in points]  # the renderers' frame: z south
+    params = _manifest(built_manifest)["drafting-lantern"]["params"]
+    return {"params": params, "points": engine}, expected
+
+
+def _maps_alike(got, expected):
+    assert len(got) == len(expected)
+    for i, (g, e) in enumerate(zip(got, expected, strict=True)):
+        if e is None or g is None:
+            assert g == e, f"case {i}: port {g}, core {e}"
+            continue
+        assert g[0] == e[0], f"case {i}: {g} != {e}"
+        du = abs(g[1] - e[1])
+        assert min(du, 1 - du) <= 1e-4 and abs(g[2] - e[2]) <= 1e-4, f"case {i}: {g} != {e}"
+
+
+def test_the_web_viewer_maps_the_glass_the_same(port_cases):
+    if not (Path(__file__).parents[1] / "web" / "node_modules").is_dir():
+        pytest.skip("the web viewer isn't installed (cd web && npm install)")
+    cases, expected = port_cases
+    out = subprocess.run(
+        ["node", "tools/web_lantern.mjs", json.dumps(cases)],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
+    )
+    _maps_alike(json.loads(out.stdout.strip().splitlines()[-1]), expected)
