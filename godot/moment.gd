@@ -69,14 +69,15 @@ func begin(now: float, couplet: Dictionary) -> void:
 	_sounded = false
 	_words = []
 	_scale = get_viewport().get_visible_rect().size.y / 720.0  # the web's sizes, at 720 high
-	_shade = TextureRect.new()  # a soft dark ground under the words, as the web's
+	_shade = TextureRect.new()  # a soft dark ground under the words, deeper than the web's
+	# (owner, 11 Dec 2026): from the niche the English falls across the lit star's glass
 	var g := GradientTexture2D.new()
 	g.fill = GradientTexture2D.FILL_RADIAL
 	g.fill_from = Vector2(0.5, 0.5)
 	g.fill_to = Vector2(0.5, 0.0)
 	g.gradient = Gradient.new()
-	g.gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	g.gradient.colors = PackedColorArray([Color(0.04, 0.03, 0.016, 0.55), Color(0.04, 0.03, 0.016, 0.3), Color(0.04, 0.03, 0.016, 0.0)])
+	g.gradient.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
+	g.gradient.colors = PackedColorArray([Color(0.04, 0.03, 0.016, 0.75), Color(0.04, 0.03, 0.016, 0.5), Color(0.04, 0.03, 0.016, 0.0)])
 	_shade.texture = g
 	_shade.stretch_mode = TextureRect.STRETCH_SCALE
 	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -101,7 +102,7 @@ func begin(now: float, couplet: Dictionary) -> void:
 			label.add_theme_font_override("font", _font)
 			label.add_theme_font_size_override("font_size", int(30 * _scale))
 			label.add_theme_color_override("font_color", INK)
-			label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+			label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
 			label.add_theme_constant_override("shadow_outline_size", int(10 * _scale))
 			label.add_theme_constant_override("shadow_offset_x", 0)
 			label.add_theme_constant_override("shadow_offset_y", 0)
@@ -122,7 +123,7 @@ func begin(now: float, couplet: Dictionary) -> void:
 		p.add_theme_font_override("font", _latin)
 		p.add_theme_font_size_override("font_size", int(15 * _scale))
 		p.add_theme_color_override("font_color", Color(INK, 0.88))
-		p.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+		p.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 		p.add_theme_constant_override("shadow_outline_size", int(8 * _scale))
 		p.add_theme_constant_override("shadow_offset_x", 0)
 		p.add_theme_constant_override("shadow_offset_y", 0)

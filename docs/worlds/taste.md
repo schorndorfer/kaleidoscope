@@ -36,6 +36,7 @@
 - 11 Dec 2026: The niche's answer must be a star whole on the wall, as the eye sees it: shown stars cut by the edge of an arch head's light, chose a test between "whole and clear but almost never found" and "often found but sometimes clipped", from pictures.
 - 11 Dec 2026: The first resonance's moment (the light swells, a setar, a Hafez couplet written word by word with Bell's English beneath, then all fades): "I like it".
 - 11 Dec 2026: The setar phrase in Shur for the niche (13 notes, rising and settling on the tonic, left to ring): "nice".
+- 11 Dec 2026: The moment in Godot, seen from below the niche's hood, where Bell's English crosses the lit star: chose a deeper shadow behind the text over moving it ("deepen the shadow behind the text"), then approved the before and after ("yes").
 
 ## Rejected
 —
