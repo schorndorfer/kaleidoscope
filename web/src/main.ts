@@ -1028,13 +1028,19 @@ const moment = new Moment(document.querySelector<HTMLElement>('#couplet')!, () =
 async function setUpNiche(data: DraftingData, setter: WindowSetter): Promise<void> {
   const hall = nicheHall(layout, setter.params, setter.alpha, data, world.place.latitude);
   const book = assetById.get('book-divan') as { path: string } | undefined;
-  if (!hall || !book) return;
-  // The couplet, from the Book's own text: the found ghazal's first, and Bell's first stanza.
-  const divan = await fetchJSON<{ ghazals: { found_by?: string; couplets: [string, string][]; english?: { stanzas: string[][] } }[] }>(
-    `${import.meta.env.BASE_URL}assets/${book.path}`,
-  );
-  const ghazal = divan.ghazals.find((g) => g.found_by === 'niche');
-  if (ghazal) couplet = { persian: ghazal.couplets[0], english: ghazal.english?.stanzas[0] ?? [] };
+  if (!hall) return;
+  // Restoring saved windows runs before distant meshes stream. Only the verse needs the Book.
+  if (book) {
+    try {
+      const divan = await fetchJSON<{ ghazals: { found_by?: string; couplets: [string, string][]; english?: { stanzas: string[][] } }[] }>(
+        `${import.meta.env.BASE_URL}assets/${book.path}`,
+      );
+      const ghazal = divan.ghazals.find((g) => g.found_by === 'niche');
+      if (ghazal?.couplets[0]) couplet = { persian: ghazal.couplets[0], english: ghazal.english?.stanzas[0] ?? [] };
+    } catch (error) {
+      console.warn('Could not load the Divan. The niche will answer with light and sound alone.', error);
+    }
+  }
   const setar = assetById.get('music-setar-shur-niche') as { path: string } | undefined;
   if (setar) setarUrl = `${import.meta.env.BASE_URL}assets/${setar.path}`;
   const check = import.meta.env.DEV && query.get('found') === 'check';
