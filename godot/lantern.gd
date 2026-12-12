@@ -10,7 +10,7 @@ const ASSET := "drafting-lantern"
 const FLAME := Color(1.0, 0.62, 0.3)  # a candle, linear, as lamps.gd's oil flames
 const ENERGY := 0.11  # one of the hall's oil lamps (lamps.gd); approved from pictures
 const REACH := 9.0  # m
-const GLOW := 0.6  # the panes' own glow, toward the eye
+const GLOW := 0.35  # the panes' own glow, toward the eye: below the web's 0.6, as Godot's haze and glow lift it (owner, 12 Dec 2026)
 
 var params: Dictionary = {}
 var light: OmniLight3D

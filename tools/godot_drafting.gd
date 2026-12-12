@@ -6,6 +6,8 @@
 # The niche (pl-0z9.4): --niche_seconds <s> runs the scene that long (at --fixed-fps), then prints
 # what was found, the moments played and those that wrote the couplet after "PL niche "; --niche_set_at <s>:<sentence> sets a
 # window then; --niche_shots <dir> saves a frame each second (niche-NN.png), to show the moment.
+# The lantern (pl-0z9.10): --lantern <"tiling,palette;..." or -> draws those at the table and
+# prints what the lantern and the board show after "PL lantern ".
 extends SceneTree
 
 var scene: Node
@@ -16,7 +18,7 @@ var args := {}
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	for i in range(a.size() - 1):
-		if a[i] in ["--before", "--after", "--restored", "--niche_seconds", "--niche_set_at", "--niche_shots"]:
+		if a[i] in ["--before", "--after", "--restored", "--niche_seconds", "--niche_set_at", "--niche_shots", "--lantern"]:
 			args[a[i].trim_prefix("--")] = a[i + 1]
 	scene = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
@@ -57,7 +59,35 @@ func _glass() -> Image:
 	return (mat.get_shader_parameter("glass") as Texture2D).get_image()
 
 
+## The lantern (pl-0z9.10): once the scene has started, and the record kept is set again if one
+## is named, draw each of --lantern's "tiling,palette;..." ("-": none) at the table, then print
+## what the lantern and the board show after "PL lantern ".
+func _lantern() -> void:
+	var table: Node = scene.drafting
+	while table.restoring or (OS.get_cmdline_user_args().has("--windows_record") and table.drawn_path == ""):
+		await process_frame
+	for i in 30:  # --glass sets its windows over a few frames
+		await process_frame
+	var choices := String(args["lantern"])
+	for c in ([] if choices == "-" else Array(choices.split(";"))):
+		var p: PackedStringArray = String(c).split(",")
+		var angle: float = table.data["tilings"][p[0]]["default_angle"] if table.data["tilings"].has(p[0]) else 0.0
+		table.choose(p[0], angle, p[1] if p.size() > 1 else "")
+	for i in 10:
+		await process_frame
+	var glass: Texture2D = scene.lantern.glass
+	print("PL lantern ", JSON.stringify({
+		"lantern": table.drawn_name(table.lantern_design),
+		"board": table.drawn_name(table.design),
+		"glass": [glass.get_width(), glass.get_height()],
+	}))
+	quit()
+
+
 func _run() -> void:
+	if args.has("lantern"):
+		await _lantern()
+		return
 	if args.has("niche_seconds"):
 		await _niche()
 		return

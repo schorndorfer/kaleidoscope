@@ -91,6 +91,16 @@ signal windows_set
 # again at the start.
 var record: Array = []
 var record_path := ""
+# The drafting table's lamp (lantern.gd, pl-0z9.10; world.gd hands it over): its glass is the last
+# design drawn here (girih and the Darb-i Imam aside: they can't be set in the windows either),
+# kept beside the record (windows-drawn.json by windows.json) when the record is.
+var lantern: Node3D = null
+var lantern_design := {}
+var drawn_path := ""
+var opening := {}  # the design the table opens on before anything is drawn
+var _lantern_vp: SubViewport
+var _lantern_drawer: Node2D
+var _lantern_n := 0
 var restoring := false
 var skipping := false  # a tour fast-forwarding to its first frame: keep time, don't draw
 
@@ -114,6 +124,7 @@ func build(layout: Dictionary, assets: String, world_id: String, lit: Dictionary
 	at = Vector3(table["position"][0], table["position"][1], table["position"][2])
 	design["angle"] = float(data["tilings"]["4.8.8"]["default_angle"])
 	design["palette"] = data["palettes"].keys()[0]
+	opening = design.duplicate()
 	print("PL drafting port: stars ", port_error(), ", penrose ", penrose_error())
 
 	# The sheet on the board, a millimetre a pixel, lit like every surface.
@@ -408,6 +419,7 @@ func _build_panel() -> void:
 		drawing_since = -1.0
 		t = 1.0
 		redraw()
+		_draw_lantern()
 	tiling.item_selected.connect(func(_i: int) -> void:
 		var n: String = tiling.get_item_metadata(tiling.selected)
 		if n == PENROSE:
@@ -475,6 +487,7 @@ func choose(tiling: String, angle: float, palette: String, scale: float = 1.0) -
 	_caption.text = _caption_for(tiling)
 	_angle.visible = not (tiling in [GIRIH, DARB])
 	redraw()
+	_draw_lantern()
 
 
 # --------------------------------------------------------------------------- the windows
@@ -594,6 +607,16 @@ func set_in_windows(window: int = -1) -> void:
 ## Keep the windows set from now on in `path`, and set again the ones kept there before. What
 ## doesn't read as a sentence, or names a tiling or palette this build hasn't, is let go.
 func restore(path: String) -> void:
+	drawn_path = path.get_basename() + "-drawn.json"
+	await _restore_windows(path)
+	# The board opens on the design last drawn, as the lantern shows it.
+	var d := load_drawn(drawn_path)
+	if d.is_empty():
+		d = opening
+	choose(d["tiling"], d["angle"], d["palette"], d["scale"])
+
+
+func _restore_windows(path: String) -> void:
 	record_path = path
 	if _windows.is_empty() or not FileAccess.file_exists(path):
 		return
@@ -621,6 +644,90 @@ func _save_record() -> void:
 		push_warning("the windows you set could not be kept in %s (%s)" % [record_path, error_string(FileAccess.get_open_error())])
 		return
 	f.store_string(JSON.stringify(record))
+
+
+# --------------------------------------------------------------------------- the lantern
+
+
+## "tiling:angle:palette:scale", as the web's drawnName.
+static func drawn_name(d: Dictionary) -> String:
+	return "%s:%s:%s:%s" % [d.get("tiling", ""), _two(float(d.get("angle", 0.0))), d.get("palette", ""), _two(float(d.get("scale", 1.0)))]
+
+
+## The design kept at `path`, or {} if there is none, or it names a tiling or palette this build
+## hasn't, or its numbers are out of the controls' range (as the web's loadDrawn).
+func load_drawn(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not d is Dictionary:
+		push_warning("the design kept in %s doesn't read; the table opens afresh" % path)
+		return {}
+	var tiling: Variant = d.get("tiling")
+	var palette: Variant = d.get("palette")
+	var angle: Variant = d.get("angle")
+	var scale: Variant = d.get("scale", 1.0)
+	if not (tiling is String and (data["tilings"].has(tiling) or tiling == PENROSE)):
+		return {}
+	if not (palette is String and data["palettes"].has(palette)):
+		return {}
+	if not (angle is float and angle >= 1.0 and angle <= 89.0 and scale is float and scale >= 0.3 and scale <= 1.0):
+		return {}
+	return {"tiling": tiling, "angle": angle, "palette": palette, "scale": scale}
+
+
+## The pattern's radius on the lantern's strip: the windows' star size at the drawn scale,
+## nudged to a whole number of repeats round the lantern (the web's stripRadius).
+func _strip_radius(d: Dictionary) -> float:
+	var p: Dictionary = lantern.params
+	var scale := float(d.get("scale", 1.0))
+	var radius := float(p["window_radius_px"]) * scale
+	var tiling: Dictionary = data["tilings"].get(d["tiling"], {})
+	if tiling.is_empty() or absf(float(tiling["a"][1])) > 1e-9:
+		return radius / scale
+	var unit := 0.0
+	for s in tiling["shapes"]:
+		unit = maxf(unit, float(s["circumradius"]))
+	var period := Vector2(float(tiling["a"][0]), float(tiling["a"][1])).length() * radius / unit
+	var width := float(p["strip"][0])
+	var repeats := maxf(1.0, roundf(width / period))
+	return radius * width / (repeats * period) / scale  # draw_pattern multiplies by the scale
+
+
+## The design on the board, as the lantern's glass (and kept), once the GPU has drawn it.
+func _draw_lantern() -> void:
+	if lantern == null or restoring or design["tiling"] in [GIRIH, DARB]:
+		return
+	lantern_design = {"tiling": design["tiling"], "angle": design["angle"], "palette": design["palette"], "scale": design.get("scale", 1.0)}
+	if drawn_path != "":
+		_save_drawn()
+	if _lantern_vp == null:
+		var strip: Array = lantern.params["strip"]
+		_lantern_vp = _viewport(Vector2i(int(strip[0]), int(strip[1])))
+		_lantern_drawer = _drawer(_lantern_vp, 70.0)
+	_lantern_drawer.radius = _strip_radius(lantern_design)
+	_lantern_drawer.design_override = lantern_design.duplicate()
+	_lantern_drawer.design_override["construction"] = false
+	_lantern_drawer.queue_redraw()
+	_lantern_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_lantern_n += 1
+	var n := _lantern_n
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if n != _lantern_n:
+		return  # drawn again since: that one sets the glass
+	var image := _lantern_vp.get_texture().get_image()
+	image.generate_mipmaps()
+	lantern.set_glass(ImageTexture.create_from_image(image))
+
+
+func _save_drawn() -> void:
+	DirAccess.make_dir_recursive_absolute(drawn_path.get_base_dir())
+	var f := FileAccess.open(drawn_path, FileAccess.WRITE)
+	if f == null:
+		push_warning("the design you drew could not be kept in %s (%s)" % [drawn_path, error_string(FileAccess.get_open_error())])
+		return
+	f.store_string(JSON.stringify(lantern_design))
 
 
 ## Set windows as at the table, one after another: each a sentence, "east-3:4.8.8:62:Shiraz".

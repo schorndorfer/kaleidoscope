@@ -222,6 +222,7 @@ func _ready() -> void:
 	aerial.roof_shadows = args.has("roof_shadows")
 	drafting = Drafting.new()
 	add_child(drafting)
+	drafting.lantern = lantern  # its glass, the last design drawn at the table (pl-0z9.10)
 	if drafting.build(layout, assets, id, lit, scene, walker):
 		if args.has("drafting"):  # --drafting tiling[,angle[,palette]]: open at the table
 			var parts: PackedStringArray = String(args["drafting"]).split(",")

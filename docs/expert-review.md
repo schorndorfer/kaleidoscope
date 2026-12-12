@@ -14,6 +14,7 @@ Pictures to look at: the carpets in `docs/carpets/` (`border.png` is the latest)
 4. **A reciter's voice.** The hall has a sound source at the niche "where a reciter would stand". It now plays a plucked phrase, not speech. If it ever becomes a voice, what would be appropriate: poetry, call to prayer (we'd guess not), nothing?
 5. **Poetry.** A puzzle ending walks the meter of the first line of Hafez's first ghazal, which opens in Arabic. Is using Hafez this way respectful? Is our gloss acceptable?
 6. **Lamps at night.** After dark the hall is lit by seven glass oil lamps on chains, one to each bay of the middle aisle, the dome chamber by two and the vestibule by one. We found no source for how the hall was lit in the 1870s: the lamps' shape, number and height are guesses. What would have hung or stood there?
+7. **The drafting table's lantern.** Over the corner of the drafting table we hang an octagonal *fānūs*: glass panes in brass posts, a pierced cap, a candle, the panes' pattern the last one drawn at the table. It is our composition (**Ours**), after hanging lanterns sold today. What would have lit a drafting table in an 1870s Shiraz house: a lantern like this, a standing candlestick, an oil lamp? Is a coloured-glass *fānūs* plausible for the period?
 
 ## 2. Architecture
 

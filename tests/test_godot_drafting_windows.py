@@ -148,3 +148,64 @@ def test_out_of_the_hall_the_moment_writes_nothing(tmp_path):
     assert court["moments"] == 1 and court["found"] == ["niche"]
     assert court["written"] == 0
     assert hall["written"] == 1
+
+
+# The drafting table's lamp (pl-0z9.10): its glass is the last design drawn at the table, kept
+# beside the windows' record (windows-drawn.json by windows.json), as the web keeps it.
+OPENING = "4.8.8:62:Shiraz:1"
+
+
+def _lantern(tmp_path, choose="-", record=None, extra=()):
+    """What the lantern and the board show once the scene has started (the kept record set
+    again, if ``record``) and the table has drawn ``choose`` ("tiling,palette;..." or "-")."""
+    if not GODOT.exists():
+        pytest.skip("Godot isn't installed")
+    command = [GODOT, "--path", ROOT / "godot", "--resolution", "320x180", "--fixed-fps", "30"]
+    command += ["--script", ROOT / "tools" / "godot_drafting.gd", "--", "--mute"]
+    command += ["--lantern", choose, *(["--windows_record", record] if record else []), *extra]
+    run = subprocess.run([str(c) for c in command], capture_output=True, text=True, timeout=90)
+    lines = [x for x in run.stdout.splitlines() if x.startswith("PL lantern ")]
+    assert lines, run.stdout[-2000:] + run.stderr[-2000:]
+    seen = json.loads(lines[0].removeprefix("PL lantern "))
+    assert seen["glass"] == [931, 400], "the lantern's glass is a strip once round it"
+    return seen
+
+
+def _parts(said):
+    tiling, _, palette, scale = said.split(":")
+    return tiling, palette, scale
+
+
+def test_the_lantern_shows_the_opening_design_at_first(tmp_path):
+    seen = _lantern(tmp_path, record=tmp_path / "windows.json")
+    assert seen["lantern"] == OPENING
+    assert seen["board"] == OPENING
+
+
+def test_drawing_changes_the_lantern_and_it_is_kept(tmp_path):
+    record = tmp_path / "windows.json"
+    drawn = _lantern(tmp_path, "6.6.6,Kashan", record=record)
+    assert _parts(drawn["lantern"]) == ("6.6.6", "Kashan", "1")
+    back = _lantern(tmp_path, record=record)  # without a window set
+    assert _parts(back["lantern"]) == ("6.6.6", "Kashan", "1")
+    assert back["board"] == back["lantern"]  # the board opens as the lantern
+
+
+def test_a_corrupt_saved_design_falls_back(tmp_path):
+    (tmp_path / "windows-drawn.json").write_text(json.dumps({"tiling": "9.9.9"}))
+    seen = _lantern(tmp_path, record=tmp_path / "windows.json")
+    assert seen["lantern"] == OPENING
+    assert seen["board"] == OPENING
+
+
+def test_girih_leaves_the_lantern_as_it_was(tmp_path):
+    seen = _lantern(tmp_path, "6.6.6;girih")
+    assert _parts(seen["lantern"])[0] == "6.6.6"
+    assert seen["board"].startswith("girih:")
+
+
+def test_a_view_that_keeps_nothing_still_shows_the_drawing(tmp_path):
+    seen = _lantern(tmp_path, "3.12.12,Kashan", extra=["--glass", "east-3:6.6.6:30:Kashan"])
+    assert _parts(seen["lantern"]) == ("3.12.12", "Kashan", "1")
+    assert not list(tmp_path.iterdir()), "a run that keeps nothing wrote nothing"
+    assert _lantern(tmp_path)["lantern"] == OPENING

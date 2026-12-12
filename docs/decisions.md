@@ -1041,3 +1041,34 @@ side of the origin. Only the pattern repeats. The wood, openings and window
 selection stay in panel coordinates. The straps keep their 54° angle. This
 is a mirrored repeat of the table drawing, distinct from the continuous
 patch grown for the built glass.
+
+## The drafting table's lamp (pl-0z9.10)
+
+A hanging fānūs over the corner of the Glass Hall's drafting table, its glass the last design
+drawn at the table: something to draw you to the table, another source of coloured light, and
+a thing worth looking at in its own right (owner, 12 Dec 2026). The design is
+`docs/superpowers/specs/2026-12-12-drafting-lamp-design.md`.
+
+- **The lantern** (`persia/lantern.py`): an octagonal prism of glass 0.5 m tall and 0.19 m
+  round, its base 1.4 m above the floor so a pool of its light falls on the table top, on a
+  chain from the vault, with brass posts, a pierced cap and a candle. Its place and size reach
+  the renderers through the `drafting-lantern` asset's params, never by name.
+- **Its light** is the hub shade's rule on a prism: the ray from the flame to each lit point
+  leaves through one of the eight panes, whose glass (lead and all) colours it; through the
+  pierced cap it falls in small spots on the vault, through the open base plain. The core's
+  `glass_at` is ported to `web/src/lantern.ts` and `godot/lantern.gd`
+  (`lantern_light.gdshaderinc`) and held to it point by point (`tests/test_lantern.py`).
+- **Its glass** is a strip once round it, the windows' stars at the drawn scale, nudged to a
+  whole number of repeats so the pattern closes. Drawing at the table changes it as the
+  controls change, not only when a window is set; girih and the Darb-i Imam, which can't be
+  set in the windows, leave it as it was. Until anything is drawn it is the table's opening
+  design (4.8.8).
+- **Kept** with the windows: the web under `<record>-drawn`, Godot in `windows-drawn.json`
+  beside the windows' record (a file of its own, so the windows' record keeps its old form).
+  The board opens on the design kept, so it and the lantern never disagree. Runs that keep
+  nothing still show what's drawn.
+- **Lit day and night**, as bright as one of the hall's oil lamps; the lamp keys leave it
+  alone (it is the table's own candle). Approved from pictures (owner, 12 Dec 2026), the
+  web's first, then Godot's beside them.
+- **No source** for such a lamp in this hall: it is our composition, and the expert review
+  asks what would have hung there.
