@@ -70,9 +70,13 @@ def test_it_answers_on_arrival(tmp_path):
 
 def test_a_view_that_keeps_nothing_still_answers(tmp_path):
     """A ?glass= view keeps no record between visits, but the windows it sets are this visit's,
-    and the niche can answer them (as Godot's --glass)."""
-    seen = _frames(tmp_path, [f"view={HALL}&glass={SIX}&found=check"])
+    and the niche can answer them (as Godot's --glass); the next ordinary visit finds nothing of
+    it saved, neither its windows nor what it found (pl-ca2.3)."""
+    seen = _frames(tmp_path, [f"view={HALL}&glass={SIX}&found=check", f"after={HALL}"])
     assert seen["view"]["moment"] == "1"
+    assert seen["view"]["found"] == "niche"
+    assert seen["after"]["found"] == ""
+    assert seen["after"]["moment"] == "0"
 
 
 def test_out_of_the_hall_the_moment_writes_nothing(tmp_path):
