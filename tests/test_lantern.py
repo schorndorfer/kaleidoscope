@@ -107,9 +107,9 @@ def archimedean_radius(tiling: str) -> float:
 
 
 def test_the_opening_design_is_the_tables():
-    d = lantern.OPENING
-    assert d.tiling == "4.4.4.4" and d.palette == next(iter(PALETTES))
-    assert d.contact_angle == drafting.tiling_json("4.4.4.4")["default_angle"]
+    d = lantern.OPENING  # drafting.ts and drafting.gd open on 4.8.8
+    assert d.tiling == "4.8.8" and d.palette == next(iter(PALETTES))
+    assert d.contact_angle == drafting.tiling_json("4.8.8")["default_angle"]
 
 
 def test_the_ports_are_given_the_lantern(built_manifest):

@@ -63,6 +63,41 @@ export function saveRecord(storage: Storage, key: string, record: string[]): voi
   }
 }
 
+/** A drawn design as the drafting table's lamp shows it (pl-0z9.10): tiling:angle:palette:scale. */
+export function drawnName(d: { tiling: string; angle: number; palette: string; scale?: number }): string {
+  return `${d.tiling}:${d.angle}:${d.palette}:${d.scale ?? 1}`;
+}
+
+/** The design last drawn at the table, kept under `key`: null if there is none, or it names a
+ * tiling or palette not in `known`, or its numbers are out of the controls' range. */
+export function loadDrawn(
+  storage: Storage,
+  key: string,
+  known: { tilings: string[]; palettes: string[] },
+): { tiling: string; angle: number; palette: string; construction: boolean; scale: number } | null {
+  try {
+    const d = JSON.parse(storage.getItem(key) ?? 'null') as Record<string, unknown> | null;
+    if (!d || typeof d !== 'object') return null;
+    const { tiling, angle, palette } = d;
+    const scale = d.scale ?? 1;
+    if (typeof tiling !== 'string' || !known.tilings.includes(tiling)) return null;
+    if (typeof palette !== 'string' || !known.palettes.includes(palette)) return null;
+    if (typeof angle !== 'number' || !(angle >= 1 && angle <= 89)) return null;
+    if (typeof scale !== 'number' || !(scale >= 0.3 && scale <= 1)) return null;
+    return { tiling, angle, palette, construction: true, scale };
+  } catch {
+    return null;
+  }
+}
+
+export function saveDrawn(storage: Storage, key: string, d: { tiling: string; angle: number; palette: string; scale?: number }): void {
+  try {
+    storage.setItem(key, JSON.stringify({ tiling: d.tiling, angle: d.angle, palette: d.palette, scale: d.scale ?? 1 }));
+  } catch (e) {
+    console.error('the design you drew could not be kept', e);
+  }
+}
+
 /** What the hall has answered, kept under `key` (pl-0z9.4): resonance ids, "niche" the first. */
 export function loadFound(storage: Storage, key: string): string[] {
   try {

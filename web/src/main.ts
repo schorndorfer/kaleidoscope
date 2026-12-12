@@ -58,7 +58,7 @@ import {
 } from './layout';
 import { Puzzle } from './puzzle';
 import { DraftingTable, PENROSE, draw as drawPattern, type DraftingData, type Design } from './drafting';
-import { kept, loadFound, loadRecord, parseSentence, saveFound, saveRecord, sentence } from './sentences';
+import { drawnName, kept, loadDrawn, loadFound, loadRecord, parseSentence, saveDrawn, saveFound, saveRecord, sentence } from './sentences';
 import { Moment, TIMING, type Couplet } from './moment';
 import { type Niche, NicheWatch, nicheHall } from './resonance';
 import { LoadingScreen } from './loading';
@@ -71,7 +71,7 @@ import { Pebbles } from './pebbles';
 import { underwater } from './poolFloor';
 import { Ripples } from './ripples';
 import { Walker } from './walker';
-import { LANTERN_ASSET, Lantern, type LanternParams } from './lantern';
+import { LANTERN_ASSET, Lantern, drawStrip, type LanternParams } from './lantern';
 import { formatDay, formatHour, sunDirection } from './sun';
 import type { WorldJSON } from './world';
 import './style.css';
@@ -316,7 +316,9 @@ if (lamps) {
 // The drafting table's lamp (pl-0z9.10): lit day and night, its glass the last design drawn at
 // the table (its first, the table's opening design, from the core). ?nolantern leaves it out.
 const lanternAsset = assetById.get(LANTERN_ASSET) as { params: LanternParams } | undefined;
-const lanternGlass = assetById.get(`${LANTERN_ASSET}-glass`) as { path: string } | undefined;
+const lanternGlass = assetById.get(`${LANTERN_ASSET}-glass`) as
+  | { path: string; params: { tiling: string; contact_angle: number; palette: string } }
+  | undefined;
 const lanternZone = lanternAsset ? glassLight.zoneBoxAt(lanternAsset.params.flame[0], lanternAsset.params.flame[2]) : null;
 const lantern =
   lanternAsset && lanternGlass && lanternZone && !query.has('nolantern')
@@ -325,6 +327,8 @@ const lantern =
 if (lantern) {
   glassLight.useLantern(lantern);
   scene.add(lantern.haze);
+  const first = lanternGlass!.params;
+  canvas.dataset.lantern = drawnName({ tiling: first.tiling, angle: first.contact_angle, palette: first.palette });
 }
 /** A strip of the lantern's glass as a texture: once round, so u wraps. */
 function lanternTexture(t: THREE.Texture): THREE.Texture {
@@ -1003,6 +1007,17 @@ async function setUpDrafting(): Promise<void> {
     position: tableAt.position,
     rotationY: tableAt.rotation_y,
     pause: (on) => (walker.paused = on),
+    // The last design drawn, kept with the windows (pl-0z9.10): the board opens on it, and the
+    // lantern shows it.
+    start: keeping ? loadDrawn(localStorage, drawnKey, { tilings: [...Object.keys(data.tilings), PENROSE], palettes: Object.keys(data.palettes) }) ?? undefined : undefined,
+    onDraw: (d, settable) => {
+      canvas.dataset.board = drawnName(d);
+      if (!settable) return; // girih's are the picker's: the lantern keeps the last it could show
+      if (keeping) saveDrawn(localStorage, drawnKey, d);
+      if (!lantern || drawnName(d) === canvas.dataset.lantern) return;
+      lantern.setGlass(lanternTexture(new THREE.CanvasTexture(drawStrip(data, d, lantern.params))));
+      canvas.dataset.lantern = drawnName(d);
+    },
   });
   if (import.meta.env.DEV) Object.assign(window, { __drafting: drafting });
   // The windows kept from before, then ?glass=east-3:4.8.8:62:Shiraz (a sentence: the 3rd east
@@ -1102,6 +1117,7 @@ function answered(): void {
 // of its own (?record=, for tests); its windows are still this visit's record, for the niche.
 const keeping = !query.has('glass') || query.has('record');
 const recordKey = query.has('record') ? `kaleidoscope/record/${query.get('record')}` : `kaleidoscope/windows/${world.id}/${layout.id}`;
+const drawnKey = `${recordKey}-drawn`; // the last design drawn at the table (pl-0z9.10)
 let record: string[] = keeping ? loadRecord(localStorage, recordKey) : [];
 // What the hall has answered, kept beside the windows (pl-0z9.4); for the Book, and for tests
 // in #scene's data-found (and data-moment, the moments played this visit).

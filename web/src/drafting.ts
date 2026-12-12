@@ -936,6 +936,10 @@ export interface TableContext {
   // The east windows, north to south, by name; and the one nearest the table, chosen first.
   windows?: string[];
   nearestWindow?: number;
+  // The design to open on (the last drawn, kept), and what hears each change of it: `settable`
+  // when it could be set in a window (the drafting table's lamp shows those, pl-0z9.10).
+  start?: Design;
+  onDraw?: (design: Design, settable: boolean) => void;
 }
 
 export class DraftingTable {
@@ -949,13 +953,17 @@ export class DraftingTable {
   open = false;
   private readonly ctx: TableContext;
   private drawingSince: number | null = null; // when the pattern being watched began
+  private chooseControls: (d: Partial<Design>) => void = () => {};
   private watched = false; // the first time at the table, it draws itself
 
   constructor(ctx: TableContext) {
     this.ctx = ctx;
     const { data } = ctx;
-    const tiling = '4.8.8' in data.tilings ? '4.8.8' : Object.keys(data.tilings)[0];
-    this.design = { tiling, angle: data.tilings[tiling].default_angle, palette: Object.keys(data.palettes)[0], construction: true, scale: 1 };
+    const opening = '4.8.8' in data.tilings ? '4.8.8' : Object.keys(data.tilings)[0];
+    const tiling = ctx.start?.tiling ?? opening;
+    this.design = ctx.start
+      ? { ...ctx.start, construction: true, scale: ctx.start.scale ?? 1 }
+      : { tiling, angle: data.tilings[tiling].default_angle, palette: Object.keys(data.palettes)[0], construction: true, scale: 1 };
     const error = portError(data);
     if (error > 1e-6) console.error(`drafting: the port's stars differ from the core's by ${error}`);
     const penroseOff = penroseError(data);
@@ -1000,7 +1008,7 @@ export class DraftingTable {
     Object.assign(angle, { type: 'range', min: '1', max: '89', step: '0.5', value: String(this.design.angle) });
     const angleOut = document.createElement('output');
     const scale = document.createElement('input');
-    Object.assign(scale, { type: 'range', min: '0.3', max: '1', step: '0.05', value: '1' });
+    Object.assign(scale, { type: 'range', min: '0.3', max: '1', step: '0.05', value: String(this.design.scale ?? 1) });
     const scaleOut = document.createElement('output');
     const constr = document.createElement('input');
     constr.type = 'checkbox';
@@ -1038,6 +1046,18 @@ export class DraftingTable {
         tilingSel.value === DARB ? CAPTIONS.darb : girih ? CAPTIONS.girih : tilingSel.value === PENROSE ? CAPTIONS.penrose : CAPTIONS.hankin;
       this.drawingSince = null; // a change shows the finished pattern
       this.redraw();
+      ctx.onDraw?.(this.design, !girih);
+    };
+    this.chooseControls = (d) => {
+      if (d.tiling !== undefined) {
+        tilingSel.value = d.tiling;
+        if (d.tiling === PENROSE) angle.value = String(data.penrose.default_angle);
+        else if (d.tiling !== GIRIH && d.tiling !== DARB) angle.value = String(data.tilings[d.tiling].default_angle);
+      }
+      if (d.angle !== undefined) angle.value = String(d.angle);
+      if (d.palette !== undefined) paletteSel.value = d.palette;
+      if (d.scale !== undefined) scale.value = String(d.scale);
+      update();
     };
     tilingSel.addEventListener('change', () => {
       if (tilingSel.value === PENROSE) angle.value = String(data.penrose.default_angle);
@@ -1073,6 +1093,11 @@ export class DraftingTable {
       this.redraw();
     });
     update();
+  }
+
+  /** Set the controls as a player would (for checks: the dev server's window.__drafting). */
+  choose(d: Partial<Design>): void {
+    this.chooseControls(d);
   }
 
   private show(on: boolean): void {

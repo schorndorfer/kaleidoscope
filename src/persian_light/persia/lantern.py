@@ -123,13 +123,14 @@ def strip_radius(tiling: str, scale: float = 1.0) -> float:
     return radius * width / (repeats * period)
 
 
-# The table's opening design (drafting.ts and drafting.gd open on it), as the lantern's
+# The table's opening design (drafting.ts and drafting.gd open on 4.8.8), as the lantern's
 # first glass.
+OPENING_TILING = "4.8.8"
 OPENING = GlassDesign(
-    TILINGS[0],
-    DEFAULT_ANGLE.get(TILINGS[0], 62.0),
+    OPENING_TILING,
+    DEFAULT_ANGLE.get(OPENING_TILING, 62.0),
     next(iter(PALETTES)),
-    star_radius_px=strip_radius(TILINGS[0]),
+    star_radius_px=strip_radius(OPENING_TILING),
 )
 
 
