@@ -1031,3 +1031,13 @@ The design is `docs/superpowers/specs/2026-12-10-first-resonance-design.md`.
   Book holds ghazal 490 only once it has been found (`"found_by": "niche"` in `divan.json`).
 - Not yet (Beads): a reed pen's true stroke order (pl-0z9.6), found ghazals in the web
   (pl-0z9.7), the second resonance (pl-0z9.8), a recitation (pl-0z9.9).
+
+### Girih from the Godot drafting table (pl-5nc)
+
+Godot can set girih and Darb-i Imam in one east window or all of them. The
+core supplies a finite drawing for each. To cover the long wall at every
+scale, the compositor mirrors the central patch, five drawing radii either
+side of the origin. Only the pattern repeats. The wood, openings and window
+selection stay in panel coordinates. The straps keep their 54° angle. This
+is a mirrored repeat of the table drawing, distinct from the continuous
+patch grown for the built glass.

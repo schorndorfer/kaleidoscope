@@ -10,9 +10,21 @@ uniform sampler2D frame : filter_linear;
 uniform sampler2D base : filter_linear;
 uniform float u0 = 0.0;
 uniform float u1 = 1.0;
+uniform vec2 patch_centre;
+uniform float patch_radius = 0.0;
+uniform float patch_scale = 1.0;
 
 void fragment() {
-	vec4 pattern = texture(TEXTURE, UV);
+	vec2 pattern_uv = UV;
+	if (patch_radius > 0.0) {
+		// Fold the sample coordinates back into the drawing, keeping the frame
+		// and the selected window strip in their original panel coordinates.
+		vec2 p = (UV / TEXTURE_PIXEL_SIZE - patch_centre) / patch_scale;
+		float r = patch_radius;
+		vec2 folded = r - abs(mod(p + r, 4.0 * r) - 2.0 * r);
+		pattern_uv = (patch_centre + folded) * TEXTURE_PIXEL_SIZE;
+	}
+	vec4 pattern = texture(TEXTURE, pattern_uv);
 	float glass = texture(mask, UV).a;
 	vec4 wood = texture(frame, UV);
 	vec3 rgb = mix(pattern.rgb, wood.rgb, wood.a);

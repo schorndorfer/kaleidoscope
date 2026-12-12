@@ -34,8 +34,8 @@ const NAMES := {
 	"4.4.4.4": "squares (4.4.4.4)", "6.6.6": "hexagons (6.6.6)",
 	"4.8.8": "octagons and squares (4.8.8)", "3.12.12": "dodecagons and triangles (3.12.12)",
 	"4.6.12": "dodecagons, hexagons, squares (4.6.12)", "3.4.6.4": "hexagons, squares, triangles (3.4.6.4)",
-	"penrose": "Penrose rhombs (never repeating)", "girih": "girih: five tiles and their strapwork",
-	"darb-i-imam": "Darb-i Imam: girih within girih",
+	"penrose": "Penrose rhombs (never repeating)", "girih": "Girih",
+	"darb-i-imam": "Darb-i Imam",
 }
 const CAPTIONS := {
 	"hankin": "From the middle of every edge two lines leave at the contact angle θ, and where neighbouring edges' lines meet they make a star's points (Hankin's method). A small angle opens the stars wide; near 90° they grow sharp and thin.",
@@ -61,6 +61,9 @@ var _view_vp: SubViewport
 var _view: Node2D
 var _panel: Control
 var _prompt: Label
+const DRAW_HINT := "Press E to draw"
+var _confirmation_left := 0.0
+var _applying := false
 var _caption: Label
 var _angle: HSlider
 var _tiling: OptionButton
@@ -70,7 +73,10 @@ var _scale: HSlider
 var _scale_out: Label
 var _set_in: Button
 var _window_choice: OptionButton  # all the east windows (0), or one: 1 the northernmost, ...
-const WINDOW_NAMES := ["the northernmost", "the 2nd from the north", "the 3rd from the north", "the 3rd from the south", "the 2nd from the south", "the southernmost"]
+const WINDOW_NAMES := [
+	"the northernmost window", "the 2nd window from the north", "the 3rd window from the north",
+	"the 3rd window from the south", "the 2nd window from the south", "the southernmost window",
+]
 var _windows := {}  # the hall's east windows: frame, mask, origin, scale, pane index, glass material
 var _materials: Array = []  # every surface's material, for the windows' new glass
 var _glass_vp: SubViewport
@@ -187,7 +193,11 @@ func _process(delta: float) -> void:
 	if walker and data:
 		var feet: Vector3 = walker.feet
 		near = Vector2(feet.x - at.x, feet.z - at.z).length() < REACH and absf(feet.y - at.y) < 2.5
-		_prompt.visible = near and not open and not quiet
+		if _confirmation_left > 0:
+			_confirmation_left = maxf(0, _confirmation_left - delta)
+			if _confirmation_left == 0:
+				_prompt.text = DRAW_HINT
+		_prompt.visible = (near or _confirmation_left > 0) and not open and not quiet
 	if drawing_since >= 0.0:
 		drawing_since += delta
 		t = minf(1.0, drawing_since / DRAW_SECONDS)
@@ -211,12 +221,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func show_panel(on: bool) -> void:
+	if _applying:
+		return
 	open = on
 	_panel.visible = on
 	if walker:
 		walker.set_process(not on)
 		walker.set_process_unhandled_input(not on)
 	if on:
+		_confirmation_left = 0
+		_prompt.text = DRAW_HINT
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if not watched:
 			watch()
@@ -233,45 +247,89 @@ func watch() -> void:
 # --------------------------------------------------------------------------- the panel
 
 
+func _size_prompt() -> void:
+	var height := get_viewport().get_visible_rect().size.y
+	_prompt.add_theme_font_size_override("font_size", clampi(roundi(height / 30.0), 30, 56))
+
+
+func _size_controls() -> void:
+	var size := get_viewport().get_visible_rect().size
+	var px := clampi(roundi(minf(size.y / 36.0, size.x / 46.0)), 20, 36)
+	_panel.theme.default_font_size = px
+	_tiling.custom_minimum_size.x = px * 11
+	_panel.theme.set_constant("separation", "VBoxContainer", clampi(roundi(size.y / 52), 8, 36))
+	_panel.theme.set_constant("h_separation", "HFlowContainer", px + 8)
+	_panel.theme.set_constant("v_separation", "HFlowContainer", roundi(px * 0.5))
+	_panel.theme.set_constant("separation", "HBoxContainer", roundi(px * 0.45))
+	_caption.add_theme_font_size_override("font_size", maxi(18, px - 2))
+	_caption.custom_minimum_size.x = minf(size.x - 64, px * 44)
+	for menu in [_tiling, _palette, _window_choice]:
+		menu.get_popup().add_theme_font_size_override("font_size", px)
+
+
+func _controls_row(col: VBoxContainer) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	col.add_child(row)
+	return row
+
+
 func _build_panel() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
 	_prompt = Label.new()
-	_prompt.text = "Press E to draw at the drafting table"
-	_prompt.set_anchors_preset(Control.PRESET_CENTER)
-	_prompt.position = Vector2(-150, 120)
+	_prompt.text = DRAW_HINT
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt.add_theme_color_override("font_color", Color(0.95, 0.89, 0.72))
 	_prompt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_prompt.add_theme_constant_override("outline_size", 4)
 	_prompt.visible = false
 	layer.add_child(_prompt)
+	# Leave the drawing visible above the prompt, with room for wrapping in portrait.
+	_prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_prompt.set_anchor(SIDE_TOP, 0.60, true)
+	_prompt.set_anchor(SIDE_BOTTOM, 0.90, true)
+	_prompt.offset_left = 16
+	_prompt.offset_right = -16
+	get_viewport().size_changed.connect(_size_prompt)
+	_size_prompt()
 
 	_panel = PanelContainer.new()
+	_panel.theme = Theme.new()
 	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.012, 0.008, 0.004, 0.88)
+	bg.set_content_margin_all(12)
 	_panel.add_theme_stylebox_override("panel", bg)
 	_panel.visible = false
 	layer.add_child(_panel)
+	var scroll := ScrollContainer.new()
+	_panel.add_child(scroll)
 	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 10)
-	_panel.add_child(col)
+	scroll.add_child(col)
 	var side := 620
 	_view_vp = _viewport(Vector2i(side, side))
 	_view = _drawer(_view_vp, side / 5.0)
 	var view := TextureRect.new()
 	view.texture = _view_vp.get_texture()
-	view.custom_minimum_size = Vector2(side, side)
-	view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# Keep the pattern's drawing resolution independent of the space left by wrapped controls.
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.custom_minimum_size.y = 132
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	col.add_child(view)
 
-	var row := HFlowContainer.new()
-	row.alignment = FlowContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("h_separation", 14)
-	col.add_child(row)
+	var row := _controls_row(col)
 	var tiling := OptionButton.new()
+	tiling.fit_to_longest_item = false
+	tiling.clip_text = true
 	_tiling = tiling
 	var names: Array = data["tilings"].keys() + [PENROSE, GIRIH] + ([DARB] if data.has("darb") else [])
 	for n in names:
@@ -300,6 +358,7 @@ func _build_panel() -> void:
 	for p in data["palettes"].keys():
 		palette.add_item(p)
 	row.add_child(_labelled("Palette", palette))
+	row = _controls_row(col)
 	var constr := CheckBox.new()
 	constr.button_pressed = true
 	row.add_child(_labelled("Construction", constr))
@@ -310,7 +369,7 @@ func _build_panel() -> void:
 	_window_choice.add_item("all the east windows")
 	var strips: Array = _windows.get("strips", [])
 	for k in range(strips.size()):
-		_window_choice.add_item(WINDOW_NAMES[k] if k < WINDOW_NAMES.size() else "window %d" % (k + 1))
+		_window_choice.add_item(WINDOW_NAMES[k].replace(" window", "") if k < WINDOW_NAMES.size() else "window %d" % (k + 1))
 	_window_choice.select(int(_windows.get("nearest", -1)) + 1)
 	var window_row := _labelled("Window", _window_choice)
 	window_row.visible = not _windows.is_empty() and not strips.is_empty()
@@ -327,10 +386,11 @@ func _build_panel() -> void:
 	row.add_child(close)
 	_caption = Label.new()
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_caption.custom_minimum_size = Vector2(700, 0)
 	_caption.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_caption)
+	get_viewport().size_changed.connect(_size_controls)
+	_size_controls()
 
 	var update := func() -> void:
 		design["tiling"] = tiling.get_item_metadata(tiling.selected)
@@ -340,11 +400,11 @@ func _build_panel() -> void:
 		design["scale"] = _scale.value
 		_scale_out.text = "%d%%" % roundi(_scale.value * 100)
 		var g: bool = design["tiling"] in [GIRIH, DARB]  # straps at girih's own 54°
-		_angle.editable = not g
+		_angle.visible = not g
 		_angle_out.text = ("%d°" % int(data["girih"]["strap_angle"])) if g else ("%.1f°" % design["angle"])
 		_caption.text = _caption_for(design["tiling"])
-		_set_in.disabled = g
-		_window_choice.disabled = g
+		if g:
+			design["angle"] = float(data["girih"]["strap_angle"])
 		drawing_since = -1.0
 		t = 1.0
 		redraw()
@@ -360,13 +420,29 @@ func _build_panel() -> void:
 	palette.item_selected.connect(func(_i: int) -> void: update.call())
 	constr.toggled.connect(func(_b: bool) -> void: update.call())
 	watch_b.pressed.connect(watch)
-	_set_in.pressed.connect(func() -> void: set_in_windows(_window_choice.selected - 1))
+	_set_in.pressed.connect(_apply_from_table)
 	close.pressed.connect(func() -> void: show_panel(false))
 	update.call()
 
 
+func _apply_from_table() -> void:
+	if _applying or restoring or _set_in.disabled:
+		return
+	var choice := _window_choice.selected
+	var target: String = WINDOW_NAMES[choice - 1] if choice > 0 and choice <= WINDOW_NAMES.size() else _window_choice.get_item_text(choice)
+	# Keep the controls still while the GPU composes the glass over two frames.
+	_applying = true
+	_panel.visible = false
+	await set_in_windows(choice - 1)
+	_applying = false
+	show_panel(false)
+	_prompt.text = "%s glass set in %s" % [design["palette"], target]
+	_confirmation_left = 4.0
+
+
 func _labelled(text: String, a: Control, b: Control = null) -> HBoxContainer:
 	var box := HBoxContainer.new()
+	a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var l := Label.new()
 	l.text = text
 	box.add_child(l)
@@ -378,6 +454,8 @@ func _labelled(text: String, a: Control, b: Control = null) -> HBoxContainer:
 
 ## Choose a design from outside (--drafting): tiling, angle, palette.
 func choose(tiling: String, angle: float, palette: String, scale: float = 1.0) -> void:
+	if tiling in [GIRIH, DARB]:
+		angle = float(data["girih"]["strap_angle"])
 	design["tiling"] = tiling
 	design["angle"] = angle
 	design["scale"] = scale
@@ -395,8 +473,7 @@ func choose(tiling: String, angle: float, palette: String, scale: float = 1.0) -
 	_angle.set_value_no_signal(angle)
 	_angle_out.text = "%.1f°" % angle
 	_caption.text = _caption_for(tiling)
-	_angle.editable = not (tiling in [GIRIH, DARB])
-	_set_in.disabled = tiling in [GIRIH, DARB]
+	_angle.visible = not (tiling in [GIRIH, DARB])
 	redraw()
 
 
@@ -463,7 +540,7 @@ func _windows_from(layout: Dictionary, assets: String, by_id: Dictionary, scene:
 ## colours the light through it in every surface's shader, so the light follows. `window`: -1
 ## all of them, or one by its place north to south (pl-0z9.2), the rest keeping their glass.
 func set_in_windows(window: int = -1) -> void:
-	if _windows.is_empty() or design["tiling"] in [GIRIH, DARB]:
+	if _windows.is_empty():
 		return
 	var frame: ImageTexture = _windows["frame"]
 	var size := Vector2i(frame.get_size())
@@ -472,6 +549,11 @@ func set_in_windows(window: int = -1) -> void:
 	pattern.origin = _windows["origin"]
 	pattern.design_override = design.duplicate()
 	pattern.design_override["construction"] = false
+	# The core supplies finite strapwork patches. Draw once at full detail and
+	# let the compositor mirror the centre across the panel at the chosen scale.
+	var strapwork: bool = design["tiling"] in [GIRIH, DARB]
+	if strapwork:
+		pattern.design_override["scale"] = 1.0
 	if _glass_vp:
 		_glass_vp.queue_free()
 	_glass_vp = _viewport(size)
@@ -480,6 +562,10 @@ func set_in_windows(window: int = -1) -> void:
 	compose.texture = pattern_vp.get_texture()
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://window_compose.gdshader")
+	if strapwork:
+		sm.set_shader_parameter("patch_centre", pattern.origin)
+		sm.set_shader_parameter("patch_radius", pattern.radius * 5.0)
+		sm.set_shader_parameter("patch_scale", design["scale"])
 	sm.set_shader_parameter("mask", _windows["mask"])
 	sm.set_shader_parameter("frame", _windows["head"])  # what's set fills the arch's head too
 	var strips: Array = _windows["strips"]
@@ -518,7 +604,8 @@ func restore(path: String) -> void:
 	restoring = true
 	for s in kept_before:
 		var said := parse_sentence(str(s))
-		var known: bool = not said.is_empty() and (data["tilings"].has(said["tiling"]) or said["tiling"] == PENROSE)
+		var kind: String = said.get("tiling", "")
+		var known: bool = data["tilings"].has(kind) or kind in [PENROSE, GIRIH] or (kind == DARB and data.has("darb"))
 		if not known or not data["palettes"].has(said["palette"]) or said["window"] >= (_windows["strips"] as Array).size():
 			push_warning("let go of the window kept as %s" % s)
 			continue
