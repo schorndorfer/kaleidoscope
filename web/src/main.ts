@@ -421,6 +421,7 @@ const floor =
   reflect && layout.rooms.some((r) => r.polished_floor)
     ? new ReflectiveSurface(glassLight, FLOOR, {
         resolutionScale,
+        outlines: layout.rooms.filter((r) => r.polished_floor).map((r) => r.floor),
         f0: query.has('polish') ? Number(query.get('polish')) : undefined,
       })
     : null;

@@ -345,6 +345,10 @@ export function buildRooms(
       ? light.material(texture(look.texture, uv().div(vec2(...look.period))).rgb)
       : plainWall;
     const floorPlane = floorMesh(room.floor, floor);
+    if (floor === polishedFloor) {
+      const count = floorPlane.geometry.getAttribute('position').count;
+      floorPlane.geometry.setAttribute('nicheUV', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
     floorPlane.position.y = room.level;
     group.add(floorPlane);
     if (room.ceiling === 'flat') {
@@ -542,6 +546,14 @@ function nicheFloor(plane: WallPlane, niche: OpeningJSON, mat: THREE.Material): 
     pts.push([p.x, p.z]);
   }
   const mesh = floorMesh(pts, mat);
+  // A niche extends beyond the room outline. Its outer edge is at unit radius.
+  const centre = o.clone().addScaledVector(u, c);
+  const pos = mesh.geometry.getAttribute('position');
+  const radial = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
+  for (let i = 0; i < pos.count; i++) {
+    radial.setXY(i, (pos.getX(i) - centre.x) / r, (-pos.getY(i) - centre.z) / r);
+  }
+  mesh.geometry.setAttribute('nicheUV', radial);
   mesh.position.y = plane.origin[1]; // the room's level
   return mesh;
 }

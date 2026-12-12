@@ -987,3 +987,12 @@ design note's sixth principle: what you make stays.
   can't paint over your windows.
 - Not yet: undoing (going back to the built glass is the picker, for now), a sketchbook of
   every sentence you've set, and sharing them. These are the design note's open questions.
+
+### Reflections at the foot of a wall (pl-ld9)
+
+11 Dec 2026. In the web Glass Hall in winter, the bright line along the shaded
+wall disappeared with `?noreflect`. The reflected view clips at the floor, and
+a blurred sample near that edge can include sky. Fade the reflected part of
+the stone over one to two sample widths from the floor outline. Measuring the
+width in screen pixels keeps it narrow even at a grazing angle. The stone's
+own light, the wall geometry and the pools stay as they were.

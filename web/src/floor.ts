@@ -18,16 +18,20 @@
 // floor, or the paving under a raised pool, don't leak in.
 import * as THREE from 'three/webgpu';
 import {
+  attribute,
   cameraPosition,
   dot,
   float,
+  fwidth,
   max,
+  min,
   mix,
   normalWorld,
   positionWorld,
   pow,
   reflector,
   sin,
+  smoothstep,
   time,
   uniform,
   vec2,
@@ -46,6 +50,8 @@ export interface ReflectiveOptions {
   f0?: number;
   /** Mip level the reflection is sampled at: 0 is a mirror, higher is blurrier. */
   blur?: number;
+  /** Polished floor boundaries in the horizontal (x, z) plane. */
+  outlines?: [number, number][][];
   /** How far ripples shift the reflection, as a fraction of the screen; 0 for none. */
   ripple?: number;
   /** The water's ripples (ripples.ts): they tilt its surface, instead of `ripple`'s waves. */
@@ -94,7 +100,32 @@ export class ReflectiveSurface {
 
     const view = cameraPosition.sub(positionWorld).normalize();
     const cos = max(dot(normal, view), 0);
-    const fresnel = this.f0.add(float(1).sub(this.f0).mul(pow(float(1).sub(cos), 5)));
+    let fresnel = this.f0.add(float(1).sub(this.f0).mul(pow(float(1).sub(cos), 5)));
+    // The reflected camera clips walls at the floor. A blurred sample can straddle
+    // that cut and pick up sky. Fade only the reflection over its footprint in pixels.
+    if (options.outlines) {
+      const footprint = this.blur.exp2().div(resolutionScale);
+      let coverage: Node<'float'> = float(1);
+      for (const outline of options.outlines) {
+        outline.forEach(([x, z], i) => {
+          const [u, v] = outline[(i + 1) % outline.length];
+          const length = Math.hypot(u - x, v - z);
+          if (!length) return;
+          const dx = (u - x) / length, dz = (v - z) / length;
+          const p = positionWorld.xz.sub(vec2(x, z));
+          const along = dot(p, vec2(dx, dz));
+          const across = dot(p, vec2(-dz, dx));
+          const pastEnd = max(along.negate(), along.sub(length));
+          const distance = max(across.abs(), pastEnd);
+          const width = max(fwidth(across).mul(footprint), 0.00001);
+          coverage = min(coverage, smoothstep(width, width.mul(2), distance));
+        });
+      }
+      const radial = attribute('nicheUV', 'vec2');
+      const rim = float(1).sub(dot(radial, radial));
+      const rimWidth = max(fwidth(rim).mul(footprint), 0.00001);
+      fresnel = fresnel.mul(coverage).mul(smoothstep(rimWidth, rimWidth.mul(2), rim));
+    }
 
     this.material = new THREE.MeshBasicNodeMaterial();
     // Light the surface doesn't reflect, it scatters: the coloured sun patches stay.
