@@ -68,6 +68,38 @@ In this repository work is landed when its commits are on `origin/main`. A pushe
 branch is a handoff, not a landing: its issue stays in progress until the commits reach
 `main`.
 
+### Who lands: the integrator or the worker
+
+When several agents work at once, one of them is the **integrator**: it works in the main
+checkout and is the only one that pushes to `main`. The others are **workers**, each in its
+own worktree on a `task/<id>` branch. Read your role from what you can see:
+
+- You are in a worktree on a `task/<id>` branch, and the user hasn't named you the
+  integrator: you are a **worker**. Land as a worker (below), never to `main`.
+- You are in the main checkout and the user has named you the integrator, or asks you to
+  land work marked ready: you are the **integrator**. Land each ready branch as below.
+- You work alone (no other agent's issue in progress, no `ready-to-land` issues waiting):
+  land your own branch to `main` yourself, as the integrator would.
+
+**As a worker**, landing means handing over a branch the integrator can land without
+asking you anything:
+
+1. Commit everything the task changed on its branch.
+2. `git fetch origin && git rebase origin/main`, then run the full check and the sealed
+   tests, and read the summary for skips.
+3. `git push -u origin task/<id>` (your own branch only).
+4. `bd update <id> --add-label ready-to-land --append-notes="Ready to land: task/<id> at
+   <commit>; full check and sealed tests green on origin/main at <commit>; <decisions the
+   user made, pictures approved, anything the integrator must know>"`.
+5. Leave the issue in progress and the worktree in place. Questions for the user go on the
+   issue as notes; the integrator brings them together.
+
+**As the integrator**, land the ready branches one at a time, oldest first
+(`bd list --label ready-to-land`): rebase each onto the `main` the last one left, refresh the
+baseline, run the full check and the sealed tests on it, push, close, and only then take the
+next. Remove the `ready-to-land` label when you close the issue, and the worker's worktree
+and branch once it has landed.
+
 ### From a task branch (a worktree of its own, as `launch-task` makes)
 
 1. Commit everything the task changed on its branch. Nothing of the task stays uncommitted.
@@ -78,7 +110,7 @@ branch is a handoff, not a landing: its issue stays in progress until the commit
 4. Run the full check (`uv run python tools/check.py`) and the sealed tests on the rebased
    branch.
 5. `git push origin HEAD:main` (a fast-forward). If it is rejected, `main` moved: go back
-   to step 2. Never force.
+   to step 2. Never force. (A worker stops before this step: see above.)
 6. Close the issue with the commits in its reason
    (`bd close <id> --reason="landed in <first>..<last>"`), `bd dolt push`, then remove the
    worktree (`git worktree remove <path>`) and its branch, local and remote.

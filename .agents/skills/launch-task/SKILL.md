@@ -63,6 +63,10 @@ check and the studio's sealed tests passing on the branch rebased onto `origin/m
 then the issue stays in progress: a pushed branch is not landed, and finished but uncommitted
 work is not finished.
 
+When an integrator is landing work (`land-the-plane`, "Who lands"), your part ends at
+handing the branch over, labelled `ready-to-land`; the integrator lands it and closes the
+issue.
+
 ## Quick reference
 
 | Step | Command or check |
