@@ -1148,3 +1148,13 @@ a thing worth looking at in its own right (owner, 12 Dec 2026). The design is
   web's first, then Godot's beside them.
 - **No source** for such a lamp in this hall: it is our composition, and the expert review
   asks what would have hung there.
+
+### 2026-12-12 — The hub remembers the answering window (pl-0z9.5)
+
+Godot keeps the most recent answering sentence and its source world separately from
+the editable windows and the Book's discoveries. On the next hub visit the drafting
+renderer wraps that design around the lamp. The shade, its projection and the gate's
+inlay share one texture. An absent or unreadable design leaves the given shade in place.
+
+Until worlds have authored connections, follow manifest order, wrapping at the end.
+With Persia alone the gate still opens onto Persia. An explicit `--world` takes precedence.

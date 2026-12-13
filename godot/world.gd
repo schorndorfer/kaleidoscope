@@ -514,6 +514,18 @@ func _niche(delta: float) -> void:
 
 
 func _answered() -> void:
+	# Keep the answering window even if the player later replaces it. A new
+	# answer can change the shade long after the Book has gained its poem.
+	if found_path != "":
+		var path := "user://shade.json"
+		if args.has("windows_record"):
+			path = String(args["windows_record"]).get_basename() + ".shade.json"
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var shade := FileAccess.open(path, FileAccess.WRITE)
+		if shade:
+			shade.store_string(JSON.stringify({"world": world["id"], "sentence": watch.sentence}))
+		else:
+			push_warning("could not keep the hub shade in " + path)
 	if not found.has("niche"):
 		found.append("niche")
 		if found_path != "":

@@ -9,7 +9,8 @@
 # Click and drag to look round; Q and E turn the shade. The far wall carries the pattern's lead
 # lines as an inlay: turn the shade until its thrown lines fall on them and the mosaic
 # completes; the wall opens, and the way leads into the world whose shade it is (main.tscn), where
-# that world starts. --world <id> picks it; the first in the manifest otherwise.
+# that world starts. --world <id> picks it; otherwise the latest resonance opens the next
+# world in manifest order. --windows_record reads the same isolated save as world.gd.
 # The Book holds a ghazal a world gives (pl-0z9.4) once it's found there (user://found/, as
 # world.gd keeps it); --found_record <file> reads that list instead.
 extends Node3D
@@ -50,6 +51,38 @@ const SKY_FILL := Color(0.08, 0.104, 0.18)
 var sky: Node3D  # the night overhead (stars.gd)
 
 
+func _earned_shade(assets: String) -> Image:
+	var path := "user://shade.json"
+	if args.has("windows_record"):
+		path = String(args["windows_record"]).get_basename() + ".shade.json"
+	elif args.has("shot") or args.has("found_record"):
+		return null
+	if not FileAccess.file_exists(path):
+		return null
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not saved is Dictionary or not saved.get("sentence") is String:
+		return null
+	var worlds: Array = Worlds.manifest(assets)["worlds"]
+	for i in worlds.size():
+		var source: String = worlds[i]["id"]
+		if source != saved.get("world"):
+			continue
+		var data_path := Worlds.path(assets, source, "drafting", "drafting-data")
+		if data_path == "":
+			return null
+		var table := preload("res://drafting.gd").new()
+		table.data = JSON.parse_string(FileAccess.get_file_as_string(data_path))
+		add_child(table)
+		var image := await table.hub_shade(saved.sentence, Vector2i(1024, 256), 46.0)
+		table.queue_free()
+		if image != null:
+			if not args.has("world"):
+				beyond = worlds[(i + 1) % worlds.size()]
+			print("PL shade ", saved.sentence, " -> ", beyond["id"])
+		return image
+	return null
+
+
 func _ready() -> void:
 	var argv := OS.get_cmdline_user_args()
 	for i in range(argv.size()):
@@ -63,7 +96,11 @@ func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 		get_tree().quit(1)
 		return
-	var image := Image.load_from_file(Worlds.path(assets, beyond["id"], "shade", beyond["shade"]))
+	set_process(false)
+	var image := await _earned_shade(assets)
+	set_process(true)
+	if image == null:
+		image = Image.load_from_file(Worlds.path(assets, beyond["id"], "shade", beyond["shade"]))
 	image.generate_mipmaps()
 	var glass := ImageTexture.create_from_image(image)
 

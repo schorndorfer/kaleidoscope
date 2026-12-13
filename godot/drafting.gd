@@ -678,8 +678,7 @@ func load_drawn(path: String) -> Dictionary:
 
 ## The pattern's radius on the lantern's strip: the windows' star size at the drawn scale,
 ## nudged to a whole number of repeats round the lantern (the web's stripRadius).
-func _strip_radius(d: Dictionary) -> float:
-	var p: Dictionary = lantern.params
+func _strip_radius(d: Dictionary, p: Dictionary) -> float:
 	var scale := float(d.get("scale", 1.0))
 	var radius := float(p["window_radius_px"]) * scale
 	var tiling: Dictionary = data["tilings"].get(d["tiling"], {})
@@ -694,6 +693,22 @@ func _strip_radius(d: Dictionary) -> float:
 	return radius * width / (repeats * period) / scale  # draw_pattern multiplies by the scale
 
 
+## Render the answering sentence with the same wrapping rule as the table lamp.
+func hub_shade(said: String, size: Vector2i, radius: float) -> Image:
+	var d := parse_sentence(said)
+	if d.is_empty() or not (data["tilings"].has(d.tiling) or d.tiling == PENROSE):
+		return null
+	if not data["palettes"].has(d.palette) or not (d.angle >= 1 and d.angle <= 89 and d.scale >= 0.3 and d.scale <= 1):
+		return null
+	d["construction"] = false
+	var vp := _viewport(size)
+	var drawer := _drawer(vp, _strip_radius(d, {"strip": [size.x], "window_radius_px": radius}))
+	drawer.design_override = d
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return vp.get_texture().get_image()
+
+
 ## The design on the board, as the lantern's glass (and kept), once the GPU has drawn it.
 func _draw_lantern() -> void:
 	if lantern == null or restoring or design["tiling"] in [GIRIH, DARB]:
@@ -705,7 +720,7 @@ func _draw_lantern() -> void:
 		var strip: Array = lantern.params["strip"]
 		_lantern_vp = _viewport(Vector2i(int(strip[0]), int(strip[1])))
 		_lantern_drawer = _drawer(_lantern_vp, 70.0)
-	_lantern_drawer.radius = _strip_radius(lantern_design)
+	_lantern_drawer.radius = _strip_radius(lantern_design, lantern.params)
 	_lantern_drawer.design_override = lantern_design.duplicate()
 	_lantern_drawer.design_override["construction"] = false
 	_lantern_drawer.queue_redraw()

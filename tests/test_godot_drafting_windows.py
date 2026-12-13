@@ -209,3 +209,37 @@ def test_a_view_that_keeps_nothing_still_shows_the_drawing(tmp_path):
     assert _parts(seen["lantern"]) == ("3.12.12", "Kashan", "1")
     assert not list(tmp_path.iterdir()), "a run that keeps nothing wrote nothing"
     assert _lantern(tmp_path)["lantern"] == OPENING
+
+
+def test_answering_window_becomes_the_hub_shade(tmp_path):
+    record = tmp_path / "windows.json"
+    shade = tmp_path / "windows.shade.json"
+    _niche(record, "--glass", SIX)
+    assert not shade.exists()
+    _niche(record, "--found", "check")
+    assert json.loads(shade.read_text()) == {"world": "persia", "sentence": SIX}
+    record.write_text("[]")  # the window can change after the moment
+
+    assets = ROOT / "web/public/assets"
+    manifest = json.loads((assets / "manifest.json").read_text())
+    manifest["worlds"].append(dict(manifest["worlds"][0], id="next"))
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    for folder in ("persia", "shared"):
+        (tmp_path / folder).symlink_to(assets / folder, target_is_directory=True)
+
+    def hub(name):
+        shot = tmp_path / f"{name}.png"
+        command = [GODOT, "--path", ROOT / "godot", "--resolution", "640x360", "--fixed-fps", "30"]
+        command += ["res://hub.tscn", "--", "--assets", tmp_path, "--windows_record", record]
+        command += ["--shot", shot, "--frames", "25", "--turn", "57"]
+        run = subprocess.run(command, capture_output=True, text=True, timeout=90)
+        assert shot.exists() and "PL the mosaic completes" in run.stdout, run.stdout + run.stderr
+        assert "SCRIPT ERROR" not in run.stderr, run.stderr
+        return run.stdout, np.asarray(Image.open(shot).convert("RGB"), float)
+
+    log, earned = hub("earned")
+    assert f"PL shade {SIX} -> next" in log
+    shade.write_text('{"world":"persia","sentence":"bad"}')
+    log, original = hub("original")
+    assert "PL shade " not in log
+    assert np.abs(earned - original).mean() > 1

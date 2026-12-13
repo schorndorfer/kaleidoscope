@@ -322,6 +322,7 @@ static func niche_answer(h: Dictionary, record: Array, day: float, hour: float) 
 ## sentence that answers ("the same windows the same morning", the spec, is the window whose star
 ## is in the niche: setting others while it stays doesn't answer again).
 class NicheWatch:
+	var sentence := ""  # the window responsible for the latest answer
 	var hall: Dictionary
 	var _answered := {}  # "sentence#day" -> true, for today
 	var _resonance: GDScript = load("res://resonance.gd")  # (an inner class can't see its script's statics)
@@ -340,4 +341,5 @@ class NicheWatch:
 			if not String(k).ends_with(today):
 				_answered.erase(k)
 		_answered[said + today] = true
+		sentence = said
 		return true
