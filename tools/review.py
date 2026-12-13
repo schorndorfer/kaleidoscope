@@ -147,9 +147,23 @@ def run(instructions: str, schema: dict[str, Any], folder: Path, ask: str) -> tu
     return result["structured_output"], read
 
 
+def _named(answer: dict[str, Any], real: Mapping[str, str]) -> dict[str, Any]:
+    """The answer with each frame under its file's name: critics often drop the extension
+    ("frame-01" for frame-01.png), sometimes only in part of an answer (pl-537)."""
+
+    def name(frame: str) -> str:
+        return frame + ".png" if frame not in real and frame + ".png" in real else frame
+
+    return answer | {
+        k: [x | {"frame": name(x["frame"])} for x in answer[k]] for k in ("scores", "defects")
+    }
+
+
 def check_critic(answer: dict[str, Any], real: Mapping[str, str]) -> dict[str, Any]:
     """The critic's answer with the frames' real paths, if it scores every frame on every line
-    once and has a defect for every score below 3."""
+    once and has a defect for every score below 3. A frame may be named with or without its
+    extension; scored under both, it has been scored twice."""
+    answer = _named(answer, real)
     wanted = {(f, n) for f in real if f.startswith("frame-") for n in LINES}
     scored = Counter((s["frame"], s["line"]) for s in answer["scores"])
     if set(scored) != wanted or max(scored.values()) > 1:
@@ -171,7 +185,10 @@ def _looked_at(wanted: set[str], read: list[str]) -> None:
 
 def critic(frames: Sequence[Path], exemplars: Sequence[Path]) -> dict[str, Any]:
     folder, real = pack({"frame": frames, "exemplar": exemplars})
-    ask = f"Score the frames. The pictures: {', '.join(sorted(real))}."
+    ask = (
+        f"Score the frames. The pictures: {', '.join(sorted(real))}. "
+        "Name each frame exactly as its file is named, with .png."
+    )
     answer, read = run(critic_instructions(), CRITIC, folder, ask)
     _looked_at(set(real), read)
     return check_critic(answer, real) | {"read": read}

@@ -100,10 +100,20 @@ def test_a_whole_answer_passes_and_gets_its_real_names():
     assert out["defects"][0]["frame"] == "/x/hall.png"
 
 
+def test_frames_named_without_their_extension_are_found():
+    """Critics often answer "frame-01" for frame-01.png (pl-537)."""
+    defect = {"frame": "frame-01", "line": 3, "what": "flat plaster", "where": "left wall"}
+    answer = {"scores": scores("frame-01", **{"3": 2}), "defects": [defect]}
+    out = review.check_critic(answer, {"frame-01.png": "/x/hall.png"})
+    assert {s["frame"] for s in out["scores"]} == {"/x/hall.png"}
+    assert out["defects"][0]["frame"] == "/x/hall.png"
+
+
 @pytest.mark.parametrize(
     "answer",
     [
         {"scores": scores()[:-1], "defects": []},  # a line not scored
+        {"scores": scores() + scores("frame-01")[:1], "defects": []},  # twice, under two names
         {"scores": scores() + scores()[:1], "defects": []},  # a line scored twice
         {"scores": scores(**{"9": 4}), "defects": []},  # a line it can't judge
         {"scores": scores("frame-09.png"), "defects": []},  # a frame it wasn't given
